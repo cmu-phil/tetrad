@@ -1615,7 +1615,7 @@ public final class Fcit implements IGraphSearch {
         if (gates.anyGateOn()) {
             boolean accepted;
             try {
-                accepted = gates.accepts(CorrectnessGates.tryZhangMag(this.pag), scratch,
+                accepted = gates.accepts(this.pag, CorrectnessGates.tryZhangMag(this.pag), scratch,
                         "removal of " + _edge + " | " + b);
             } catch (InterruptedException ie) {
                 // Not a gate verdict: restore and let the stop propagate (see SearchCancellation).
@@ -1809,7 +1809,7 @@ public final class Fcit implements IGraphSearch {
         if (gates.anyGateOn()) {
             boolean accepted;
             try {
-                accepted = gates.accepts(CorrectnessGates.tryZhangMag(this.pag), scratch,
+                accepted = gates.accepts(this.pag, CorrectnessGates.tryZhangMag(this.pag), scratch,
                         "saturating batch of " + confirmed.size() + " edge(s)");
             } catch (InterruptedException ie) {
                 restorePag(backup);
@@ -2326,6 +2326,46 @@ public final class Fcit implements IGraphSearch {
      */
     public void setImapRecursiveBlockingSeparators(boolean recursiveBlockingSeparators) {
         gates.setRecursiveBlockingSeparators(recursiveBlockingSeparators);
+    }
+
+    /**
+     * Turns the Markov-check gate on or off (default off). With it on, the Markov checker's statistics are
+     * computed for the start graph, and a removal is committed only if the resulting graph's statistics satisfy
+     * the rule of {@link MarkovCheckGate}: each stays at or above the threshold, or is no worse than before the
+     * removal. Independent of the I-map gate and the score step, and applied to the saturating batch as well.
+     *
+     * @param markovCheckGate true to turn the Markov-check gate on.
+     * @see #setMarkovCheckGateThreshold(double)
+     */
+    public void setMarkovCheckGate(boolean markovCheckGate) {
+        gates.setUseMarkovCheckGate(markovCheckGate);
+    }
+
+    /**
+     * Sets the threshold of the Markov-check gate (default 0.05); see {@link MarkovCheckGate#setThreshold(double)}.
+     *
+     * @param threshold a threshold in (0, 1).
+     */
+    public void setMarkovCheckGateThreshold(double threshold) {
+        gates.markovCheckGate().setThreshold(threshold);
+    }
+
+    /**
+     * Returns the Markov-check gate's summary of the start graph of the last search.
+     *
+     * @return the summary, or null if the gate was off or no search has run.
+     */
+    public MarkovCheckGate.Summary getMarkovCheckStartSummary() {
+        return gates.markovCheckGate().startSummary();
+    }
+
+    /**
+     * Returns the Markov-check gate's summary of the graph the last search returned.
+     *
+     * @return the summary, or null if the gate was off or no search has run.
+     */
+    public MarkovCheckGate.Summary getMarkovCheckFinalSummary() {
+        return gates.markovCheckGate().committedSummary();
     }
 
     /**

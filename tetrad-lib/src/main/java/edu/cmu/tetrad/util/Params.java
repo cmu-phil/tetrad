@@ -657,6 +657,14 @@ public final class Params {
      */
     public static final String FCIT_MAX_MARK_FLIPS = "fcitMaxMarkFlips";
     /**
+     * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
+     * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the
+     * resulting graph (the Anderson-Darling, Kolmogorov-Smirnov and upper-tail binomial p-values of its implied
+     * independencies) is at least this, or no worse than before the removal. Default 0.05. See
+     * {@code edu.cmu.tetrad.search.utils.MarkovCheckGate}.
+     */
+    public static final String MARKOV_CHECK_GATE_THRESHOLD = "markovCheckGateThreshold";
+    /**
      * Constant <code>FDR_Q="fdrQ"</code>
      */
     public static final String FDR_Q = "fdrQ";

@@ -4612,6 +4612,17 @@ Source:
         <li>Upper Bound: <span id="markovCheckerConditioningSetType_upper_bound"></span></li>
         <li>Value Type: <span id="markovCheckerConditioningSetType_value_type">String</span></li>
     </ul>
+
+    === markovCheckGateThreshold ===
+    <h3 class="parameter_description" id="markovCheckGateThreshold">markovCheckGateThreshold</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="markovCheckGateThreshold_short_desc">Threshold for the Markov-check gate (default 0.05)</span></li>
+        <li>Long Description: <span id="markovCheckGateThreshold_long_desc">Used by FCIT-MC. Before removing an edge, the search computes the Markov checker's statistics for the graph the removal would give: the Anderson-Darling and Kolmogorov-Smirnov p-values of the implied independencies against a uniform distribution, and an upper-tail binomial p-value for the number judged dependent. The removal is made only if each of these is at least this threshold, or is no worse than it was before the removal. A larger threshold vetoes more removals and keeps more edges. If the starting graph already fails at this threshold, the search cannot repair it and only keeps it from getting worse; a smaller penalty discount usually gives a starting graph that passes.</span></li>
+        <li>Default Value: <span id="markovCheckGateThreshold_default_value">0.05</span></li>
+        <li>Lower Bound: <span id="markovCheckGateThreshold_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="markovCheckGateThreshold_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="markovCheckGateThreshold_value_type">Double</span></li>
+    </ul>
     === maxBlockingPathLength ===
     <h3 class="parameter_description" id="maxBlockingPathLength">maxBlockingPathLength</h3>
     <ul class="parameter_description_list">

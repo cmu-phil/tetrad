@@ -4961,6 +4961,20 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
 
     <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, <a href="#testTimeout">testTimeout</a>, lvHeuristicOnly, fcitSlAllowClassEscape, excludeSelectionBias, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
 
+    <h3>The FCIT-MC Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="fcit-mc">
+        <p>FCIT-MC is FCIT (see) with a Markov-check gate in place of FCIT's correctness choice. The search starts, as FCIT does, from the PAG of the BOSS result. The statistics of the Markov checker are computed for that graph, using the ordered local Markov independencies and the independence test given to the search. An edge is then removed only if the graph after the removal still does well on those statistics: the Anderson-Darling and Kolmogorov-Smirnov p-values of the implied independencies, and an upper-tail binomial p-value for the number judged dependent, must each be at least markovCheckGateThreshold, or no worse than before the removal.</p>
+        <p>If the starting graph passes the Markov check at the threshold, the returned graph does too, for the same independencies and test. If the starting graph fails, the search cannot repair it, since it only removes edges; it logs a warning and keeps the failing statistics from getting worse. A starting graph usually fails because the score left out true edges, and a smaller penalty discount usually helps. A vetoed removal keeps an edge that FCIT would have removed, so FCIT-MC can return a few more edges than FCIT.</p>
+        <p>Passing the Markov check is a check of fit and not a proof that the graph is right, and here the search has used the same data and the same statistics to choose the graph, so a pass is weaker evidence than a pass for a graph chosen some other way. The returned graph is a legal PAG. Requires both a test and a score. Experimental.</p>
+    </div>
+
+    <h4>Parameters</h4>
+
+    <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#fcitStartsWith">fcitStartsWith</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, excludeSelectionBias, <a href="#testTimeout">testTimeout</a>, <a href="#fcitSweepNfMaxSize">fcitSweepNfMaxSize</a>, <a href="#fcitMaxMarkFlips">fcitMaxMarkFlips</a>, <a href="#fcitTrianglesOnly">fcitTrianglesOnly</a>, <a href="#markovCheckGateThreshold">markovCheckGateThreshold</a>, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
+
     <h3>The GMAS Algorithm</h3>
 
     <h4>Description</h4>

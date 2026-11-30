@@ -2084,6 +2084,10 @@ public final class GraphUtils {
             }
         }
 
+        // A collider path can lead back to x (x <-> b <-> c with a second arrowhead into x), which adds x above
+        // as the middle or far node of a collider. A node is never in its own Markov blanket.
+        mb.remove(x);
+
         return mb;
     }
     

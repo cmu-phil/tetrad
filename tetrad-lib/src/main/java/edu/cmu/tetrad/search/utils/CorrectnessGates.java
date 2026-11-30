@@ -101,6 +101,13 @@ import java.util.Set;
  * which only test-confirmed seeds are entered as known separators (FCIT). The two styles give the same
  * verdicts.
  *
+ * <p><b>The Markov-check gate.</b> A third gate, outside the three-way choice and off by default:
+ * {@link #setUseMarkovCheckGate(boolean)}. A candidate passes iff the Markov checker's statistics for its implied
+ * independencies are no worse than the rule of {@link MarkovCheckGate} allows, given the committed state's. It is
+ * evaluated after the I-map gate and before the score step, and needs the candidate PAG, so a search that turns
+ * it on calls {@link #accepts(Graph, Graph, SepsetMap, String)}. See {@link MarkovCheckGate} for what it does and
+ * does not establish.
+ *
  * <p><b>Protocol.</b> Call {@link #beginRun(Graph, SepsetMap)} once the start PAG and its sepset map exist and
  * all seeds are declared; call {@link #accepts(Graph, SepsetMap, String)} on each candidate after the search's
  * own legality check passes, and commit the candidate iff it returns true; call
@@ -136,6 +143,10 @@ public final class CorrectnessGates {
     private boolean tiesAccepted = false;
     private int scoreAccepted = 0, scoreRejected = 0, scoreUnavailable = 0;
 
+    // ---- Markov-check gate ----
+    private boolean useMarkovCheckGate = false;
+    private final MarkovCheckGate markovCheckGate;
+
     /**
      * Constructs the gates for a search using the given independence test.
      *
@@ -144,6 +155,7 @@ public final class CorrectnessGates {
     public CorrectnessGates(IndependenceTest test) {
         if (test == null) throw new NullPointerException("Test is null");
         this.test = test;
+        this.markovCheckGate = new MarkovCheckGate(test);
     }
 
     // ---- configuration ----
@@ -190,6 +202,37 @@ public final class CorrectnessGates {
      */
     public void setVerbose(boolean verbose) {
         this.verbose = verbose;
+        this.markovCheckGate.setVerbose(verbose);
+    }
+
+    /**
+     * Turns the Markov-check gate on or off. It is independent of the three-way choice of
+     * {@link #applyOption(int, Score, double)} and can be combined with either of its gates.
+     *
+     * @param useMarkovCheckGate whether the Markov-check gate is on. Default false.
+     * @see MarkovCheckGate
+     */
+    public void setUseMarkovCheckGate(boolean useMarkovCheckGate) {
+        this.useMarkovCheckGate = useMarkovCheckGate;
+    }
+
+    /**
+     * Reports whether the Markov-check gate is on.
+     *
+     * @return whether the Markov-check gate is on.
+     */
+    public boolean useMarkovCheckGate() {
+        return useMarkovCheckGate;
+    }
+
+    /**
+     * Returns the Markov-check gate, for setting its threshold and reading its summaries. It is consulted only
+     * while {@link #setUseMarkovCheckGate(boolean)} is on.
+     *
+     * @return the Markov-check gate; never null.
+     */
+    public MarkovCheckGate markovCheckGate() {
+        return markovCheckGate;
     }
 
     /**
@@ -266,12 +309,12 @@ public final class CorrectnessGates {
     }
 
     /**
-     * Reports whether either gate is on; when neither is, the saturating step runs if its switch is on.
+     * Reports whether any gate is on; when none is, the saturating step runs if its switch is on.
      *
-     * @return whether either gate is on.
+     * @return whether any gate is on.
      */
     public boolean anyGateOn() {
-        return requireImapStates || useScoreStep;
+        return requireImapStates || useScoreStep || useMarkovCheckGate;
     }
 
     /**
@@ -336,6 +379,7 @@ public final class CorrectnessGates {
         tiesAccepted = false;
         magScorer = null;
         currentScore = Double.NaN;
+        markovCheckGate.reset();
     }
 
     /**
@@ -413,6 +457,10 @@ public final class CorrectnessGates {
         if (requireImapStates) {
             refreshBaseline(startPag, committedMap);
         }
+
+        if (useMarkovCheckGate) {
+            markovCheckGate.begin(startPag);
+        }
     }
 
     /**
@@ -428,8 +476,35 @@ public final class CorrectnessGates {
      * @throws InterruptedException if interrupted.
      */
     public boolean accepts(Graph mag, SepsetMap trialMap, String what) throws InterruptedException {
+        return accepts(null, mag, trialMap, what);
+    }
+
+    /**
+     * As {@link #accepts(Graph, SepsetMap, String)}, with the candidate PAG itself, which the Markov-check gate
+     * judges: the Markov checker would be run on the PAG, and its facts depend on the graph as given. The
+     * Markov-check gate is evaluated after the I-map gate and before the score step, since the score step records
+     * an accepted candidate's score as committed.
+     *
+     * @param pag      the candidate PAG; if null, the Markov-check gate judges the MAG.
+     * @param mag      the candidate's Zhang MAG, or null if it has none.
+     * @param trialMap the trial sepset map, holding the candidate's separators.
+     * @param what     a description of the move, for logging.
+     * @return true iff the candidate passes every gate that is on.
+     * @throws InterruptedException if interrupted.
+     */
+    public boolean accepts(Graph pag, Graph mag, SepsetMap trialMap, String what) throws InterruptedException {
         if (requireImapStates && !isImapOfTest(mag, trialMap, what)) return false;
-        if (useScoreStep && !scoreAccepts(mag, what)) return false;
+
+        if (useMarkovCheckGate) {
+            Graph judged = pag != null ? pag : mag;
+            if (judged == null || !markovCheckGate.accepts(judged, what)) return false;
+        }
+
+        if (useScoreStep && !scoreAccepts(mag, what)) {
+            markovCheckGate.discardPending();
+            return false;
+        }
+
         return true;
     }
 
@@ -442,6 +517,7 @@ public final class CorrectnessGates {
      */
     public void committed(Graph committedPag, SepsetMap committedMap) throws InterruptedException {
         if (requireImapStates) refreshBaseline(committedPag, committedMap);
+        if (useMarkovCheckGate) markovCheckGate.committed(committedPag);
     }
 
     /**
@@ -453,6 +529,7 @@ public final class CorrectnessGates {
         StringBuilder sb = new StringBuilder();
         if (requireImapStates) sb.append(", I-map gate at imapAlpha = ").append(imapAlpha);
         if (useScoreStep) sb.append(", RICF-BIC score step, c = ").append(penaltyDiscount());
+        if (useMarkovCheckGate) sb.append(", ").append(markovCheckGate.describe());
         return sb.toString();
     }
 
@@ -482,6 +559,9 @@ public final class CorrectnessGates {
             TetradLogger.getInstance().log(prefix + " score step summary (c = " + penaltyDiscount()
                     + "): legal candidates accepted = " + scoreAccepted + ", rejected = " + scoreRejected
                     + ", unscorable = " + scoreUnavailable + "; final MAG score = " + currentScore + ".");
+        }
+        if (useMarkovCheckGate) {
+            markovCheckGate.logSummary(prefix);
         }
     }
 
