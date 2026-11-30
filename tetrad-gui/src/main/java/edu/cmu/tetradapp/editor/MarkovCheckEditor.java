@@ -231,6 +231,12 @@ public class MarkovCheckEditor extends JPanel {
     private JPanel histogramPanelDep;
 
     /**
+     * True until the constructor has finished, so that listeners fired while it restores saved selections do not
+     * start work of their own.
+     */
+    private boolean constructing = true;
+
+    /**
      * Constructs a new editor for the given model.
      *
      * @param model a {@link edu.cmu.tetradapp.model.MarkovCheckIndTestModel} object
@@ -250,6 +256,12 @@ public class MarkovCheckEditor extends JPanel {
             ConditioningSetType selectedItem = (ConditioningSetType) conditioningSetTypeJComboBox.getSelectedItem();
             model.getMarkovCheck().setSetType(selectedItem);
             model.setConditioningSetType(selectedItem);
+
+            // The constructor restores the saved selection below, and a combo box fires this listener on every
+            // setSelectedItem, changed or not. Rebuilding the test for each (twice) started two watched processes
+            // alongside the one that runs the check, each with its own Stop dialog and each building the test
+            // again; with a test that is slow to build, pressing Stop stopped one of them and left the rest.
+            if (constructing) return;
 
             class MyWatchedProcess extends WatchedProcess {
                 public void watch() {
@@ -394,7 +406,15 @@ public class MarkovCheckEditor extends JPanel {
             JOptionPane dialog = new JOptionPane(createParamsPanel(independenceWrapper, model.getParameters()), JOptionPane.PLAIN_MESSAGE);
             dialog.createDialog("Set Parameters").setVisible(true);
 
-            setTest();
+            // Rebuilding the test can take long (an EM covariance estimate under the EM missing-data policy).
+            // Done on this thread it froze the window with nothing to press; as a watched process it can be
+            // stopped, as when the test is chosen from the list.
+            new WatchedProcess() {
+                @Override
+                public void watch() {
+                    setTest();
+                }
+            };
         });
 
         JLabel conditioningSetsLabel = new JLabel("Conditioning Sets:");
@@ -463,6 +483,8 @@ public class MarkovCheckEditor extends JPanel {
 
         initComponents(params, sample, addSample, pane, conditioningSetsLabel, removeExtraneousVariables,
                 verbose, fractionSampleLabel, dataChooser);
+
+        this.constructing = false;
     }
 
     /**
@@ -880,6 +902,10 @@ public class MarkovCheckEditor extends JPanel {
                 try {
                     setTest();
                 } catch (Exception e) {
+                    // Stopped by the user while the test was being built: not an error, so no error dialog.
+                    // WatchedProcess recognizes the interruption and logs the stop.
+                    if (ErrorDialogs.isInterruption(e)) throw new RuntimeException(e);
+
                     JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "Error creating independence test: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
                     throw new RuntimeException(e);
                 }
@@ -937,6 +963,9 @@ public class MarkovCheckEditor extends JPanel {
                 try {
                     model.getMarkovCheck().generateResults(true, clear);
                 } catch (Exception e) {
+                    // As above: a stop is not an error.
+                    if (ErrorDialogs.isInterruption(e)) throw new RuntimeException(e);
+
                     JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "Error generating results: "
                             + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
                     throw new RuntimeException(e);

@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 /**
  * Estimates the mean and covariance matrix of a continuous dataset with missing values by maximum likelihood, under a
@@ -387,6 +388,8 @@ public final class EmCovarianceEstimator {
      * @param tolerance     The convergence tolerance on scaled parameter change.
      * @param ridge         A ridge added to the covariance diagonal each M-step, as a fraction of the mean diagonal.
      * @return The estimation result.
+     * @throws CancellationException if the calling thread is interrupted; its cause is an InterruptedException, and
+     *                               the thread's interrupt flag is left set.
      */
     public static Result emEstimate(double[][] data, int maxIterations, double tolerance, double ridge) {
         if (data == null || data.length == 0) {
@@ -427,6 +430,17 @@ public final class EmCovarianceEstimator {
             double loglik = 0.0;
 
             for (Map.Entry<String, List<double[]>> entry : patterns.entrySet()) {
+                // The estimate can run for minutes on wide data with many missingness patterns, and it is run
+                // while a test or score is being built, where no checked exception can be thrown. So that a
+                // stop by the user takes effect, report it unchecked, with an InterruptedException as the cause,
+                // which is what the interface looks for. The interrupt flag is left set.
+                if (Thread.currentThread().isInterrupted()) {
+                    CancellationException stopped
+                            = new CancellationException("EM covariance estimation was interrupted.");
+                    stopped.initCause(new InterruptedException("EM covariance estimation was interrupted."));
+                    throw stopped;
+                }
+
                 String key = entry.getKey();
                 List<double[]> rows = entry.getValue();
 

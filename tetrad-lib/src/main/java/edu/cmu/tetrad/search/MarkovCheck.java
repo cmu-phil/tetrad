@@ -190,6 +190,10 @@ public class MarkovCheck implements EffectiveSampleSizeSettable {
      */
     private double fractionResample = 1.0;
     /**
+     * True while the test holds a subsample of the rows that this check gave it; see applyRows.
+     */
+    private boolean testHoldsSubsample = false;
+    /**
      * The number of tests for the independent case.
      */
     private int numTestsIndep = 0;
@@ -2084,6 +2088,7 @@ public class MarkovCheck implements EffectiveSampleSizeSettable {
 
         this.independenceTest = test;
         this.cachedQueries = new CachingIndependenceTest(test);
+        this.testHoldsSubsample = false;
 //        cachedQueries.setTest(test);  // clears caches, rebuilds mapping
 
         // Re-align the graph and the independence/conditioning node lists to the new test's variable
@@ -2378,14 +2383,16 @@ public class MarkovCheck implements EffectiveSampleSizeSettable {
                 Node y = fact.getY();
                 Set<Node> z = fact.getZ();
 
-                if (independenceTest instanceof RowsSettable) {
-                    List<Integer> rows = getSubsampleRows(fractionResample);
-//                    List<Integer> rows = getBootstrapRows(1.0);
-                    ((RowsSettable) independenceTest).setRows(rows); // FisherZ will only calc pvalues to those rows
-
-//                    if (independenceTest instanceof SampleSizeSettable) {xk
-//                        ((SampleSizeSettable) independenceTest).setSampleSize(getBootstrapEffectiveSampleSize(rows));
-//                    }
+                if (independenceTest instanceof RowsSettable rowsSettable) {
+                    try {
+                        applyRows(rowsSettable);
+                    } catch (RuntimeException e) {
+                        // Setting rows can rebuild the test (an EM covariance estimate, for one), and that can be
+                        // stopped by the user. A stop is not an error: leave the flag set so the loop below ends.
+                        if (!isInterruption(e)) throw e;
+                        Thread.currentThread().interrupt();
+                        return new Pair<>(resultsIndep, resultsDep);
+                    }
                 }
 
                 if (perFactEss && independenceTest instanceof EffectiveSampleSizeSettable) {
@@ -2411,6 +2418,13 @@ public class MarkovCheck implements EffectiveSampleSizeSettable {
                         TetradLogger.getInstance().log(result.toString());
                     }
                 } catch (Exception e) {
+                    // A stop by the user is not a failed test. Some tests clear the thread's interrupt flag when
+                    // they throw, so set it again; the loop over the facts ends on it.
+                    if (isInterruption(e)) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+
                     e.printStackTrace();
                     TetradLogger.getInstance().warn("Error in independence test; not adding result: " + e.getMessage());
                     // Record the failure so interfaces can report how many facts were skipped and why,
@@ -2603,18 +2617,61 @@ public class MarkovCheck implements EffectiveSampleSizeSettable {
             rows.add(i);
         }
 
+        // A random subset of the rows, of the size asked for. Sorting it is a faster way of producing what a
+        // scan for membership did before: the scan compared every row with every chosen row, and this is called
+        // once for every fact.
         Collections.shuffle(rows);
-        List<Integer> integers = rows.subList(0, subsampleSize);
-
-        List<Integer> selectedRows = new ArrayList<>(integers.size());
-
-        for (int row : rows) {
-            if (integers.contains(row)) {
-                selectedRows.add(row);
-            }
-        }
+        List<Integer> selectedRows = new ArrayList<>(rows.subList(0, subsampleSize));
+        Collections.sort(selectedRows);
 
         return selectedRows;
+    }
+
+    /**
+     * Gives the test the rows the current fact is to be tested on. With a fraction below 1 that is a fresh random
+     * subsample for each fact. With a fraction of 1 the test is left as it was built, since every row is wanted
+     * and the test already uses every row.
+     *
+     * <p>Before 2026-11-30 the rows were set for every fact whatever the fraction. Setting rows makes a test
+     * discard what it computed from the whole data set, which had two effects at a fraction of 1. A test whose
+     * setup is expensive paid for it once per fact: BF-LRT under the EM missing-data policy ran the whole EM
+     * estimate for each fact. And Fisher Z dropped the covariance matrix it was built with and worked from the
+     * rows, so under the EM policy the check was in fact run with test-wise deletion.</p>
+     *
+     * <p>If an earlier run at a fraction below 1 left a subsample in the test, the rows are set back to all of
+     * them, once.</p>
+     *
+     * @param test The test, which can have its rows set.
+     */
+    private synchronized void applyRows(RowsSettable test) {
+        if (fractionResample < 1.0) {
+            test.setRows(getSubsampleRows(fractionResample));
+            testHoldsSubsample = true;
+        } else if (testHoldsSubsample) {
+            test.setRows(getSubsampleRows(1.0));
+            testHoldsSubsample = false;
+        }
+    }
+
+    /**
+     * Whether a throwable reports that the thread was interrupted: it is an InterruptedException, or has one among
+     * its causes, or the thread's interrupt flag is set.
+     *
+     * @param t The throwable.
+     * @return True if this is a stop and not a failure.
+     */
+    private static boolean isInterruption(Throwable t) {
+        if (Thread.currentThread().isInterrupted()) return true;
+
+        Throwable cur = t;
+        int guard = 0;
+        while (cur != null && guard++ < 100) {
+            if (cur instanceof InterruptedException) return true;
+            if (cur.getCause() == cur) break;
+            cur = cur.getCause();
+        }
+
+        return false;
     }
 
     private List<Integer> getBootstrapRows(double v) {
