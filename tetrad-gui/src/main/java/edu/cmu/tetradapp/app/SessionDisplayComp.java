@@ -53,6 +53,25 @@ public interface SessionDisplayComp extends DisplayComp {
     default void setNodeType(String nodeType) {
     }
 
+    /**
+     * Sets whether the box has a note, so that the display can mark the box as having one. The default does nothing,
+     * for display components that do not show the mark.
+     *
+     * @param hasNote whether the box has a note.
+     */
+    default void setHasNote(boolean hasNote) {
+    }
+
+    /**
+     * Returns where the mark for the box's note is, in the coordinates of the display component, with a little room
+     * around it so that it is easy to click. The default is null, for display components that do not show the mark.
+     *
+     * @return the place of the mark, or null if no mark is showing.
+     */
+    default java.awt.Rectangle getNoteMarkBounds() {
+        return null;
+    }
+
 }
 
 

@@ -32,10 +32,13 @@ import edu.cmu.tetradapp.editor.EditorWindow;
 import edu.cmu.tetradapp.editor.FinalizingParameterEditor;
 import edu.cmu.tetradapp.editor.ParameterEditor;
 import edu.cmu.tetradapp.model.SessionNodeWrapper;
+import edu.cmu.tetradapp.model.SessionNotes;
 import edu.cmu.tetradapp.model.SessionWrapper;
 import edu.cmu.tetradapp.model.UnlistedSessionModel;
 import edu.cmu.tetradapp.session.*;
 import edu.cmu.tetradapp.util.DesktopController;
+import edu.cmu.tetradapp.util.NoteDialog;
+import edu.cmu.tetradapp.util.NoteHolder;
 import edu.cmu.tetradapp.util.WatchedProcess;
 import edu.cmu.tetradapp.workbench.DisplayNode;
 
@@ -68,7 +71,7 @@ import java.util.Set;
  * @see SessionNode
  * @see Session
  */
-public final class SessionEditorNode extends DisplayNode {
+public final class SessionEditorNode extends DisplayNode implements NoteHolder {
 
     @Serial
     private static final long serialVersionUID = -6145843764762585351L;
@@ -139,6 +142,7 @@ public final class SessionEditorNode extends DisplayNode {
             setSelected(false);
             createParamObjects(this);
             addListeners(this, modelNode);
+            addNoteSupport();
         }
     }
 
@@ -375,6 +379,11 @@ public final class SessionEditorNode extends DisplayNode {
             editor.setName(getName() + " (" + descrip + ")");
 
             EditorWindow editorWindow = new EditorWindow(editor, editor.getName(), "Done", cloned, getThis());
+
+            // Every box's editor window offers the box's note, except that of an old Note box, which is a note.
+            if (!(getSessionDisplayComp() instanceof NoteDisplayComp)) {
+                editorWindow.setNoteHolder(this);
+            }
 
             editorWindow.addInternalFrameListener(new InternalFrameAdapter() {
                 @Override
@@ -764,6 +773,13 @@ public final class SessionEditorNode extends DisplayNode {
             adjustToModel();
         });
 
+        // The note is shown in a modal dialog, which is safe here since the action runs after the popup has closed
+        // (see the comment on Edit Parameters, below).
+        JMenuItem noteItem = new JMenuItem("Note...");
+        noteItem.setToolTipText("<html>Says what this box is for. The note is kept with the box<br>"
+                + "and saved with the session.</html>");
+        noteItem.addActionListener((e) -> editNote(this));
+
         JMenuItem cloneBox = new JMenuItem("Clone Box");
         cloneBox.setToolTipText("<html>"
                 + "Makes a copy of this session box and its contents. To clone<br>"
@@ -879,6 +895,7 @@ public final class SessionEditorNode extends DisplayNode {
         popup.addSeparator();
 
         popup.add(renameBox);
+        popup.add(noteItem);
         popup.add(cloneBox);
         popup.add(deleteBox);
 
@@ -1398,6 +1415,83 @@ public final class SessionEditorNode extends DisplayNode {
 
     private SessionDisplayComp getSessionDisplayComp() {
         return (SessionDisplayComp) getDisplayComp();
+    }
+
+    //================================ THE BOX'S NOTE ================================//
+
+    /**
+     * Sets the box up to show its note: the mark on the box if it has a note, the note as the box's tool tip, and a
+     * click on the mark to open the note. Added 2026-12-01, when the note of a box took the place of the Note box.
+     */
+    private void addNoteSupport() {
+        getSessionDisplayComp().setHasNote(!getNote().isEmpty());
+
+        // The tool tip is asked of this node and not of the display component inside it: a component with a tool tip
+        // takes the mouse events over it, and the display component must leave them to this node, which is what is
+        // dragged and right-clicked.
+        ToolTipManager.sharedInstance().registerComponent(this);
+
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                Rectangle mark = getSessionDisplayComp().getNoteMarkBounds();
+
+                if (mark != null && mark.contains(e.getPoint()) && e.getClickCount() == 1
+                    && SwingUtilities.isLeftMouseButton(e) && !e.isControlDown()) {
+
+                    // Later, so that the workbench has finished with the click before the dialog takes over.
+                    SwingUtilities.invokeLater(() -> editNote(SessionEditorNode.this));
+                }
+            }
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @return the note saying what this box is for, or the empty string if the box has none.
+     */
+    @Override
+    public String getNote() {
+        return SessionNotes.get(getSessionNode());
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The note is kept as soon as the dialog is finished with. It belongs to the box and not to the model in the box,
+     * so it is not undone by canceling out of the box's editor.
+     */
+    @Override
+    public void editNote(Component anchor) {
+        SessionNode sessionNode = getSessionNode();
+
+        String note = NoteDialog.show(anchor != null ? anchor : this, "Note for " + sessionNode.getDisplayName(),
+                "What this box is for. The note is kept with the box and saved with the session.",
+                SessionNotes.get(sessionNode));
+
+        if (note == null || !SessionNotes.set(sessionNode, note)) {
+            return;
+        }
+
+        getSessionDisplayComp().setHasNote(!note.isEmpty());
+        getSimulationStudy().getSession().setSessionUnsaved(true);
+        repaint();
+
+        if (spawnedEditor() != null) {
+            spawnedEditor().refreshNote();
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @return the box's note, if it has one, and otherwise whatever tool tip the box would have had.
+     */
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        String tip = SessionNotes.toToolTip(getNote());
+        return tip != null ? tip : super.getToolTipText(event);
     }
 
     /**

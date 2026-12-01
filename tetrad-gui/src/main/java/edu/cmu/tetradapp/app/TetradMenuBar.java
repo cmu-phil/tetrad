@@ -173,6 +173,9 @@ final class TetradMenuBar extends JMenuBar {
         fileMenu.add(saveSessionAs);
         fileMenu.addSeparator();
 
+        // A note about the session as a whole; see SessionNoteAction. Added 2026-12-01.
+        fileMenu.add(new JMenuItem(new SessionNoteAction()));
+
         // A legible text description of the session's boxes, choices and non-default settings; see
         // SaveSessionDescriptionAction. Added 2026-11-25.
         fileMenu.add(new JMenuItem(new SaveSessionDescriptionAction()));

@@ -20,6 +20,8 @@
 
 package edu.cmu.tetradapp.app;
 
+import edu.cmu.tetradapp.model.SessionNotes;
+import edu.cmu.tetradapp.util.NoteMark;
 import edu.cmu.tetradapp.workbench.AbstractWorkbench;
 import edu.cmu.tetradapp.workbench.WorkbenchIcons;
 import edu.cmu.tetradapp.workbench.WorkbenchStyle;
@@ -131,9 +133,11 @@ final class SessionEditorToolbar extends JPanel {
                 // --- Simulation and benchmarking. ---
                 new ButtonInfo("Simulation",     "Simulation",        "simulation",  "<html>Add a node for a simulation object.</html>"),
                 new ButtonInfo("GridSearch",     "Grid Search",       "search",      "<html>Add a node to do a grid search.</html>"),
-                GROUP_GAP,
-                // --- Annotation. ---
-                new ButtonInfo("Note",           "Note",              "note",        "<html>Add a note to the session.</html>")
+                // The Note button was removed 2026-12-01: a note is now written on the box it is about (right
+                // click the box, or use the Note button in the box's editor window), and a note about the session
+                // as a whole with the Session Note button added below. The Note session node stays in the
+                // configuration so sessions saved with Note boxes still load, and their notes can still be read
+                // and changed.
         };
 
         JToggleButton[] buttons = new JToggleButton[buttonInfos.length];
@@ -164,6 +168,11 @@ final class SessionEditorToolbar extends JPanel {
             buttonsPanel.add(button);
             buttonsPanel.add(Box.createVerticalStrut(5));
         }
+
+        // --- Annotation. ---
+        buttonsPanel.add(Box.createVerticalStrut(15));
+        buttonsPanel.add(constructSessionNoteButton(workbench));
+        buttonsPanel.add(Box.createVerticalStrut(5));
 
 //        buttonsPanel.setPreferredSize(new Dimension(120, 800));
         buttonsPanel.setPreferredSize(new Dimension(135, buttonsPanel.getPreferredSize().height));
@@ -293,6 +302,42 @@ final class SessionEditorToolbar extends JPanel {
         button.setMaximumSize(new Dimension(130, 40));
         button.setToolTipText(buttonInfo.getToolTipText());
         this.nodeTypes.put(button, nodeTypeName);
+
+        return button;
+    }
+
+    /**
+     * Constructs the Session Note button, which opens the note for the session as a whole. It is an ordinary button
+     * and not one of the tools: pressing it does not change what a click on the workbench does. Its icon shows whether
+     * the session has a note, and its tool tip shows the note.
+     */
+    private JButton constructSessionNoteButton(SessionEditorWorkbench workbench) {
+        JButton button = new JButton("<html>Session Note</html>");
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+
+        // The mark is narrower than the tools' icons; the wider gap lines the label up with theirs.
+        button.setIconTextGap(13);
+        button.setMargin(new Insets(2, 8, 2, 6));
+        button.setPreferredSize(new Dimension(130, 40));
+        button.setMaximumSize(new Dimension(130, 40));
+
+        Runnable refresh = () -> {
+            String note = workbench.getSessionNote();
+            button.setIcon(new NoteMark(13, 16, !note.isEmpty()));
+            button.setToolTipText(note.isEmpty()
+                    ? "<html>Write a note about the session as a whole."
+                      + "<br>For a note about one box, right click the box and choose Note.</html>"
+                    : SessionNotes.toToolTip(note));
+        };
+
+        refresh.run();
+        button.addActionListener(e -> workbench.editSessionNote(button));
+
+        workbench.addPropertyChangeListener(e -> {
+            if ("sessionNote".equals(e.getPropertyName())) {
+                refresh.run();
+            }
+        });
 
         return button;
     }

@@ -23,14 +23,18 @@ package edu.cmu.tetradapp.app;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetradapp.model.EditorUtils;
 import edu.cmu.tetradapp.model.SessionNodeWrapper;
+import edu.cmu.tetradapp.model.SessionNotes;
 import edu.cmu.tetradapp.model.SessionWrapper;
 import edu.cmu.tetradapp.session.*;
+import edu.cmu.tetradapp.util.NoteDialog;
 import edu.cmu.tetradapp.workbench.AbstractWorkbench;
 import edu.cmu.tetradapp.workbench.DisplayNode;
 import edu.cmu.tetradapp.workbench.IDisplayEdge;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.rmi.MarshalledObject;
 import java.util.Collections;
 import java.util.List;
@@ -104,6 +108,25 @@ public final class SessionEditorWorkbench extends AbstractWorkbench {
         }
 
         setRightClickPopupAllowed(false);
+
+        // A right click on the background, with the Select and Move tool, offers the note for the session. It is
+        // offered only with that tool, since with the others a press on the background means something already (a
+        // new box, or an edge from the nearest box), and only for a true right click and not a Control-click, since
+        // Control is the shortcut for drawing edges. This listener hears only presses on the background: boxes and
+        // edges are components with mouse listeners of their own.
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (e.getSource() == SessionEditorWorkbench.this && SwingUtilities.isRightMouseButton(e)
+                    && !e.isControlDown() && getWorkbenchMode() == AbstractWorkbench.SELECT_MOVE) {
+                    JPopupMenu popup = new JPopupMenu();
+                    JMenuItem sessionNote = new JMenuItem("Session Note...");
+                    sessionNote.addActionListener(event -> editSessionNote(null));
+                    popup.add(sessionNote);
+                    popup.show(SessionEditorWorkbench.this, e.getX(), e.getY());
+                }
+            }
+        });
     }
 
     /**
@@ -280,6 +303,39 @@ public final class SessionEditorWorkbench extends AbstractWorkbench {
     }
 
     /**
+     * Returns the note for the session as a whole. The note of a box says what that box is for; this one says what
+     * cannot be said of any one box, such as what the session is about or which data it was built for.
+     *
+     * @return the note, or the empty string if the session has none.
+     */
+    public String getSessionNote() {
+        return SessionNotes.get(getSessionWrapper());
+    }
+
+    /**
+     * Lets the user read and change the note for the session as a whole, in a dialog, and keeps what the user settles
+     * on. A "sessionNote" property change is fired if the note changed, so that whatever shows whether the session
+     * has a note can keep up.
+     *
+     * @param anchor the component the dialog is to appear by; if null, it is centered on this workbench's window.
+     */
+    public void editSessionNote(Component anchor) {
+        SessionWrapper sessionWrapper = getSessionWrapper();
+        Component by = anchor != null ? anchor : SwingUtilities.getWindowAncestor(this);
+        String old = SessionNotes.get(sessionWrapper);
+
+        String note = NoteDialog.show(by, "Note for session " + sessionWrapper.getName(),
+                "What this session is about. The note is saved with the session.", old);
+
+        if (note == null || !SessionNotes.set(sessionWrapper, note)) {
+            return;
+        }
+
+        sessionWrapper.setSessionChanged(true);
+        firePropertyChange("sessionNote", old, note);
+    }
+
+    /**
      * Resets the session wrapper that this editor is editing to the given session wrapper.
      *
      * @param sessionWrapper a {@link edu.cmu.tetradapp.model.SessionWrapper} object
@@ -289,6 +345,9 @@ public final class SessionEditorWorkbench extends AbstractWorkbench {
 
         // Force simulation edu.cmu.tetrad.study to be recreated.
         this.simulationStudy = null;
+
+        // The new session has its own note.
+        firePropertyChange("sessionNote", null, getSessionNote());
 
         sessionWrapper.addPropertyChangeListener(e -> {
             String propertyName = e.getPropertyName();
