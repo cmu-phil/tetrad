@@ -27,7 +27,8 @@ package edu.cmu.tetradapp.description;
  * The layout is line oriented. The first line names the format. Header fields follow, one per line, as a key, a
  * colon and a value. Each box starts with its name in square brackets, followed by its fields. Text that needs
  * several lines (knowledge, a graph, a note) sits between a "Begin" line and an "End" line and is indented by four
- * spaces. The last line marks the end, so that a description cut short in copying can be recognized. Indentation
+ * spaces. Such a block stands in the box it belongs to, or, if it belongs to the session as a whole (the session's
+ * note), in the header before the first box. The last line marks the end, so that a description cut short in copying can be recognized. Indentation
  * carries no meaning, so a mail program that strips it does no harm.
  *
  * @author josephramsey
@@ -80,6 +81,10 @@ public final class SessionDescriptionWriter {
 
         for (BoxDescription.Field field : description.getHeader()) {
             appendField(out, field);
+        }
+
+        for (BoxDescription.Block block : description.getHeaderBlocks()) {
+            appendBlock(out, block);
         }
 
         for (BoxDescription box : description.getBoxes()) {

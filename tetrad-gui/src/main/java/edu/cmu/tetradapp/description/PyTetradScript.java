@@ -300,6 +300,14 @@ public final class PyTetradScript {
             script.append("\n");
         }
 
+        // The note for the session as a whole.
+        List<String> sessionNote = this.description.getHeaderBlock(SessionDescription.NOTE);
+
+        if (sessionNote != null && !sessionNote.stream().allMatch(String::isBlank)) {
+            script.append("#\n");
+            noteComment(script, "# Session note: ", "#               ", sessionNote);
+        }
+
         script.append("""
                 #
                 # It loads the data, runs the steps that change the data, sets up the knowledge, and runs
@@ -1248,6 +1256,33 @@ public final class PyTetradScript {
         }
 
         this.body.append(" ----\n");
+
+        // The box's own note, saying what the box is for. An old Note box has none; its text is written by note().
+        if (!NOTE_BOX.equals(box.get(BoxDescription.TYPE))) {
+            noteComment(this.body, "# Note: ", "#       ", box.getBlock(StandardDescribers.NOTE_BLOCK));
+        }
+    }
+
+    /**
+     * Writes a note as comment lines: the first line after the given label, the rest lined up under it, each wrapped
+     * as other comments are. Writes nothing for a note that is missing or blank.
+     */
+    private static void noteComment(StringBuilder out, String label, String indent, List<String> lines) {
+        if (lines == null || lines.stream().allMatch(String::isBlank)) {
+            return;
+        }
+
+        boolean first = true;
+
+        for (String line : lines) {
+            if (line.isBlank()) {
+                out.append("#\n");
+            } else {
+                comment(out, first ? label : indent, indent, line);
+            }
+
+            first = false;
+        }
     }
 
     /**
@@ -1286,6 +1321,13 @@ public final class PyTetradScript {
                     lines.add(key + ": " + field.value());
                 }
             } else if (item instanceof BoxDescription.Block block) {
+
+                // The box's own note is no setting, and is written under the box's heading.
+                if (StandardDescribers.NOTE_BLOCK.equals(block.name())
+                    && !NOTE_BOX.equals(box.get(BoxDescription.TYPE))) {
+                    continue;
+                }
+
                 lines.add(block.name() + ", " + block.lines().size()
                           + (block.lines().size() == 1 ? " line" : " lines") + "; see the session description");
             }

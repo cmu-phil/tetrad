@@ -1467,7 +1467,7 @@ public final class SessionEditorNode extends DisplayNode implements NoteHolder {
         SessionNode sessionNode = getSessionNode();
 
         String note = NoteDialog.show(anchor != null ? anchor : this, "Note for " + sessionNode.getDisplayName(),
-                "What this box is for. The note is kept with the box and saved with the session.",
+                "What this box is for. The note is saved with the session and written in its description.",
                 SessionNotes.get(sessionNode));
 
         if (note == null || !SessionNotes.set(sessionNode, note)) {

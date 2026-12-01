@@ -58,9 +58,21 @@ public final class SessionDescription {
     public static final String WRITTEN = "Written";
 
     /**
+     * The name of the header block holding the note for the session as a whole. A box's own note is a block of the
+     * same name in the box.
+     */
+    public static final String NOTE = "note";
+
+    /**
      * The header fields, in order.
      */
     private final List<BoxDescription.Field> header;
+
+    /**
+     * The header blocks, in order: blocks that stand before the first box, and so belong to the session and not to
+     * any box. The session's note is one.
+     */
+    private final List<BoxDescription.Block> headerBlocks;
 
     /**
      * The boxes, in order.
@@ -74,7 +86,20 @@ public final class SessionDescription {
      * @param boxes  the boxes, in order.
      */
     public SessionDescription(List<BoxDescription.Field> header, List<BoxDescription> boxes) {
+        this(header, List.of(), boxes);
+    }
+
+    /**
+     * Constructs a session description that has header blocks.
+     *
+     * @param header       the header fields, in order.
+     * @param headerBlocks the header blocks, in order.
+     * @param boxes        the boxes, in order.
+     */
+    public SessionDescription(List<BoxDescription.Field> header, List<BoxDescription.Block> headerBlocks,
+                              List<BoxDescription> boxes) {
         this.header = List.copyOf(header);
+        this.headerBlocks = List.copyOf(headerBlocks);
         this.boxes = List.copyOf(boxes);
     }
 
@@ -97,6 +122,31 @@ public final class SessionDescription {
         for (BoxDescription.Field field : this.header) {
             if (field.key().equals(key)) {
                 return field.value();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns the header blocks, in order.
+     *
+     * @return the header blocks; the list cannot be modified.
+     */
+    public List<BoxDescription.Block> getHeaderBlocks() {
+        return this.headerBlocks;
+    }
+
+    /**
+     * Returns the lines of the first header block with the given name.
+     *
+     * @param blockName the name of the block.
+     * @return the lines, or null if there is no such block.
+     */
+    public List<String> getHeaderBlock(String blockName) {
+        for (BoxDescription.Block block : this.headerBlocks) {
+            if (block.name().equals(blockName)) {
+                return block.lines();
             }
         }
 
@@ -206,7 +256,7 @@ public final class SessionDescription {
     @Override
     public boolean equals(Object o) {
         return o instanceof SessionDescription other && this.header.equals(other.header)
-               && this.boxes.equals(other.boxes);
+               && this.headerBlocks.equals(other.headerBlocks) && this.boxes.equals(other.boxes);
     }
 
     /**
@@ -214,7 +264,7 @@ public final class SessionDescription {
      */
     @Override
     public int hashCode() {
-        return 31 * this.header.hashCode() + this.boxes.hashCode();
+        return 31 * (31 * this.header.hashCode() + this.headerBlocks.hashCode()) + this.boxes.hashCode();
     }
 
     /**

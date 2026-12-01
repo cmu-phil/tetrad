@@ -91,6 +91,7 @@ public final class SessionDescriptionParser {
         }
 
         List<BoxDescription.Field> header = new ArrayList<>();
+        List<BoxDescription.Block> headerBlocks = new ArrayList<>();
         List<BoxDescription> boxes = new ArrayList<>();
 
         String boxName = null;
@@ -107,7 +108,15 @@ public final class SessionDescriptionParser {
             // Inside a block, every line is content until the line that closes the block.
             if (blockName != null) {
                 if (stripped.equals(SessionDescriptionWriter.BLOCK_END + blockName)) {
-                    addBlock(blockName, blockLines, blockIndent, boxName, items, warnings, i);
+                    BoxDescription.Block block = block(blockName, blockLines, blockIndent);
+
+                    // A block before the first box belongs to the session as a whole; the session's note is one.
+                    if (boxName == null) {
+                        headerBlocks.add(block);
+                    } else {
+                        items.add(block);
+                    }
+
                     blockName = null;
                     blockLines = null;
                 } else {
@@ -167,7 +176,13 @@ public final class SessionDescriptionParser {
 
         if (blockName != null) {
             warnings.add("The \"" + blockName + "\" block was not closed; the description may have been cut short.");
-            addBlock(blockName, blockLines, blockIndent, boxName, items, warnings, lines.length);
+            BoxDescription.Block block = block(blockName, blockLines, blockIndent);
+
+            if (boxName == null) {
+                headerBlocks.add(block);
+            } else {
+                items.add(block);
+            }
         }
 
         if (boxName != null) {
@@ -179,21 +194,14 @@ public final class SessionDescriptionParser {
                          + "have been cut short.");
         }
 
-        return new Result(new SessionDescription(header, boxes), List.copyOf(warnings));
+        return new Result(new SessionDescription(header, headerBlocks, boxes), List.copyOf(warnings));
     }
 
     /**
-     * Adds a finished block to the box being read, after removing the indentation the writer gave its lines and the
+     * Makes a finished block from its lines as read, after removing the indentation the writer gave them and the
      * backslashes it used to guard them.
      */
-    private static void addBlock(String blockName, List<String> blockLines, int blockIndent, String boxName,
-                                 List<BoxDescription.Item> items, List<String> warnings, int lineIndex) {
-        if (boxName == null) {
-            warnings.add("Line " + (lineIndex + 1) + ": the \"" + blockName + "\" block is not inside a box and "
-                         + "was skipped.");
-            return;
-        }
-
+    private static BoxDescription.Block block(String blockName, List<String> blockLines, int blockIndent) {
         // The writer indents the lines of a block by a fixed amount beyond the line that opens it. Remove that
         // much, or less if a mail program has already removed some, as told by the least indented line.
         int indent = blockIndent + SessionDescriptionWriter.BLOCK_INDENT.length();
@@ -218,7 +226,7 @@ public final class SessionDescriptionParser {
             cleaned.add(content);
         }
 
-        items.add(new BoxDescription.Block(blockName, cleaned));
+        return new BoxDescription.Block(blockName, cleaned);
     }
 
     /**

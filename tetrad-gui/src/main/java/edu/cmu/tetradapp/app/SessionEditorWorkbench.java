@@ -325,7 +325,8 @@ public final class SessionEditorWorkbench extends AbstractWorkbench {
         String old = SessionNotes.get(sessionWrapper);
 
         String note = NoteDialog.show(by, "Note for session " + sessionWrapper.getName(),
-                "What this session is about. The note is saved with the session.", old);
+                "What this session is about. The note is saved with the session and written in its description.",
+                old);
 
         if (note == null || !SessionNotes.set(sessionWrapper, note)) {
             return;

@@ -36,6 +36,7 @@ import edu.cmu.tetradapp.model.NoteModel;
 import edu.cmu.tetradapp.model.RegressionRunner;
 import edu.cmu.tetradapp.model.SemGraphWrapper;
 import edu.cmu.tetradapp.model.SessionNodeWrapper;
+import edu.cmu.tetradapp.model.SessionNotes;
 import edu.cmu.tetradapp.model.SessionWrapper;
 import edu.cmu.tetradapp.model.Simulation;
 import edu.cmu.tetradapp.model.TimeLagGraphWrapper;
@@ -75,6 +76,11 @@ public final class SessionDescriber {
     /**
      * The fields every box has, which are written from the session itself and not by a model describer.
      */
+    /**
+     * The type of the old Note box.
+     */
+    private static final String NOTE_BOX = "Note";
+
     private static final Set<String> BOX_FIELDS = Set.of(BoxDescription.TYPE, BoxDescription.MODEL,
             BoxDescription.PARENTS, BoxDescription.LOCATION);
 
@@ -161,7 +167,26 @@ public final class SessionDescriber {
             boxes.add(describeBox(wrapper, position));
         }
 
-        return new SessionDescription(header, boxes);
+        // The note for the session as a whole, if it has one, stands in the header.
+        List<BoxDescription.Block> headerBlocks = new ArrayList<>();
+        String sessionNote = SessionNotes.get(sessionWrapper);
+
+        if (!sessionNote.isEmpty()) {
+            headerBlocks.add(BoxDescription.Block.ofText(SessionDescription.NOTE, sessionNote));
+        }
+
+        return new SessionDescription(header, headerBlocks, boxes);
+    }
+
+    /**
+     * Says whether a box of the given type is an old Note box, whose "note" block is the text of its model. Every
+     * other kind of box may have a note of its own, saying what the box is for, and its "note" block is that note.
+     *
+     * @param boxType the type of the box; may be null.
+     * @return true for a Note box.
+     */
+    static boolean isNoteBox(String boxType) {
+        return NOTE_BOX.equals(boxType);
     }
 
     private BoxDescription describeBox(SessionNodeWrapper wrapper, Map<SessionNode, Integer> position) {
@@ -208,9 +233,25 @@ public final class SessionDescriber {
 
         out.field(BoxDescription.LOCATION, wrapper.getCenterX() + ", " + wrapper.getCenterY());
 
+        // The box's note, saying what the box is for, comes before its settings. It is kept on the box and not in
+        // the box's model, so it is written whether or not the box has a model.
+        boolean ownNote = !isNoteBox(boxType);
+        String note = ownNote ? SessionNotes.get(node) : "";
+
+        if (!note.isEmpty()) {
+            out.block(StandardDescribers.NOTE_BLOCK, note);
+        }
+
         if (kept != null) {
             for (BoxDescription.Item item : kept.getItems()) {
                 if (item instanceof BoxDescription.Block block) {
+
+                    // The note has just been written from the box, where it may have been changed or removed
+                    // since the description the box was built from.
+                    if (ownNote && StandardDescribers.NOTE_BLOCK.equals(block.name())) {
+                        continue;
+                    }
+
                     out.block(block.name(), String.join("\n", block.lines()));
                 } else if (item instanceof BoxDescription.Field field && !BOX_FIELDS.contains(field.key())) {
                     out.field(field.key(), field.value());

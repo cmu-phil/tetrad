@@ -37,6 +37,7 @@ import edu.cmu.tetradapp.model.GraphWrapper;
 import edu.cmu.tetradapp.model.NoteModel;
 import edu.cmu.tetradapp.model.SemGraphWrapper;
 import edu.cmu.tetradapp.model.SessionNodeWrapper;
+import edu.cmu.tetradapp.model.SessionNotes;
 import edu.cmu.tetradapp.model.SessionWrapper;
 import edu.cmu.tetradapp.model.datamanip.SelectionWrapper;
 import edu.cmu.tetradapp.session.Session;
@@ -59,7 +60,9 @@ import java.util.Map;
  * <li>Boxes, their names, types, locations and connections: at once.</li>
  * <li>Parameters whose values were changed, and settings that have no registered default: at once, into each box's
  * parameter object, where the box's model will find them when it is made.</li>
- * <li>Notes, and graphs drawn by hand: at once, since these need no data.</li>
+ * <li>The note of each box and the note of the session: at once, since they are kept on the box and on the session
+ * and not in any model.</li>
+ * <li>Old Note boxes, and graphs drawn by hand: at once, since these need no data.</li>
  * <li>Which model a box holds, a search's algorithm, test and score, and knowledge: kept on the box, and applied
  * when the user gives the box a model; see {@link PendingDescription}.</li>
  * </ul>
@@ -136,6 +139,21 @@ public final class SessionRebuilder {
 
             wrappers.put(name, wrapper);
             boxes.put(name, box);
+
+            // The box's own note is kept on the box, so it is restored now, model or no model. The "note" block of
+            // an old Note box is something else, the text of its model, and is restored with that model below.
+            List<String> note = box.getBlock(StandardDescribers.NOTE_BLOCK);
+
+            if (note != null && !SessionDescriber.isNoteBox(boxType)) {
+                SessionNotes.set(node, String.join("\n", note));
+            }
+        }
+
+        // The note for the session as a whole.
+        List<String> sessionNote = description.getHeaderBlock(SessionDescription.NOTE);
+
+        if (sessionNote != null) {
+            SessionNotes.set(session, String.join("\n", sessionNote));
         }
 
         // The connections. A box must be freshly made when it is added to a session, so these come after.
