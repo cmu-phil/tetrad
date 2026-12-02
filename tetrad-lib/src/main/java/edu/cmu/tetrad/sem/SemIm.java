@@ -558,11 +558,10 @@ public final class SemIm implements Im, ISemIm {
      * @throws ParseException If there is an issue parsing the input parameters.
      */
     public static @NotNull Result simulatePossibleShrinkage(Parameters params, Graph g) throws ParseException {
-        // Shrinkage: 1=None, 2=Ridge, 3=LedoitâWolf
-        params.set(Params.SHRINKAGE_MODE, 3);
-        // Optional ridge/pinv knobs (used if present)
-        params.set(Params.REGULARIZATION_LAMBDA, 1e-3);
-
+        // The shrinkage mode and the regularization lambda are the caller's settings and are left as given. Until
+        // 2026-12 this method set them, to Ledoit-Wolf and 1e-3, in the caller's Parameters. They have no effect on
+        // the simulation, but a Fisher Z test built afterwards from the same Parameters then shrank its
+        // correlations and reported p-values that were too large.
         IndTestFisherZ.ShrinkageMode shrinkageMode = parseShrinkage(params);
 
         // ---- validate & resolve style ----

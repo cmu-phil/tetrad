@@ -2094,14 +2094,8 @@ Source:
     === doOneEquationOnly ===
     <h3 class="parameter_description" id="doOneEquationOnly">doOneEquationOnly</h3>
     <ul class="parameter_description_list">
-        <li>Short Description: <span id="doOneEquationOnly_short_desc">
-                    True if only one equation should be used when expanding the basis
-                    </span>
-        </li>
-        <li>Long Description: <span id="doOneEquationOnly_long_desc">
-                    True if only one equation should be used when expanding the basis
-                    </span>
-        </li>
+        <li>Short Description: <span id="doOneEquationOnly_short_desc">Yes if only the raw variable, and not its higher-order basis terms, should be used as a response</span></li>
+        <li>Long Description: <span id="doOneEquationOnly_long_desc">Used by BF-BIC and BF-LRT. As published, both treat every basis column of a variable as a response to be explained, the higher-order columns included. That needs the mean of each higher-order column, given the other variables, to be a sum of functions of them one at a time, and in general it is not: if X is a sum of two parents plus noise, the square of X contains the product of the two parents. The score then adds edges between variables that share two or more parents, and the test rejects true independencies, even for linear, Gaussian data. With this option only the raw variable is a response; the basis is used on the predictor side only. For the score, each variable is regressed on the basis columns of its parents. For the test, the residual cross-moments tested are those in which at least one side is a raw variable, with a variance estimate that allows for heteroskedastic residuals; under a missing-data policy that estimates a covariance matrix, a variance estimate that does not is used. The indicator columns of a discrete variable all count as raw. What is given up is power against dependence that changes only the spread, and not the mean, of one variable given the other. This is not part of the published score and test.</span></li>
         <li>Default Value: <span id="doOneEquationOnly_default_value">false</span></li>
         <li>Lower
             Bound: <span id="doOneEquationOnly_lower_bound"></span></li>
@@ -7021,7 +7015,7 @@ Source:
     <h3 class="parameter_description" id="penaltyPerEdge">penaltyPerEdge</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="penaltyPerEdge_short_desc">Yes if the penalty should be charged per edge, at one level of evidence for every edge, instead of per parameter</span></li>
-        <li>Long Description: <span id="penaltyPerEdge_long_desc">Used by DG-BIC. BIC charges the penalty for each parameter, and an edge between two discrete variables has a parameter for each pair of their categories, less one each. So an edge between discrete variables needs much stronger evidence than an edge between continuous ones, and is missed more often; the graph then tends to fail a Markov check. With this option the penalty is charged for each edge instead, as the chi-square quantile for the edge's degrees of freedom at the level of evidence that the penalty discount implies for an edge between two continuous variables. Every edge is then held to that one level. On data with no discrete variables this changes nothing. The same penalty discount gives more edges with this option than without, so compare results at penalty discount 2 with it against 1 without. This is not part of the published score.</span></li>
+        <li>Long Description: <span id="penaltyPerEdge_long_desc">Used by DG-BIC and BF-BIC. BIC charges the penalty for each parameter, and an edge between two discrete variables has a parameter for each pair of their categories, less one each. So an edge between discrete variables needs much stronger evidence than an edge between continuous ones, and is missed more often; the graph then tends to fail a Markov check. With this option the penalty is charged for each edge instead, as the chi-square quantile for the edge's degrees of freedom at the level of evidence that the penalty discount implies for an edge between two continuous variables. Every edge is then held to that one level. For DG-BIC, on data with no discrete variables this changes nothing. For BF-BIC an edge between two continuous variables also has several parameters, as many as the product of the numbers of basis columns used on the two sides, so the option matters for continuous data as well. The same penalty discount gives more edges with this option than without, so compare results at penalty discount 2 with it against 1 without. This is not part of the published score.</span></li>
         <li>Default Value: <span id="penaltyPerEdge_default_value">false</span></li>
         <li>Lower Bound: <span id="penaltyPerEdge_lower_bound"></span></li>
         <li>Upper Bound: <span id="penaltyPerEdge_upper_bound"></span></li>

@@ -92,6 +92,7 @@ public class BasisFunctionBicScore implements ScoreWrapper, MultiDataSetScoreWra
                 MissingDataUtils.fromParameters(parameters));
         score.setPenaltyDiscount(parameters.getDouble(Params.PENALTY_DISCOUNT));
         score.setDoOneEquationOnly(parameters.getBoolean(Params.DO_ONE_EQUATION_ONLY));
+        score.setPenaltyPerEdge(parameters.getBoolean(Params.PENALTY_PER_EDGE));
         return score;
     }
 
@@ -206,6 +207,7 @@ public class BasisFunctionBicScore implements ScoreWrapper, MultiDataSetScoreWra
         parameters.add(Params.PENALTY_DISCOUNT);
         parameters.add(Params.SINGULARITY_LAMBDA);
         parameters.add(Params.DO_ONE_EQUATION_ONLY);
+        parameters.add(Params.PENALTY_PER_EDGE);
         parameters.add(Params.MISSING_DATA_POLICY);
         parameters.add(Params.MISSING_ESS_MODE);
         return parameters;

@@ -32,6 +32,9 @@ import edu.cmu.tetrad.search.blocks.BlockSpec;
 import edu.cmu.tetrad.search.utils.Embedding;
 import edu.cmu.tetrad.util.EffectiveSampleSizeSettable;
 import edu.cmu.tetrad.util.TMath;
+import org.apache.commons.math3.distribution.ChiSquaredDistribution;
+import org.ejml.simple.SimpleMatrix;
+import org.ejml.simple.SimpleSVD;
 
 import java.util.*;
 
@@ -123,6 +126,27 @@ public class IndTestBasisFunctionBlocks implements IndependenceTest, RawMarginal
 
     // Optional row subset (null = use all rows)
     private List<Integer> rows;
+    /**
+     * True if the covariance of the embedded columns is estimated (EM or pairwise) instead of rows being deleted.
+     */
+    private final boolean emCovariance;
+    /**
+     * True if only cross-moments that involve a raw variable are tested. See {@link #setDoOneEquationOnly(boolean)}.
+     */
+    private boolean doOneEquationOnly = false;
+    /**
+     * The embedded data as a row-major array, built when the one-equation test first needs it.
+     */
+    private volatile double[][] embeddedMatrix;
+    /**
+     * The estimated correlation matrix of the embedded columns for the current rows, built when the one-equation
+     * test first needs it under an estimated-covariance missing-data policy.
+     */
+    private volatile SimpleMatrix estimatedCorrelation;
+    /**
+     * P-values of the one-equation test, by fact.
+     */
+    private final Map<IndependenceFact, Double> oneEquationPValues = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Constructs an instance of IndTestBasisFunctionBlocks. This class is designed to perform independence
@@ -196,6 +220,7 @@ public class IndTestBasisFunctionBlocks implements IndependenceTest, RawMarginal
             dataSet = MissingDataUtils.resolveDeletionPolicy(dataSet, spec, "IndTestBasisFunctionBlocks");
         }
         this.missingSpec = spec;
+        this.emCovariance = emCovariance;
         this.dataSet = dataSet;
         this.truncationLimit = truncationLimit;
         this.basisType = basisType;
@@ -279,8 +304,15 @@ public class IndTestBasisFunctionBlocks implements IndependenceTest, RawMarginal
 //        }
 
         // Delegate to the block test to get the p-value, then apply this class's alpha.
-        IndependenceResult r = this.blocksTest.checkIndependence(x, y, z);
-        double p = r.getPValue();
+        double p;
+
+        if (this.doOneEquationOnly) {
+            p = oneEquationPValue(x, y, z);
+        } else {
+            IndependenceResult r = this.blocksTest.checkIndependence(x, y, z);
+            p = r.getPValue();
+        }
+
         boolean indep = p > alpha;
         return new IndependenceResult(new IndependenceFact(x, y, z), indep, p, alpha - p);
     }
@@ -426,6 +458,9 @@ public class IndTestBasisFunctionBlocks implements IndependenceTest, RawMarginal
         }
 
         // rows == null => use all rows
+        this.oneEquationPValues.clear();
+        this.estimatedCorrelation = null;
+
         if (rows == null) {
             this.rows = null;
             this.sampleSize = dataSet.getNumRows();
@@ -478,6 +513,290 @@ public class IndTestBasisFunctionBlocks implements IndependenceTest, RawMarginal
 
         DoubleDataBox box = new DoubleDataBox(data);
         return new BoxDataSet(box, ds.getVariables());
+    }
+
+    /**
+     * Returns true if only cross-moments that involve a raw variable are tested.
+     *
+     * @return true if the one-equation test is in use.
+     * @see #setDoOneEquationOnly(boolean)
+     */
+    public boolean isDoOneEquationOnly() {
+        return this.doOneEquationOnly;
+    }
+
+    /**
+     * Sets whether only cross-moments that involve a raw variable are tested. The default is false.
+     * <p>
+     * By default the test is a Gaussian likelihood ratio test of every embedded column of X against every embedded
+     * column of Y, given the embedded columns of Z. That test needs the conditional mean of each higher-order column
+     * of X and of Y, given Z, to be additive in the basis of Z. It is not, in general: if X = a Z1 + b Z2 + e, then
+     * the second-order column of X contains the product Z1 Z2, which no sum of functions of Z1 and of Z2 can
+     * represent. So when X and Y share two or more variables in Z, their higher-order columns stay correlated given
+     * Z, and the default test rejects true independence, even for linear, Gaussian data. With one variable in Z the
+     * means are right for linear data, but the higher-order residuals are heteroskedastic, and the test still
+     * over-rejects.
+     * <p>
+     * With this option the test uses only the residual cross-moments in which at least one of the two columns is a
+     * raw variable: the first basis column of a continuous variable, or an indicator column of a discrete variable.
+     * Under conditional independence, the cross-moment of the residuals of f(X) and g(Y) has mean zero as soon as
+     * one of the two regressions on Z is correctly specified, whatever the other is, so these moments are valid
+     * whenever the conditional means of the raw X and the raw Y given Z are additive in the basis of Z. The
+     * statistic is the quadratic form of the mean residual products in the inverse of their empirical covariance,
+     * referred to a chi-square distribution on as many degrees of freedom as there are moments, which makes the test
+     * robust to heteroskedasticity. This is the two-sided counterpart of the one-equation basis function score: it
+     * asks whether the basis of Y helps to predict the raw X given Z, and whether the basis of X helps to predict
+     * the raw Y given Z.
+     * <p>
+     * Under a missing-data policy that estimates a covariance matrix, there are no complete rows from which to form
+     * residual products. The covariance of the moments is then taken from the estimated covariance matrix, assuming
+     * homoskedastic residuals, so the test is not robust to heteroskedasticity in that case.
+     * <p>
+     * What this option gives up: it has no power against dependence that changes only the variance, or other
+     * higher moments, of one variable given the other. It does not make the test valid when the conditional mean of
+     * X or of Y given Z has interactions among the variables in Z, or needs more basis terms than the truncation
+     * limit provides.
+     *
+     * @param doOneEquationOnly true if only cross-moments that involve a raw variable should be tested.
+     */
+    public void setDoOneEquationOnly(boolean doOneEquationOnly) {
+        this.doOneEquationOnly = doOneEquationOnly;
+        this.oneEquationPValues.clear();
+    }
+
+    /**
+     * The p-value of the one-equation test for X _||_ Y | Z.
+     */
+    private double oneEquationPValue(Node x, Node y, Set<Node> z) {
+        IndependenceFact fact = new IndependenceFact(x, y, z);
+        Double cached = this.oneEquationPValues.get(fact);
+        if (cached != null) return cached;
+
+        int xi = this.variables.indexOf(x);
+        int yi = this.variables.indexOf(y);
+        if (xi < 0 || yi < 0) throw new IllegalArgumentException("Unknown node(s): " + x + ", " + y);
+
+        // Order the pair by index so that the p-value does not depend on the order of the arguments.
+        if (xi > yi) {
+            int t = xi;
+            xi = yi;
+            yi = t;
+        }
+
+        List<Integer> zVars = new ArrayList<>();
+        for (Node zn : z) {
+            int zi = this.variables.indexOf(zn);
+            if (zi < 0) throw new IllegalArgumentException("Unknown conditioning node: " + zn);
+            if (zi == xi || zi == yi) throw new IllegalArgumentException("Conditioning set contains " + zn);
+            zVars.add(zi);
+        }
+        Collections.sort(zVars);
+
+        int[] xCols = toArray(this.blocks.get(xi));
+        int[] yCols = toArray(this.blocks.get(yi));
+        List<Integer> zList = new ArrayList<>();
+        for (int zi : zVars) zList.addAll(this.blocks.get(zi));
+        int[] zCols = toArray(zList);
+
+        double p;
+        if (xCols.length == 0 || yCols.length == 0) {
+            p = 1.0;
+        } else {
+            // The moments tested: (a, b) with column a of X raw or column b of Y raw.
+            boolean xDiscrete = this.variables.get(xi) instanceof DiscreteVariable;
+            boolean yDiscrete = this.variables.get(yi) instanceof DiscreteVariable;
+            List<int[]> cells = new ArrayList<>();
+            for (int a = 0; a < xCols.length; a++) {
+                for (int b = 0; b < yCols.length; b++) {
+                    if (xDiscrete || yDiscrete || a == 0 || b == 0) cells.add(new int[]{a, b});
+                }
+            }
+
+            p = this.emCovariance ? oneEquationFromCovariance(xCols, yCols, zCols, cells)
+                    : oneEquationFromRows(xCols, yCols, zCols, cells);
+            if (!Double.isFinite(p)) p = 1.0;
+            p = TMath.max(0.0, TMath.min(1.0, p));
+        }
+
+        if (this.oneEquationPValues.size() > 400_000) this.oneEquationPValues.clear();
+        this.oneEquationPValues.put(fact, p);
+        return p;
+    }
+
+    private static int[] toArray(List<Integer> list) {
+        int[] a = new int[list.size()];
+        for (int i = 0; i < a.length; i++) a[i] = list.get(i);
+        return a;
+    }
+
+    /**
+     * The heteroskedasticity-robust form: residual products over the rows that are complete for the columns used.
+     */
+    private double oneEquationFromRows(int[] xCols, int[] yCols, int[] zCols, List<int[]> cells) {
+        double[][] data = this.embeddedMatrix;
+        if (data == null) {
+            data = this.embeddedDataSetFull.getDoubleData().toArray();
+            this.embeddedMatrix = data;
+        }
+
+        int px = xCols.length, py = yCols.length, pz = zCols.length;
+        int[] cols = new int[px + py + pz];
+        System.arraycopy(xCols, 0, cols, 0, px);
+        System.arraycopy(yCols, 0, cols, px, py);
+        System.arraycopy(zCols, 0, cols, px + py, pz);
+
+        // The rows to use: the current rows, less any with a missing value in a column used.
+        List<Integer> current = this.rows;
+        int total = current == null ? data.length : current.size();
+        int[] use = new int[total];
+        int m = 0;
+        for (int i = 0; i < total; i++) {
+            int r = current == null ? i : current.get(i);
+            boolean complete = true;
+            for (int c : cols) {
+                if (Double.isNaN(data[r][c])) {
+                    complete = false;
+                    break;
+                }
+            }
+            if (complete) use[m++] = r;
+        }
+
+        if (m < cols.length + 2) return 1.0;
+
+        double[] mean = new double[cols.length];
+        for (int i = 0; i < m; i++) {
+            double[] row = data[use[i]];
+            for (int c = 0; c < cols.length; c++) mean[c] += row[cols[c]];
+        }
+        for (int c = 0; c < cols.length; c++) mean[c] /= m;
+
+        // Residuals of the columns of X and of Y on the columns of Z, with an intercept.
+        SimpleMatrix response = new SimpleMatrix(m, px + py);
+        SimpleMatrix design = new SimpleMatrix(m, pz);
+        for (int i = 0; i < m; i++) {
+            double[] row = data[use[i]];
+            for (int c = 0; c < px + py; c++) response.set(i, c, row[cols[c]] - mean[c]);
+            for (int c = 0; c < pz; c++) design.set(i, c, row[cols[px + py + c]] - mean[px + py + c]);
+        }
+
+        SimpleMatrix residuals = response;
+        if (pz > 0) {
+            SimpleMatrix gram = design.transpose().mult(design);
+            SimpleMatrix coefficients = gram.pseudoInverse().mult(design.transpose().mult(response));
+            residuals = response.minus(design.mult(coefficients));
+        }
+
+        int d = cells.size();
+        double[] sum = new double[d];
+        double[][] sumSq = new double[d][d];
+        double[] v = new double[d];
+        for (int i = 0; i < m; i++) {
+            for (int c = 0; c < d; c++) {
+                v[c] = residuals.get(i, cells.get(c)[0]) * residuals.get(i, px + cells.get(c)[1]);
+            }
+            for (int a = 0; a < d; a++) {
+                sum[a] += v[a];
+                for (int b = a; b < d; b++) sumSq[a][b] += v[a] * v[b];
+            }
+        }
+
+        SimpleMatrix g = new SimpleMatrix(d, 1);
+        SimpleMatrix V = new SimpleMatrix(d, d);
+        for (int a = 0; a < d; a++) g.set(a, 0, sum[a] / m);
+        for (int a = 0; a < d; a++) {
+            for (int b = a; b < d; b++) {
+                double value = sumSq[a][b] / m - g.get(a, 0) * g.get(b, 0);
+                V.set(a, b, value);
+                V.set(b, a, value);
+            }
+        }
+
+        // The usual small-sample correction for a robust variance after fitting pz + 1 coefficients.
+        double scale = (m - 1 - pz) * (this.nEff / (double) this.sampleSize);
+        return quadraticFormPValue(g, V, scale);
+    }
+
+    /**
+     * The form used when only an estimated covariance matrix is available: the covariance of the residual product
+     * of columns (a, b) with that of columns (c, d) is taken to be S_xx|z(a, c) * S_yy|z(b, d).
+     */
+    private double oneEquationFromCovariance(int[] xCols, int[] yCols, int[] zCols, List<int[]> cells) {
+        SimpleMatrix S = this.estimatedCorrelation;
+        if (S == null) {
+            DataSet embedded = this.rows == null ? this.embeddedDataSetFull
+                    : subsetRows(this.embeddedDataSetFull, this.rows);
+            S = new CorrelationMatrix(MissingDataUtils.estimateCovariance(embedded, this.missingSpec))
+                    .getMatrix().getSimpleMatrix();
+            this.estimatedCorrelation = S;
+        }
+
+        int pz = zCols.length;
+        SimpleMatrix sxx = block(S, xCols, xCols);
+        SimpleMatrix syy = block(S, yCols, yCols);
+        SimpleMatrix sxy = block(S, xCols, yCols);
+
+        if (pz > 0) {
+            SimpleMatrix szzInv = block(S, zCols, zCols).pseudoInverse();
+            SimpleMatrix sxz = block(S, xCols, zCols);
+            SimpleMatrix syz = block(S, yCols, zCols);
+            sxx = sxx.minus(sxz.mult(szzInv).mult(sxz.transpose()));
+            syy = syy.minus(syz.mult(szzInv).mult(syz.transpose()));
+            sxy = sxy.minus(sxz.mult(szzInv).mult(syz.transpose()));
+        }
+
+        int d = cells.size();
+        SimpleMatrix g = new SimpleMatrix(d, 1);
+        SimpleMatrix V = new SimpleMatrix(d, d);
+        for (int i = 0; i < d; i++) {
+            int[] ci = cells.get(i);
+            g.set(i, 0, sxy.get(ci[0], ci[1]));
+            for (int j = 0; j < d; j++) {
+                int[] cj = cells.get(j);
+                V.set(i, j, sxx.get(ci[0], cj[0]) * syy.get(ci[1], cj[1]));
+            }
+        }
+
+        return quadraticFormPValue(g, V, this.nEff - 1 - pz);
+    }
+
+    private static SimpleMatrix block(SimpleMatrix S, int[] rows, int[] cols) {
+        SimpleMatrix m = new SimpleMatrix(rows.length, cols.length);
+        for (int i = 0; i < rows.length; i++) {
+            for (int j = 0; j < cols.length; j++) m.set(i, j, S.get(rows[i], cols[j]));
+        }
+        return m;
+    }
+
+    /**
+     * The upper tail probability of scale * g' V^+ g under a chi-square distribution on rank(V) degrees of freedom.
+     */
+    private static double quadraticFormPValue(SimpleMatrix g, SimpleMatrix V, double scale) {
+        if (!(scale > 0.0)) return 1.0;
+        for (int i = 0; i < V.getNumElements(); i++) {
+            if (!Double.isFinite(V.get(i))) return 1.0;
+        }
+
+        SimpleSVD<SimpleMatrix> svd = V.svd();
+        SimpleMatrix U = svd.getU();
+        int d = V.getNumRows();
+        double largest = 0.0;
+        for (int i = 0; i < d; i++) largest = TMath.max(largest, svd.getSingleValue(i));
+        if (!(largest > 0.0)) return 1.0;
+
+        double stat = 0.0;
+        int df = 0;
+        for (int i = 0; i < d; i++) {
+            double sv = svd.getSingleValue(i);
+            if (sv <= 1e-10 * largest) continue;
+            double proj = 0.0;
+            for (int k = 0; k < d; k++) proj += U.get(k, i) * g.get(k, 0);
+            stat += proj * proj / sv;
+            df++;
+        }
+
+        if (df == 0) return 1.0;
+        return 1.0 - new ChiSquaredDistribution(df).cumulativeProbability(scale * stat);
     }
 
     /**
