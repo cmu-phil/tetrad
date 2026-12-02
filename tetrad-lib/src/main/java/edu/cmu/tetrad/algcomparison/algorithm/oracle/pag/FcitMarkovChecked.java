@@ -39,6 +39,7 @@ import edu.cmu.tetrad.data.DataType;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
+import edu.cmu.tetrad.search.ConditioningSetType;
 import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.test.CachedIndependenceQueries;
 import edu.cmu.tetrad.search.test.IndependenceTest;
@@ -60,8 +61,11 @@ import java.util.List;
  * {@link Params#MARKOV_CHECK_GATE_THRESHOLD}, or is no worse than before the removal. The I-map gate, the score
  * step and the saturating step are all off.
  *
+ * <p>Which implied independencies are tested is set by {@link Params#MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE}: the
+ * ordered local Markov property (1, the default) or recursive blocking (2), as in the Markov checker.</p>
+ *
  * <p>So if the starting graph passes the Markov check at the threshold, the returned graph does too, for the
- * ordered local Markov facts and the test used in the search. If the starting graph fails, the search cannot
+ * independencies of the type chosen and the test used in the search; not necessarily for the other type. If the starting graph fails, the search cannot
  * repair it; it logs a warning and keeps the failing statistics from getting worse. A smaller penalty discount
  * usually gives a starting graph that passes. A veto keeps an edge that FCIT would have removed, so this trades
  * some adjacency precision for agreement with the Markov checker. See {@link MarkovCheckGate} for what the gate
@@ -188,6 +192,16 @@ public class FcitMarkovChecked extends AbstractBootstrapAlgorithm implements Alg
         fcit.setMarkovCheckGate(true);
         fcit.setMarkovCheckGateThreshold(parameters.getDouble(Params.MARKOV_CHECK_GATE_THRESHOLD));
 
+        int factsType = parameters.getInt(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE);
+        if (factsType == 1) {
+            fcit.setMarkovCheckGateConditioningSetType(ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY);
+        } else if (factsType == 2) {
+            fcit.setMarkovCheckGateConditioningSetType(ConditioningSetType.RECURSIVE_BLOCKING);
+        } else {
+            throw new IllegalArgumentException("Unknown Markov-check gate conditioning set type: " + factsType
+                                               + " (1 = Ordered Local Markov Property, 2 = Recursive Blocking)");
+        }
+
         int startsWith = parameters.getInt(Params.FCIT_STARTS_WITH);
         if (startsWith == 1) {
             fcit.setStartWith(edu.cmu.tetrad.search.Fcit.START_WITH.BOSS);
@@ -297,6 +311,7 @@ public class FcitMarkovChecked extends AbstractBootstrapAlgorithm implements Alg
 
         // The Markov-check gate
         params.add(Params.MARKOV_CHECK_GATE_THRESHOLD);
+        params.add(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE);
 
         // General
         params.add(Params.TIME_LAG);

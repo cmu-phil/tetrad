@@ -2,6 +2,7 @@ package edu.cmu.tetrad.algcomparison;
 
 import edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.Fcit;
 import edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.FcitMarkovChecked;
+import edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvHeuristic;
 import edu.cmu.tetrad.algcomparison.independence.FisherZ;
 import edu.cmu.tetrad.algcomparison.independence.MSeparationTest;
 import edu.cmu.tetrad.algcomparison.score.MSepScore;
@@ -9,11 +10,13 @@ import edu.cmu.tetrad.algcomparison.score.SemBicScore;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
+import edu.cmu.tetrad.graph.IndependenceFact;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.graph.RandomGraph;
 import edu.cmu.tetrad.search.ConditioningSetType;
 import edu.cmu.tetrad.search.MarkovCheck;
 import edu.cmu.tetrad.search.test.IndependenceTest;
+import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MarkovCheckGate;
 import edu.cmu.tetrad.search.utils.MarkovCheckGate.Statistic;
 import edu.cmu.tetrad.sem.SemIm;
@@ -26,8 +29,10 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -74,8 +79,12 @@ public class TestFcitMarkovChecked {
      * p, number of tests, fraction dependent.
      */
     private static double[] checker(Graph graph, DataSet data) {
+        return checker(graph, data, ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY);
+    }
+
+    private static double[] checker(Graph graph, DataSet data, ConditioningSetType type) {
         IndependenceTest test = new FisherZ().getTest(data, parameters());
-        MarkovCheck mc = new MarkovCheck(graph, test, ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY);
+        MarkovCheck mc = new MarkovCheck(graph, test, type);
         mc.generateResults(true, true);
         int n = mc.getNumTests(true);
         double fraction = mc.getFractionDependent(true);
@@ -220,6 +229,151 @@ public class TestFcitMarkovChecked {
                     alg.getFinalSummary().numDependent());
             assertEquals("rep " + rep + ": FCIT-MC (BOSS start, oracle) differs from the true PAG", truePag, est);
         }
+    }
+
+    /**
+     * No implied fact of the recursive blocking type conditions on one of the two variables it tests (the defect
+     * the ordered local Markov facts had until 2026-11-29), on true PAGs, start graphs and search results; and on
+     * a true PAG every such fact is a d-separation in the true DAG, with every non-adjacent pair getting one.
+     */
+    @Test
+    public void recursiveBlockingFactsAreSoundAndNeverConditionOnTheirOwnVariables() throws InterruptedException {
+        int facts = 0;
+
+        for (long seed = 201; seed <= 220; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraphRandomForwardEdges(18, 3, 20, 100, 100, 100, false, seed);
+            DataSet data = data(seed);
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+
+            Graph[] graphs = {truePag,
+                    new LvHeuristic(new SemBicScore()).search(data, parameters()),
+                    new Fcit(new FisherZ(), new SemBicScore()).search(data, parameters())};
+
+            for (int g = 0; g < graphs.length; g++) {
+                Graph graph = graphs[g];
+                MsepTest inGraph = new MsepTest(graph);
+                MsepTest inDag = new MsepTest(dag);
+                Set<String> covered = new HashSet<>();
+
+                for (IndependenceFact fact : MarkovCheck.computeAllImpliedFacts(graph,
+                        ConditioningSetType.RECURSIVE_BLOCKING)) {
+                    facts++;
+                    String x = fact.getX().getName(), y = fact.getY().getName();
+
+                    for (Node z : fact.getZ()) {
+                        assertFalse("Seed " + seed + ", graph " + g + ": " + fact + " conditions on one of its "
+                                    + "own variables.", z.getName().equals(x) || z.getName().equals(y));
+                    }
+
+                    assertTrue("Seed " + seed + ", graph " + g + ": " + fact + " is not m-separated in the graph.",
+                            inGraph.isMSeparated(fact.getX(), fact.getY(), fact.getZ()));
+
+                    covered.add(x.compareTo(y) < 0 ? x + " " + y : y + " " + x);
+
+                    if (g == 0) {
+                        Set<Node> z = new HashSet<>();
+                        for (Node n : fact.getZ()) z.add(dag.getNode(n.getName()));
+                        assertTrue("Seed " + seed + ": " + fact + " is not a d-separation in the true DAG.",
+                                inDag.isMSeparated(dag.getNode(x), dag.getNode(y), z));
+                    }
+                }
+
+                int nonAdjacent = 0;
+                List<Node> nodes = graph.getNodes();
+                for (int i = 0; i < nodes.size(); i++) {
+                    for (int j = i + 1; j < nodes.size(); j++) {
+                        if (!graph.isAdjacentTo(nodes.get(i), nodes.get(j))) nonAdjacent++;
+                    }
+                }
+
+                assertEquals("Seed " + seed + ", graph " + g + ": non-adjacent pairs with a fact", nonAdjacent,
+                        covered.size());
+            }
+        }
+
+        assertTrue("Too few facts for this to test anything: " + facts, facts > 1000);
+    }
+
+    /**
+     * With the gate on the recursive blocking facts: its summary of the result is what the Markov checker reports
+     * for that conditioning set type, and the result passes whenever the start graph does.
+     */
+    @Test
+    public void recursiveBlockingGateAgreesWithTheMarkovCheckerAndKeepsItsRule() throws InterruptedException {
+        int startPassed = 0;
+
+        for (long seed = 201; seed <= 220; seed++) {
+            DataSet data = data(seed);
+            Parameters p = parameters();
+            p.set(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE, 2);
+
+            FcitMarkovChecked alg = new FcitMarkovChecked(new FisherZ(), new SemBicScore());
+            Graph graph = alg.search(data, p);
+
+            MarkovCheckGate.Summary s = alg.getFinalSummary();
+            double[] c = checker(graph, data, ConditioningSetType.RECURSIVE_BLOCKING);
+
+            assertEquals("seed " + seed + ", number of tests", (int) c[3], s.numFacts());
+            assertEquals("seed " + seed + ", fraction dependent", c[4], s.fractionDependent(), 1e-12);
+            assertEquals("seed " + seed + ", Anderson-Darling p", c[0], s.andersonDarlingP(), 1e-6);
+            assertEquals("seed " + seed + ", Kolmogorov-Smirnov p", c[1], s.kolmogorovSmirnovP(), 1e-6);
+            assertEquals("seed " + seed + ", binomial upper-tail p", c[2], s.binomialUpperP(), 1e-9);
+            assertTrue("seed " + seed + ": FCIT-MC returned a non-PAG.", graph.paths().isLegalPag());
+
+            if (passes(alg.getStartSummary())) {
+                startPassed++;
+                assertTrue("seed " + seed + ": start passes, result does not: " + s, passes(s));
+            }
+        }
+
+        assertTrue("Too few start graphs passed for this to test anything: " + startPassed, startPassed >= 12);
+    }
+
+    /**
+     * The two settings of the conditioning set type give gates over different facts, and any other value is
+     * refused.
+     */
+    @Test
+    public void conditioningSetTypeOptionIsHonoredAndChecked() throws InterruptedException {
+        DataSet data = data(204);
+
+        Parameters one = parameters();
+        one.set(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE, 1);
+        FcitMarkovChecked olmp = new FcitMarkovChecked(new FisherZ(), new SemBicScore());
+        Graph g1 = olmp.search(data, one);
+
+        FcitMarkovChecked byDefault = new FcitMarkovChecked(new FisherZ(), new SemBicScore());
+        assertEquals("The default is not the ordered local Markov property.", g1,
+                byDefault.search(data, parameters()));
+
+        Parameters two = parameters();
+        two.set(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE, 2);
+        FcitMarkovChecked rb = new FcitMarkovChecked(new FisherZ(), new SemBicScore());
+        rb.search(data, two);
+
+        // Same start graph, different facts about it.
+        assertEquals(olmp.getStartSummary().numFacts(),
+                (int) checkerOnStart(data, ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY));
+        assertEquals(rb.getStartSummary().numFacts(),
+                (int) checkerOnStart(data, ConditioningSetType.RECURSIVE_BLOCKING));
+        assertTrue("The two types gave the same number of facts on this start graph, so this cannot tell them apart.",
+                olmp.getStartSummary().numFacts() != rb.getStartSummary().numFacts());
+
+        Parameters bad = parameters();
+        bad.set(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE, 3);
+
+        try {
+            new FcitMarkovChecked(new FisherZ(), new SemBicScore()).search(data, bad);
+            fail("An unknown conditioning set type was accepted.");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+
+    private static double checkerOnStart(DataSet data, ConditioningSetType type) throws InterruptedException {
+        Graph start = new LvHeuristic(new SemBicScore()).search(data, parameters());
+        return checker(start, data, type)[3];
     }
 
     @Test

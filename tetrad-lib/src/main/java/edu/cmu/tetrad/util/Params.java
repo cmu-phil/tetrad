@@ -665,6 +665,13 @@ public final class Params {
      */
     public static final String MARKOV_CHECK_GATE_THRESHOLD = "markovCheckGateThreshold";
     /**
+     * Constant <code>MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE="markovCheckGateConditioningSetType"</code>. Which
+     * implied independencies the Markov-check gate of FCIT-MC tests: 1 = Ordered Local Markov Property (default),
+     * 2 = Recursive Blocking. These are the Markov checker's conditioning set types of the same names. See
+     * {@code edu.cmu.tetrad.search.utils.MarkovCheckGate}.
+     */
+    public static final String MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE = "markovCheckGateConditioningSetType";
+    /**
      * Constant <code>FDR_Q="fdrQ"</code>
      */
     public static final String FDR_Q = "fdrQ";

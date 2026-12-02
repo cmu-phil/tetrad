@@ -78,6 +78,18 @@ import java.util.Set;
  * <p><b>Cost.</b> One enumeration of the implied facts per candidate. For the ordered local Markov property that
  * enumeration is exponential in the size of a node's optional Markov blanket, as it is in the Markov checker.</p>
  *
+ * <p><b>Which facts.</b> The guarantee is for the conditioning set type the gate is given, and does not carry
+ * over to another. The ordered local Markov facts together imply every independence the graph implies. The
+ * recursive blocking type gives one or two separating sets for each non-adjacent pair, found by
+ * {@code RecursiveBlocking} on the graph as given; that is less than the graph implies, and it costs one
+ * blocking search per ordered non-adjacent pair per candidate. MEASURED 2026-12-02 (linear Gaussian, N = 1000,
+ * Fisher Z at 0.01, SEM BIC penalty discount 1): on 40 models of 15 measured and 3 latent variables, results
+ * gated on recursive blocking failed the checker run with the ordered local Markov type in 7 runs, against 2 for
+ * results gated on that type; results gated on the ordered local Markov type failed the checker run with
+ * recursive blocking in 5, against 4. The checker's recursive blocking type sets a five-second limit on each
+ * blocking search and gives no fact for a pair whose search runs out, so on graphs where a search can take that
+ * long the facts, and so the gate, can depend on the machine.</p>
+ *
  * <p>Not thread-safe; one instance per search run.</p>
  *
  * @author josephramsey
@@ -195,7 +207,8 @@ public final class MarkovCheckGate {
     }
 
     /**
-     * Sets which implied independence facts are tested, by the Markov checker's conditioning set type.
+     * Sets which implied independence facts are tested, by the Markov checker's conditioning set type. See the
+     * class comment on what the choice does and does not carry over to.
      *
      * @param setType the type. Default the ordered local Markov property, which is the Markov checker's default.
      *                The all-subsets type is refused, since the checker computes it by another route.
@@ -414,7 +427,20 @@ public final class MarkovCheckGate {
         List<IndependenceFact> facts = new ArrayList<>();
         MsepTest msep = new MsepTest(graph);
 
-        for (IndependenceFact fact : MarkovCheck.computeAllImpliedFacts(graph, setType)) {
+        Set<IndependenceFact> implied;
+
+        try {
+            implied = MarkovCheck.computeAllImpliedFacts(graph, setType);
+        } catch (RuntimeException e) {
+            // The recursive blocking types report an interruption unchecked. Give it back as what it is, so
+            // that a caller holding a trial state restores it and stops.
+            if (Thread.currentThread().isInterrupted() || causedByInterrupt(e)) {
+                throw new InterruptedException("Interrupted in the Markov-check gate.");
+            }
+            throw e;
+        }
+
+        for (IndependenceFact fact : implied) {
             // The Markov checker tests, on its implied-independence side, the facts m-separated in the graph as
             // given.
             if (msep.isMSeparated(fact.getX(), fact.getY(), fact.getZ())) facts.add(fact);
@@ -486,6 +512,15 @@ public final class MarkovCheckGate {
 
         results.put(fact, r);
         return r;
+    }
+
+    private static boolean causedByInterrupt(Throwable t) {
+        int guard = 0;
+        for (Throwable cur = t; cur != null && guard++ < 100; cur = cur.getCause()) {
+            if (cur instanceof InterruptedException) return true;
+            if (cur.getCause() == cur) break;
+        }
+        return false;
     }
 
     private static boolean usableAlpha(double alpha) {

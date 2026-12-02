@@ -36,10 +36,11 @@ import java.util.Random;
  * in precision? A hand-run study; not a test.
  *
  * <p>For each seed: a random DAG with latents, linear Gaussian data, then the true PAG, the start graph (the PAG of
- * the BOSS result), FCIT with no gate, FCIT at its default (the I-map gate), and FCIT-MC. Each graph is given to
- * the Markov checker with the ordered local Markov independencies and Fisher Z, and counted as failing a statistic
- * when its p-value is below 0.05. The binomial column is the upper tail only, as in the gate. The true PAG row
- * shows how often a correct graph fails; the statistics assume independent p-values and these are not.</p>
+ * the BOSS result), FCIT with no gate, FCIT at its default (the I-map gate), and FCIT-MC with its gate on the
+ * ordered local Markov independencies and on the recursive blocking ones. Each graph is given to the Markov
+ * checker twice, once with each of those two conditioning set types, with Fisher Z, and counted as failing a
+ * statistic when its p-value is below 0.05. The binomial column is the upper tail only, as in the gate. The true
+ * PAG row shows how often a correct graph fails; the statistics assume independent p-values and these are not.</p>
  *
  * <p>Arguments, all optional, in order: first seed (201), runs (40), sample size (1000), measured variables (15),
  * latent variables (3), edges (20), penalty discount (1.0), alpha (0.01). Add the word {@code seeds} as a ninth
@@ -71,8 +72,15 @@ public class FcitMarkovCheckedStudy {
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
 
         String[] names = {"True PAG", "Start graph (PAG of BOSS result)", "FCIT, no gate", "FCIT, default (I-map gate)",
-                "FCIT-MC"};
-        double[][] acc = new double[names.length][12];
+                "FCIT-MC, Ordered Local Markov", "FCIT-MC, Recursive Blocking"};
+        ConditioningSetType[] types = {ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY,
+                ConditioningSetType.RECURSIVE_BLOCKING};
+        String[] typeNames = {"Ordered Local Markov", "Recursive Blocking"};
+
+        // Per graph: 0 edges, 1 adjacency TP, 2 adjacency FP, 3 true edges, 4 arrowhead TP, 5 arrowhead FP,
+        // 6 milliseconds; then for each checker type, 5 numbers from 7 on: fraction dependent, and runs failing
+        // the binomial, KS, AD, and any of the three.
+        double[][] acc = new double[names.length][7 + 5 * types.length];
 
         for (int r = 0; r < runs; r++) {
             long seed = seedBase + r;
@@ -112,23 +120,13 @@ public class FcitMarkovCheckedStudy {
                         algorithm = new Fcit(new FisherZ(), new SemBicScore());
                     } else {
                         algorithm = new FcitMarkovChecked(new FisherZ(), new SemBicScore());
+                        p.set(Params.MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE, a == 4 ? 1 : 2);
                     }
 
                     long t0 = System.currentTimeMillis();
                     graph = algorithm.search(data, p);
                     millis = System.currentTimeMillis() - t0;
                 }
-
-                MarkovCheck check = new MarkovCheck(graph, test, ConditioningSetType.ORDERED_LOCAL_MARKOV_PROPERTY);
-                check.generateResults(true, true);
-
-                int numTests = check.getNumTests(true);
-                double fraction = check.getFractionDependent(true);
-                double ks = check.getKsPValue(true);
-                double ad = check.getAndersonDarlingP(true);
-                long k = Math.round(fraction * numTests);
-                double binomial = numTests == 0 ? 1.0
-                        : 1.0 - new BinomialDistribution(numTests, alpha).cumulativeProbability((int) k - 1);
 
                 Graph est = GraphUtils.replaceNodes(graph, truePag.getNodes());
                 int adjTp = 0, adjFp = 0, arrowTp = 0, arrowFp = 0;
@@ -154,32 +152,59 @@ public class FcitMarkovCheckedStudy {
                 acc[a][3] += truePag.getNumEdges();
                 acc[a][4] += arrowTp;
                 acc[a][5] += arrowFp;
-                acc[a][6] += fraction;
-                acc[a][7] += binomial < PASS ? 1 : 0;
-                acc[a][8] += ks < PASS ? 1 : 0;
-                acc[a][9] += ad < PASS ? 1 : 0;
-                acc[a][10] += (binomial < PASS || ks < PASS || ad < PASS) ? 1 : 0;
-                acc[a][11] += millis;
+                acc[a][6] += millis;
 
-                if (perSeed) {
-                    out.printf("seed %d  %-34s edges %2d  tests %3d  dependent %.3f  binomial %.4f  KS %.4f  AD %.4f%n",
-                            seed, names[a], graph.getNumEdges(), numTests, fraction, binomial, ks, ad);
+                for (int t = 0; t < types.length; t++) {
+                    MarkovCheck check = new MarkovCheck(graph, test, types[t]);
+                    check.generateResults(true, true);
+
+                    int numTests = check.getNumTests(true);
+                    double fraction = check.getFractionDependent(true);
+                    double ks = check.getKsPValue(true);
+                    double ad = check.getAndersonDarlingP(true);
+                    long k = Math.round(fraction * numTests);
+                    double binomial = numTests == 0 ? 1.0
+                            : 1.0 - new BinomialDistribution(numTests, alpha).cumulativeProbability((int) k - 1);
+
+                    int base = 7 + 5 * t;
+                    acc[a][base] += fraction;
+                    acc[a][base + 1] += binomial < PASS ? 1 : 0;
+                    acc[a][base + 2] += ks < PASS ? 1 : 0;
+                    acc[a][base + 3] += ad < PASS ? 1 : 0;
+                    acc[a][base + 4] += (binomial < PASS || ks < PASS || ad < PASS) ? 1 : 0;
+
+                    if (perSeed) {
+                        out.printf("seed %d  %-34s checked with %-21s edges %2d  tests %3d  dependent %.3f  "
+                                   + "binomial %.4f  KS %.4f  AD %.4f%n",
+                                seed, names[a], typeNames[t], graph.getNumEdges(), numTests, fraction, binomial, ks,
+                                ad);
+                    }
                 }
             }
         }
 
         out.printf("%n%d measured + %d latent, %d edges, N = %d, penalty discount %.1f, alpha %.3f, seeds %d to %d%n%n",
                 numMeasured, numLatents, numEdges, n, penaltyDiscount, alpha, seedBase, seedBase + runs - 1);
-        out.printf("%-34s %6s %7s %7s %7s %10s   %-34s %7s%n", "", "edges", "adj P", "adj R", "arrow P",
-                "dependent", "runs failing, of " + runs + ":", "ms/run");
-        out.printf("%-34s %6s %7s %7s %7s %10s   %8s %6s %6s %6s%n", "", "", "", "", "", "", "binomial", "KS", "AD",
-                "any");
+
+        out.printf("%-34s %6s %7s %7s %7s %8s%n", "", "edges", "adj P", "adj R", "arrow P", "ms/run");
 
         for (int a = 0; a < names.length; a++) {
-            out.printf("%-34s %6.1f %7.3f %7.3f %7.3f %10.4f   %8.0f %6.0f %6.0f %6.0f %10.0f%n", names[a],
-                    acc[a][0] / runs, acc[a][1] / (acc[a][1] + acc[a][2]), acc[a][1] / acc[a][3],
-                    acc[a][4] / (acc[a][4] + acc[a][5]), acc[a][6] / runs, acc[a][7], acc[a][8], acc[a][9],
-                    acc[a][10], acc[a][11] / runs);
+            out.printf("%-34s %6.1f %7.3f %7.3f %7.3f %8.0f%n", names[a], acc[a][0] / runs,
+                    acc[a][1] / (acc[a][1] + acc[a][2]), acc[a][1] / acc[a][3], acc[a][4] / (acc[a][4] + acc[a][5]),
+                    acc[a][6] / runs);
+        }
+
+        for (int t = 0; t < types.length; t++) {
+            int base = 7 + 5 * t;
+
+            out.printf("%nMarkov checker with %s: mean fraction dependent, and runs failing, of %d%n", typeNames[t],
+                    runs);
+            out.printf("%-34s %10s %9s %6s %6s %6s%n", "", "dependent", "binomial", "KS", "AD", "any");
+
+            for (int a = 0; a < names.length; a++) {
+                out.printf("%-34s %10.4f %9.0f %6.0f %6.0f %6.0f%n", names[a], acc[a][base] / runs,
+                        acc[a][base + 1], acc[a][base + 2], acc[a][base + 3], acc[a][base + 4]);
+            }
         }
     }
 }

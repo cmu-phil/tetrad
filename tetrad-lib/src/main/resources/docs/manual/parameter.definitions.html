@@ -4613,6 +4613,17 @@ Source:
         <li>Value Type: <span id="markovCheckerConditioningSetType_value_type">String</span></li>
     </ul>
 
+    === markovCheckGateConditioningSetType ===
+    <h3 class="parameter_description" id="markovCheckGateConditioningSetType">markovCheckGateConditioningSetType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="markovCheckGateConditioningSetType_short_desc">Independencies the Markov-check gate tests: 1 = Ordered Local Markov Property, 2 = Recursive Blocking</span></li>
+        <li>Long Description: <span id="markovCheckGateConditioningSetType_long_desc">Used by FCIT-MC. Chooses which implied independencies the Markov-check gate tests, using the Markov checker's conditioning set types of the same names. 1 = Ordered Local Markov Property, the Markov checker's default; these independencies together imply every independence the graph implies. 2 = Recursive Blocking, which gives one or two conditioning sets for each pair of variables that are not adjacent; it tests less of what the graph implies and takes longer to work out for each candidate graph. The gate's guarantee holds for the type chosen here: to see it, run the Markov checker on the result with the same type. A result that passes for one type can fail for the other.</span></li>
+        <li>Default Value: <span id="markovCheckGateConditioningSetType_default_value">1</span></li>
+        <li>Lower Bound: <span id="markovCheckGateConditioningSetType_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="markovCheckGateConditioningSetType_upper_bound">2</span></li>
+        <li>Value Type: <span id="markovCheckGateConditioningSetType_value_type">Integer</span></li>
+    </ul>
+
     === markovCheckGateThreshold ===
     <h3 class="parameter_description" id="markovCheckGateThreshold">markovCheckGateThreshold</h3>
     <ul class="parameter_description_list">

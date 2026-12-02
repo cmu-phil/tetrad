@@ -2351,6 +2351,18 @@ public final class Fcit implements IGraphSearch {
     }
 
     /**
+     * Sets which implied independencies the Markov-check gate tests, by the Markov checker's conditioning set
+     * type (default the ordered local Markov property); see
+     * {@link MarkovCheckGate#setConditioningSetType(ConditioningSetType)}. The gate's guarantee is for the type
+     * it is given: a result that passes for one type can fail the Markov checker run with another.
+     *
+     * @param setType the conditioning set type.
+     */
+    public void setMarkovCheckGateConditioningSetType(ConditioningSetType setType) {
+        gates.markovCheckGate().setConditioningSetType(setType);
+    }
+
+    /**
      * Returns the Markov-check gate's summary of the start graph of the last search.
      *
      * @return the summary, or null if the gate was off or no search has run.
