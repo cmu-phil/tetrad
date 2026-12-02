@@ -124,6 +124,16 @@ public final class TabularComparison implements SessionModel, SimulationParamsSo
      */
     private List<Long> elapsedTimes;
 
+    /**
+     * True if the type of graph to compare to ("Compare to Truth/CPDAG/PAG", the "graphComparisonType" parameter)
+     * has yet to be chosen for this comparison, in which case the editor chooses it from the target graphs the first
+     * time it opens. Set by the constructors and cleared once a choice has been made, whether by the editor or by
+     * the user, so that a choice made by the user is kept when the editor is reopened. False for instances
+     * deserialized from sessions saved before this field was added, which therefore keep the type they were saved
+     * with.
+     */
+    private boolean comparisonTypePending;
+
     //=============================CONSTRUCTORS==========================//
 
     /**
@@ -223,6 +233,9 @@ public final class TabularComparison implements SessionModel, SimulationParamsSo
             this.targetName = this.targetNames.getFirst();
             this.elapsedTime = Math.max(this.elapsedTimes.getFirst(), 0L);
         }
+
+        // New target graphs, so the type of graph to compare to is to be chosen afresh.
+        this.comparisonTypePending = true;
 
         newExecution();
 
@@ -419,6 +432,24 @@ public final class TabularComparison implements SessionModel, SimulationParamsSo
         }
 
         return this.elapsedTimes;
+    }
+
+    /**
+     * Returns true if the type of graph to compare to has yet to be chosen for this comparison; see the field.
+     *
+     * @return true if the choice is pending.
+     */
+    public boolean isComparisonTypePending() {
+        return this.comparisonTypePending;
+    }
+
+    /**
+     * Sets whether the type of graph to compare to has yet to be chosen for this comparison; see the field.
+     *
+     * @param comparisonTypePending true if the choice is pending.
+     */
+    public void setComparisonTypePending(boolean comparisonTypePending) {
+        this.comparisonTypePending = comparisonTypePending;
     }
 
     /**

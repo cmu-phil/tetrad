@@ -20,12 +20,19 @@
 
 package edu.cmu.tetradapp.model;
 
+import edu.cmu.tetrad.graph.Edge;
+import edu.cmu.tetrad.graph.Edges;
+import edu.cmu.tetrad.graph.Endpoint;
+import edu.cmu.tetrad.graph.Graph;
+import edu.cmu.tetrad.graph.GraphTransforms;
+import edu.cmu.tetrad.search.utils.PagLegalityCheck;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.TetradLogger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -39,6 +46,27 @@ import java.util.List;
  * @author josephramsey
  */
 public final class GraphComparisonUtils {
+
+    /**
+     * The value of the "graphComparisonType" parameter for comparing to the true graph as given.
+     */
+    public static final String TRUTH = "Truth";
+
+    /**
+     * The value of the "graphComparisonType" parameter for comparing to the CPDAG of the true graph.
+     */
+    public static final String CPDAG = "CPDAG";
+
+    /**
+     * The value of the "graphComparisonType" parameter for comparing to the PAG of the true graph.
+     */
+    public static final String PAG = "PAG";
+
+    /**
+     * The longest the legal PAG check may run, in seconds, before the graph is counted as not a PAG. The same limit
+     * as Paths.isLegalPag().
+     */
+    private static final int LEGAL_PAG_TIMEOUT_SECONDS = 20;
 
     /**
      * No constructor for utility class.
@@ -135,5 +163,160 @@ public final class GraphComparisonUtils {
         }
 
         return targets;
+    }
+
+    /**
+     * First stage of choosing the "graphComparisonType" for a set of target graphs: a single pass over the edges of
+     * each, with no legality check, so it is safe to call on the event dispatch thread however large the graphs.
+     * <p>
+     * Each target graph votes for the type of graph it should be compared to, and the choice is the vote if the
+     * votes are unanimous and "Truth" if they are not. What the edges settle by themselves:
+     * <ul>
+     * <li>A graph with a circle endpoint (o-o or o-&gt;) votes "PAG". No DAG or CPDAG has one.</li>
+     * <li>Otherwise, a graph with an undirected edge (---) votes "CPDAG". No DAG has one, nor has a PAG without
+     * selection bias.</li>
+     * <li>A graph with no edges does not vote; it is the same graph under all three descriptions.</li>
+     * <li>A graph with an edge of some other kind than --&gt;, &lt;-&gt;, ---, o-o, or o-&gt; votes "Truth".</li>
+     * </ul>
+     * These votes do not require the graph to be a legal PAG or CPDAG. A search run on a finite sample often returns
+     * a graph that is not quite one (FCI with a discriminating path gone wrong, PC with a collider conflict), and
+     * that graph should still be compared to the PAG or CPDAG of the true graph, not to the true graph itself.
+     * <p>
+     * A graph whose edges are all --&gt; or &lt;-&gt; is not settled this way and is added to <code>unsettled</code>,
+     * for {@link #comparisonTypeFromChecks(String, List)}.
+     *
+     * @param targets   the target graphs.
+     * @param unsettled a list to which the target graphs not settled by their endpoint marks are added.
+     * @return the unanimous vote of the graphs that voted ("PAG" or "CPDAG"), "Truth" if they disagreed, or null if
+     * none voted.
+     */
+    public static String comparisonTypeFromMarks(List<Graph> targets, List<Graph> unsettled) {
+        String type = null;
+
+        for (Graph target : targets) {
+            switch (marks(target)) {
+                case CIRCLES -> type = combine(type, PAG);
+                case UNDIRECTED -> type = combine(type, CPDAG);
+                case OTHER -> type = combine(type, TRUTH);
+                case DIRECTED_ONLY, BIDIRECTED -> unsettled.add(target);
+                case NO_EDGES -> {
+                }
+            }
+        }
+
+        return type;
+    }
+
+    /**
+     * Second stage of choosing the "graphComparisonType": settles the graphs that
+     * {@link #comparisonTypeFromMarks(List, List)} left unsettled. This is the stage that can take a while for large
+     * graphs, so it should be run off the event dispatch thread, in a process the user can stop; it throws
+     * InterruptedException when its thread is interrupted.
+     * <ul>
+     * <li>A graph whose edges are all directed votes "CPDAG" if it is a DAG that equals its own CPDAG, and "Truth"
+     * otherwise. For a graph with only directed edges this is exactly the condition for being a legal CPDAG: such a
+     * CPDAG is the CPDAG of some DAG with the same adjacencies in which every directed edge of the CPDAG appears, and
+     * that DAG can only be the graph itself. It is checked this way, and not by Paths.isLegalCpdag(), because the
+     * latter rebuilds a DAG by d-separation and cannot be interrupted. Such a graph is not checked for being a PAG,
+     * since it cannot be one. If it has a directed cycle it is not. If it has none, some node X with no parents has a
+     * child, and for the child Y of X that is first in a causal order, X &lt;-&gt; Y in place of X --&gt; Y gives a
+     * Markov equivalent MAG (Zhang and Spirtes 2005, Lemma 1), so a PAG would have a circle at X.</li>
+     * <li>A graph with a bidirected edge and no circle or undirected edge votes "PAG" if it is a legal PAG, by
+     * PagLegalityCheck.isLegalPagQuiet(), and "Truth" otherwise, including when that check times out. Such a legal
+     * PAG is rare but possible; four nodes in a cycle of bidirected edges is one.</li>
+     * </ul>
+     * A check whose outcome could not change the choice is skipped.
+     *
+     * @param type      the choice so far, as returned by comparisonTypeFromMarks.
+     * @param unsettled the graphs left unsettled by comparisonTypeFromMarks.
+     * @return "PAG" or "CPDAG" if that is the unanimous vote, "Truth" if the votes disagree, or null if there were
+     * no votes.
+     * @throws InterruptedException if the thread is interrupted while checking.
+     */
+    public static String comparisonTypeFromChecks(String type, List<Graph> unsettled) throws InterruptedException {
+        for (Graph target : unsettled) {
+            if (TRUTH.equals(type)) {
+                return TRUTH;
+            }
+
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException();
+            }
+
+            if (marks(target) == Marks.DIRECTED_ONLY) {
+
+                // Can vote "CPDAG" or "Truth", so nothing to check if the vote so far is "PAG".
+                boolean cpdag = !PAG.equals(type) && target.paths().isLegalDag()
+                                && GraphTransforms.dagToCpdag(target).equals(target);
+                type = combine(type, cpdag ? CPDAG : TRUTH);
+            } else {
+
+                // Can vote "PAG" or "Truth", so nothing to check if the vote so far is "CPDAG".
+                type = combine(type, !CPDAG.equals(type) && isLegalPag(target) ? PAG : TRUTH);
+            }
+        }
+
+        return type;
+    }
+
+    /**
+     * The legal PAG check, with its timeout or failure counted as "not a legal PAG" and an interruption of this
+     * thread turned back into an InterruptedException.
+     */
+    private static boolean isLegalPag(Graph graph) throws InterruptedException {
+        try {
+            return PagLegalityCheck.isLegalPagQuiet(graph, new HashSet<>(), LEGAL_PAG_TIMEOUT_SECONDS);
+        } catch (RuntimeException e) {
+            if (Thread.interrupted()) {
+                throw new InterruptedException();
+            }
+
+            return false;
+        }
+    }
+
+    /**
+     * Combines the vote so far with another graph's vote: unanimous votes stand, and a disagreement is "Truth".
+     */
+    private static String combine(String type, String vote) {
+        return type == null || type.equals(vote) ? vote : TRUTH;
+    }
+
+    /**
+     * Classifies a graph by the kinds of edges in it, in one pass over the edges.
+     */
+    private static Marks marks(Graph graph) {
+        boolean undirected = false;
+        boolean other = false;
+        boolean bidirected = false;
+        boolean any = false;
+
+        for (Edge edge : graph.getEdges()) {
+            any = true;
+
+            if (edge.getEndpoint1() == Endpoint.CIRCLE || edge.getEndpoint2() == Endpoint.CIRCLE) {
+                return Marks.CIRCLES;
+            } else if (Edges.isUndirectedEdge(edge)) {
+                undirected = true;
+            } else if (Edges.isBidirectedEdge(edge)) {
+                bidirected = true;
+            } else if (!Edges.isDirectedEdge(edge)) {
+                other = true;
+            }
+        }
+
+        if (!any) return Marks.NO_EDGES;
+        if (undirected) return Marks.UNDIRECTED;
+        if (other) return Marks.OTHER;
+        return bidirected ? Marks.BIDIRECTED : Marks.DIRECTED_ONLY;
+    }
+
+    /**
+     * The kinds of edges in a graph, so far as they bear on the choice of comparison graph: no edges; some circle
+     * endpoint; no circle endpoint but some undirected edge; neither of those but some edge that is not directed or
+     * bidirected; directed and bidirected edges only, with at least one bidirected; directed edges only.
+     */
+    private enum Marks {
+        NO_EDGES, CIRCLES, UNDIRECTED, OTHER, BIDIRECTED, DIRECTED_ONLY
     }
 }
