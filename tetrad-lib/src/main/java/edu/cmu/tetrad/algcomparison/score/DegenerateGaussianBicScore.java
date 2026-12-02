@@ -81,6 +81,7 @@ public class DegenerateGaussianBicScore implements ScoreWrapper {
                 parameters.getDouble(Params.SINGULARITY_LAMBDA),
                 MissingDataUtils.fromParameters(parameters));
         degenerateGaussianScore.setPenaltyDiscount(parameters.getDouble(Params.PENALTY_DISCOUNT));
+        degenerateGaussianScore.setPenaltyPerEdge(parameters.getBoolean(Params.PENALTY_PER_EDGE));
         // Applied only when the user actually set it. This line previously ran unconditionally, and since the
         // parameter defaults to -1 it overwrote the effective sample size the constructor had just derived from
         // the missing-data spec -- so missingEssMode had no effect through this wrapper, whatever it was set to,
@@ -113,6 +114,7 @@ public class DegenerateGaussianBicScore implements ScoreWrapper {
     public List<String> getParameters() {
         List<String> parameters = new ArrayList<>();
         parameters.add(Params.PENALTY_DISCOUNT);
+        parameters.add(Params.PENALTY_PER_EDGE);
         parameters.add(Params.STRUCTURE_PRIOR);
         parameters.add(Params.PRECOMPUTE_COVARIANCES);
         parameters.add(Params.SINGULARITY_LAMBDA);

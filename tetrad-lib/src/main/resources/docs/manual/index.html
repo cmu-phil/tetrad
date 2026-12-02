@@ -5407,7 +5407,8 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         that is calculated using a conditional Gaussian assumption. See Andrews,
         B., Ramsey, J., & Cooper, G. F. (2019). Learning high-dimensional
         directed acyclic graphs with mixed data-types. Proceedings of machine
-        learning research, 104, 4. </p></div>
+        learning research, 104, 4. </p>
+        <p>Each discrete variable is represented by an indicator column for each of its categories but one, and the statistic is the Gaussian likelihood ratio for the two variables' columns given the conditioning columns, with one degree of freedom for each pair of a column of one variable and a column of the other. This is the likelihood the Degenerate Gaussian BIC score uses. The result is the same whichever of the two variables is named first and does not depend on the order of a variable's categories. In versions before 8.0.1 the statistic for a discrete variable of three or more categories named first was computed differently, and results for such tests have changed.</p></div>
 
     <h4>Parameters</h4>
 
@@ -5911,11 +5912,12 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         G. F. (2019). Learning high-dimensional directed acyclic graphs with
         mixed data-types. Proceedings of machine learning research, 104, 4.
         Note that BIC is calculated as 2L - k ln N, so "higher is better."</p>
+        <p>An edge between two discrete variables has a parameter for each pair of their categories, less one each, so BIC asks much stronger evidence for it than for an edge between two continuous variables, and such edges are missed more often. The option penaltyPerEdge charges the penalty for each edge instead, at one level of evidence for every edge. It is off by default and is not part of the published score.</p>
     </div>
 
     <h4>Parameters</h4>
 
-    <p><a href="#structurePrior">structurePrior</a></p>
+    <p><a href="#structurePrior">structurePrior</a>, <a href="#penaltyPerEdge">penaltyPerEdge</a></p>
 
     <h3>DG-BGe (Degenerate Gaussian BGe) Score</h3>
 

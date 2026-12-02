@@ -7017,6 +7017,17 @@ Source:
         <li>Value Type: <span id="penaltyDiscountZs_value_type">Double</span></li>
     </ul>
 
+    === penaltyPerEdge ===
+    <h3 class="parameter_description" id="penaltyPerEdge">penaltyPerEdge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="penaltyPerEdge_short_desc">Yes if the penalty should be charged per edge, at one level of evidence for every edge, instead of per parameter</span></li>
+        <li>Long Description: <span id="penaltyPerEdge_long_desc">Used by DG-BIC. BIC charges the penalty for each parameter, and an edge between two discrete variables has a parameter for each pair of their categories, less one each. So an edge between discrete variables needs much stronger evidence than an edge between continuous ones, and is missed more often; the graph then tends to fail a Markov check. With this option the penalty is charged for each edge instead, as the chi-square quantile for the edge's degrees of freedom at the level of evidence that the penalty discount implies for an edge between two continuous variables. Every edge is then held to that one level. On data with no discrete variables this changes nothing. The same penalty discount gives more edges with this option than without, so compare results at penalty discount 2 with it against 1 without. This is not part of the published score.</span></li>
+        <li>Default Value: <span id="penaltyPerEdge_default_value">false</span></li>
+        <li>Lower Bound: <span id="penaltyPerEdge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="penaltyPerEdge_upper_bound"></span></li>
+        <li>Value Type: <span id="penaltyPerEdge_value_type">Boolean</span></li>
+    </ul>
+
     === percentDiscrete ===
     <h3 class="parameter_description" id="percentDiscrete">percentDiscrete</h3>
     <ul class="parameter_description_list">

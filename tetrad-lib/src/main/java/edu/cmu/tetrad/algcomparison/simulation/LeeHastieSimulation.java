@@ -95,6 +95,10 @@ public class LeeHastieSimulation implements Simulation {
             int nL = m.get(n.getName());
             if (nL > 0) {
                 Node nNew = new DiscreteVariable(n.getName(), nL);
+                // Keep the node's type. A new variable is measured by default, so a latent variable that was
+                // drawn as discrete became measured here, and its column stayed in the data while the true
+                // graph still called it latent.
+                nNew.setNodeType(n.getNodeType());
                 nodes.set(i, nNew);
             }
         }

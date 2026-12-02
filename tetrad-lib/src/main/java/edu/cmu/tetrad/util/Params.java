@@ -1537,6 +1537,12 @@ public final class Params {
      */
     public static final String PENALTY_DISCOUNT_ZS = "penaltyDiscountZs";
     /**
+     * Constant <code>PENALTY_PER_EDGE="penaltyPerEdge"</code>. For DG-BIC: whether the penalty is charged for each
+     * edge, at one level of evidence whatever the number of categories, instead of for each parameter. Default
+     * false. See {@code edu.cmu.tetrad.search.score.DegenerateGaussianScore}.
+     */
+    public static final String PENALTY_PER_EDGE = "penaltyPerEdge";
+    /**
      * Constant <code>PERCENT_DISCRETE="percentDiscrete"</code>
      */
     public static final String PERCENT_DISCRETE = "percentDiscrete";
