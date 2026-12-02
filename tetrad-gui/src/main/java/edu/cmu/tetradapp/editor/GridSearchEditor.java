@@ -2037,7 +2037,7 @@ public class GridSearchEditor extends JPanel {
         configureMarkovChecker.addActionListener(e -> {
             JPanel p = createIndependenceWrapperParamsPanel(model.getMarkovCheckerParameters());
             JOptionPane dialog = new JOptionPane(p, JOptionPane.PLAIN_MESSAGE);
-            dialog.createDialog("Set Markov Checker Parameters").setVisible(true);
+            dialog.createDialog(GridSearchEditor.this, "Set Markov Checker Parameters").setVisible(true);
         });
         row2.add(configureMarkovChecker);
 

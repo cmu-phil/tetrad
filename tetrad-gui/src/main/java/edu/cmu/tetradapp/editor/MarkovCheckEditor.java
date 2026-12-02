@@ -404,7 +404,7 @@ public class MarkovCheckEditor extends JPanel {
 
         params.addActionListener(e -> {
             JOptionPane dialog = new JOptionPane(createParamsPanel(independenceWrapper, model.getParameters()), JOptionPane.PLAIN_MESSAGE);
-            dialog.createDialog("Set Parameters").setVisible(true);
+            dialog.createDialog(MarkovCheckEditor.this, "Set Parameters").setVisible(true);
 
             // Rebuilding the test can take long (an EM covariance estimate under the EM missing-data policy).
             // Done on this thread it froze the window with nothing to press; as a watched process it can be

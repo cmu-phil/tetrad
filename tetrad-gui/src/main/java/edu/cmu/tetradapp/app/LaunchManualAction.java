@@ -1,5 +1,7 @@
 package edu.cmu.tetradapp.app;
 
+import edu.cmu.tetrad.util.JOptionUtils;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
@@ -26,7 +28,7 @@ final class LaunchManualAction extends AbstractAction {
     public void actionPerformed(ActionEvent e) {
         if (!Desktop.isDesktopSupported()) {
             JOptionPane.showMessageDialog(
-                    null,
+                    JOptionUtils.centeringComp(),
                     "Desktop browsing is not supported on this platform.\n" +
                     "You can open the manual manually at:\n" + MANUAL_URL,
                     "Launch Manual",
@@ -41,7 +43,7 @@ final class LaunchManualAction extends AbstractAction {
         } catch (IOException | URISyntaxException ex) {
             ex.printStackTrace();
             JOptionPane.showMessageDialog(
-                    null,
+                    JOptionUtils.centeringComp(),
                     "Unable to open the manual in your browser.\n" +
                     "You can still access it at:\n" + MANUAL_URL,
                     "Launch Manual",

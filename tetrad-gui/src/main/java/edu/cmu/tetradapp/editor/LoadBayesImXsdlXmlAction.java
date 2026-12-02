@@ -22,6 +22,7 @@ package edu.cmu.tetradapp.editor;
 
 import edu.cmu.tetrad.bayes.BayesIm;
 import edu.cmu.tetrad.graph.LayoutUtil;
+import edu.cmu.tetrad.util.JOptionUtils;
 import edu.cmu.tetrad.search.utils.BayesImParser;
 import edu.cmu.tetradapp.model.BayesImWrapper;
 import nu.xom.Builder;
@@ -90,7 +91,7 @@ class LoadBayesImXsdlXmlAction extends AbstractAction {
         JFileChooser chooser = LoadBayesImXsdlXmlAction.getJFileChooser();
         chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
 
-        chooser.showOpenDialog(null);
+        chooser.showOpenDialog(JOptionUtils.centeringComp());
 
         File file = chooser.getSelectedFile();
 

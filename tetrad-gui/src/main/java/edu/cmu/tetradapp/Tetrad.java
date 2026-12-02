@@ -27,6 +27,7 @@ import edu.cmu.tetrad.util.TetradLogger;
 import edu.cmu.tetrad.util.Version;
 import edu.cmu.tetradapp.app.TetradDesktop;
 import edu.cmu.tetradapp.util.DesktopController;
+import edu.cmu.tetradapp.util.DialogScreenGuard;
 import edu.cmu.tetradapp.util.ImageUtils;
 import edu.cmu.tetradapp.util.SplashScreen;
 import org.jetbrains.annotations.NotNull;
@@ -244,6 +245,9 @@ public final class Tetrad implements PropertyChangeListener {
 
         getFrame().setContentPane(getDesktop());
         getFrame().pack();
+
+        // With more than one monitor, keep dialogs on the monitor the Tetrad window is on.
+        DialogScreenGuard.install(getFrame());
 
         // Multi-resolution application icon; the windowing system picks the best
         // size for title bars, task bars, Alt-Tab switchers, and the like.

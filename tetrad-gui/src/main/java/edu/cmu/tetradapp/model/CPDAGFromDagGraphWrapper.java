@@ -23,6 +23,7 @@ package edu.cmu.tetradapp.model;
 import edu.cmu.tetrad.graph.EdgeListGraph;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
+import edu.cmu.tetrad.util.JOptionUtils;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.TetradLogger;
 import edu.cmu.tetradapp.session.DoNotAddOldModel;
@@ -59,7 +60,7 @@ public class CPDAGFromDagGraphWrapper extends GraphWrapper implements DoNotAddOl
         super(new EdgeListGraph());
 
         if (!graph.paths().isLegalDag()) {
-            JOptionPane.showMessageDialog(null, "The source graph is not a DAG.",
+            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "The source graph is not a DAG.",
                     null, JOptionPane.WARNING_MESSAGE);
         }
 
