@@ -1617,7 +1617,7 @@ public class PerformanceTests {
         if (false) {
             dag = RandomGraph.randomGraphRandomForwardEdges(vars, 0, numEdges, 30, 15, 15, false, true, -1);
         } else {
-//            dag = DataGraphUtils.randomDagRandomFowardEdges(vars, 0, numEdges);
+//            dag = DataGraphUtils.randomDagRandomForwardEdges(vars, 0, numEdges);
             dag = RandomGraph.randomGraph(vars, 0, numEdges, 100, 100, 100, false);
             Paths paths = dag.paths();
             List<Node> initialOrder = dag.getNodes();

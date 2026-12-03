@@ -483,8 +483,8 @@ class RandomGraphEditor extends JPanel {
         return this.parameters.getBoolean("graphRandomForward", true);
     }
 
-    private void setRandomForward(boolean randomFoward) {
-        this.parameters.set("graphRandomFoward", randomFoward);
+    private void setRandomForward(boolean randomForward) {
+        this.parameters.set("graphRandomForward", randomForward);
     }
 
 //    /**

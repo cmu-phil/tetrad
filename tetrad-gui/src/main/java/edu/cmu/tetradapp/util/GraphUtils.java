@@ -61,7 +61,7 @@ public class GraphUtils {
         int newGraphNumEdges = parameters.getInt("newGraphNumEdges", 3);
         boolean connected = parameters.getBoolean("randomGraphConnected", false);
         boolean addCycles = parameters.getBoolean("randomGraphAddCycles", false);
-        boolean graphRandomFoward = parameters.getBoolean("graphRandomFoward", true);
+        boolean graphRandomForward = parameters.getBoolean("graphRandomForward", true);
         int newGraphNumMeasuredNodes = parameters.getInt("newGraphNumMeasuredNodes", 5);
         int newGraphNumLatents = parameters.getInt("newGraphNumLatents", 0);
         boolean graphUniformlySelected = parameters.getBoolean("graphUniformlySelected", true);

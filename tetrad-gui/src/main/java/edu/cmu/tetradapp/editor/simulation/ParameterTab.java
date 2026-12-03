@@ -56,7 +56,7 @@ public class ParameterTab extends JPanel {
      * The graph type items.
      */
     public static final String[] GRAPH_TYPE_ITEMS = {
-            GraphTypes.RANDOM_FOWARD_DAG,
+            GraphTypes.RANDOM_FORWARD_DAG,
             GraphTypes.ERDOS_RENYI_DAG,
             GraphTypes.SCALE_FREE_DAG,
             GraphTypes.CYCLIC_CONSTRUCTED_FROM_SMALL_LOOPS,
@@ -230,7 +230,7 @@ public class ParameterTab extends JPanel {
             persistGraphSelection(graphItem);
 
             randomGraph = switch (graphItem) {
-                case GraphTypes.RANDOM_FOWARD_DAG -> new RandomForward();
+                case GraphTypes.RANDOM_FORWARD_DAG -> new RandomForward();
                 case GraphTypes.ERDOS_RENYI_DAG -> new ErdosRenyi();
                 case GraphTypes.SCALE_FREE_DAG -> new ScaleFree();
                 case GraphTypes.CYCLIC_CONSTRUCTED_FROM_SMALL_LOOPS -> new Cyclic();

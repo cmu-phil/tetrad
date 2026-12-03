@@ -2681,7 +2681,7 @@ public class GridSearchEditor extends JPanel {
             dialog.dispose();
         });
 
-        Class<? extends RandomGraph> graphClazz = getGraphClazz(GraphTypes.RANDOM_FOWARD_DAG);
+        Class<? extends RandomGraph> graphClazz = getGraphClazz(GraphTypes.RANDOM_FORWARD_DAG);
         GridSearchModel.SimulationSpec spec = getSimulationSpec(SimulationTypes.BAYS_NET, graphClazz);
 
         model.removeLastSimulation();
