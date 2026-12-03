@@ -45,7 +45,7 @@ import java.util.List;
 
 /**
  * Wrapper for BOSS-MAG Descent: BOSS, then a score-only backward step in MAG space, with no independence test
- * anywhere. See {@link edu.cmu.tetrad.search.work_in_progress.BossMagDescent} for the search and for what is and is
+ * anywhere. See {@link edu.cmu.tetrad.search.BossMagDescent} for the search and for what is and is
  * not established about it.
  *
  * <p>No test and no score are taken. The BOSS step uses the linear Gaussian BIC and the backward step the Gaussian
@@ -93,12 +93,12 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public Graph runSearch(DataModel dataModel, Parameters parameters) throws InterruptedException {
-        edu.cmu.tetrad.search.work_in_progress.BossMagDescent search;
+        edu.cmu.tetrad.search.BossMagDescent search;
 
         if (dataModel instanceof ICovarianceMatrix cov) {
-            search = new edu.cmu.tetrad.search.work_in_progress.BossMagDescent(cov);
+            search = new edu.cmu.tetrad.search.BossMagDescent(cov);
         } else if (dataModel instanceof DataSet dataSet && dataSet.isContinuous()) {
-            search = new edu.cmu.tetrad.search.work_in_progress.BossMagDescent(dataSet);
+            search = new edu.cmu.tetrad.search.BossMagDescent(dataSet);
         } else {
             throw new IllegalArgumentException("BOSS-MAG Descent expects a continuous data set or a covariance "
                                                + "matrix.");

@@ -660,20 +660,20 @@ public final class Params {
      * Constant <code>MAG_DESCENT_MARK_CHANGE_MARGIN="magDescentMarkChangeMargin"</code>. For BOSS-MAG Descent: how
      * much a single mark change that leaves the equivalence class must raise the score to be accepted; negative
      * (the default, -1) turns that kind of move off. See
-     * {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMarkChangeMargin(double)}.
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setMarkChangeMargin(double)}.
      */
     public static final String MAG_DESCENT_MARK_CHANGE_MARGIN = "magDescentMarkChangeMargin";
     /**
      * Constant <code>MAG_DESCENT_MAX_MARK_CHANGES="magDescentMaxMarkChanges"</code>. For BOSS-MAG Descent: the
      * largest number of class-preserving changes (Zhang-Spirtes mark changes and reversals) tried before each edge
-     * deletion. Default 2. See {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMaxMarkChanges(int)}.
+     * deletion. Default 2. See {@code edu.cmu.tetrad.search.BossMagDescent#setMaxMarkChanges(int)}.
      */
     public static final String MAG_DESCENT_MAX_MARK_CHANGES = "magDescentMaxMarkChanges";
     /**
      * Constant <code>MAG_DESCENT_MAX_STATES_PER_PASS="magDescentMaxStatesPerPass"</code>. For BOSS-MAG Descent: the
      * largest number of Markov equivalent MAGs visited in one pass, which bounds the cost of a large
      * {@link #MAG_DESCENT_MAX_MARK_CHANGES}. Default 1000. See
-     * {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMaxStatesPerPass(int)}.
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setMaxStatesPerPass(int)}.
      */
     public static final String MAG_DESCENT_MAX_STATES_PER_PASS = "magDescentMaxStatesPerPass";
     /**

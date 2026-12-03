@@ -6,7 +6,7 @@ import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.search.utils.MagToPag;
-import edu.cmu.tetrad.search.work_in_progress.BossMagDescent;
+import edu.cmu.tetrad.search.BossMagDescent;
 import edu.cmu.tetrad.sem.SemIm;
 import edu.cmu.tetrad.sem.SemPm;
 import edu.cmu.tetrad.util.Parameters;

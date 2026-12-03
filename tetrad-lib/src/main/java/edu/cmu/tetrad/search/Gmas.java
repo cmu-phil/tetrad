@@ -71,7 +71,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * @deprecated As of 8.0.1. Too slow beyond small models and not in use; kept for the deprecated algcomparison
  * wrapper. For a test-free search of the same kind see
- * {@link edu.cmu.tetrad.search.work_in_progress.BossMagDescent}.
+ * {@link BossMagDescent}.
  */
 @Deprecated(since = "8.0.1", forRemoval = false)
 public final class Gmas implements IGraphSearch {
