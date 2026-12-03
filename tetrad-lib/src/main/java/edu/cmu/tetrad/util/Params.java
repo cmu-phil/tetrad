@@ -657,6 +657,13 @@ public final class Params {
      */
     public static final String FCIT_MAX_MARK_FLIPS = "fcitMaxMarkFlips";
     /**
+     * Constant <code>MAG_DESCENT_MARK_CHANGE_MARGIN="magDescentMarkChangeMargin"</code>. For BOSS-MAG Descent: how
+     * much a single mark change that leaves the equivalence class must raise the score to be accepted; negative
+     * (the default, -1) turns that kind of move off. See
+     * {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMarkChangeMargin(double)}.
+     */
+    public static final String MAG_DESCENT_MARK_CHANGE_MARGIN = "magDescentMarkChangeMargin";
+    /**
      * Constant <code>MAG_DESCENT_MAX_MARK_CHANGES="magDescentMaxMarkChanges"</code>. For BOSS-MAG Descent: the
      * largest number of class-preserving changes (Zhang-Spirtes mark changes and reversals) tried before each edge
      * deletion. Default 2. See {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMaxMarkChanges(int)}.

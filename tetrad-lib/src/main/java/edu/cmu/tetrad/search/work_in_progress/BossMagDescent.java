@@ -70,9 +70,29 @@ import java.util.*;
  * mirror. No single deletion from that DAG is an I-map. Change {@code a -> b} to {@code a <-> b}
  * (legitimate, since Pa(a) = {c} is inside Pa(b)), and {@code c -> b} becomes redundant.</p>
  *
+ * <p><b>An optional second kind of move: a mark change that leaves the class. Off by default.</b> From
+ * sample, BOSS often leaves the covering edge out, because all it carries is a weak dependence induced
+ * through a collider. With truth {@code x --> y <-> z <-- w} the start is then usually the chain
+ * {@code x --> y --> z <-- w}: the right adjacencies, nothing to delete, and no class-preserving change
+ * that helps. With {@code markChangeMargin} set to zero or more, each pass also tries changing ONE mark
+ * where Zhang and Spirtes' conditions fail, that is, where the change gives a MAG outside the current
+ * class: a directed edge to a bidirected one, or a bidirected edge to a directed one. The two graphs
+ * have the same adjacencies and the same number of parameters, so the MAG BIC compares them on
+ * likelihood alone. The change is a candidate if the result is a legal MAG and the score rises by more
+ * than the margin. In the large-sample limit this move does nothing from a start that contains the
+ * truth, since all such graphs tie on likelihood; it is a finite-sample device.</p>
+ *
+ * <p>Why it is off by default. The gain from such a change can be no larger than the evidence for the
+ * edge BOSS left out, which by BOSS's own decision was below the BIC penalty. So the move acts on
+ * evidence weaker than an edge needs, at a threshold the margin sets, and it is tried at many places.
+ * In first measurements at sample size 1000 it raised recovery of {@code x --> y <-> z <-- w} from 63
+ * to 139 of 200 at a margin of 2, and on random models of 15 and 30 measured variables it added a few
+ * correct arrowheads and more incorrect ones at every margin tried below 10.</p>
+ *
  * <p><b>Locality.</b> To keep the candidate set small, the second and later changes of a sequence
  * must touch a node already touched by the sequence, and the deletion after a sequence must be of an
- * edge at a touched node. With no change, every edge is a deletion candidate.</p>
+ * edge at a touched node. With no change, every edge is a deletion candidate. The same rule limits
+ * where a class-leaving mark change is tried.</p>
  *
  * <p><b>Cost.</b> No equivalent MAG is visited twice in a pass, so a pass costs at most the size of the
  * part of the class it can reach, whatever {@code maxMarkChanges} is. That part is small where colliders
@@ -82,6 +102,8 @@ import java.util.*;
  * <p><b>What is and is not established.</b></p>
  * <ul>
  *   <li>By construction: every state is a legal directed MAG, and the score never decreases.</li>
+ *   <li>Risk of the optional second kind of move: at equal size any gain in likelihood counts, so
+ *   where the evidence either way is weak a mark can be set by noise. The margin is the only guard.</li>
  *   <li>In the large-sample limit, with a consistent score and faithfulness: a deletion is accepted
  *   only if the result still contains the true distribution, so no true adjacency is removed, and
  *   the output is an I-map of the truth. This is the usual BIC argument, not a new proof.</li>
@@ -125,6 +147,7 @@ public final class BossMagDescent {
     private int maxMarkChanges = 2;
     private int maxStatesPerPass = 1000;
     private double minImprovement = 1e-4;
+    private double markChangeMargin = -1.0;
     private int numStarts = 1;
     private boolean useBes = true;
     private boolean verbose = false;
@@ -139,6 +162,7 @@ public final class BossMagDescent {
     private int maxStatesInAPass;
     private int passesCapped;
     private int startKnowledgeViolations;
+    private int classChangingMarkChanges;
     private final List<String> moves = new ArrayList<>();
 
     /**
@@ -210,6 +234,7 @@ public final class BossMagDescent {
         this.statesVisited = 0;
         this.maxStatesInAPass = 0;
         this.passesCapped = 0;
+        this.classChangingMarkChanges = 0;
 
         this.startDag = GraphUtils.replaceNodes(start, this.variables);
         Mag cur = Mag.of(this.startDag, this.variables);
@@ -245,7 +270,10 @@ public final class BossMagDescent {
         while (true) {
             Mag best = null;
             String bestWhat = null;
+            boolean bestIsMarkChange = false;
             double bestScore = curScore + this.minImprovement;
+            boolean markChangesOn = this.markChangeMargin >= 0.0;
+            double markChangeBar = curScore + this.markChangeMargin;
 
             Set<String> seenStates = new HashSet<>();
             Set<String> seenCandidates = new HashSet<>();
@@ -290,41 +318,76 @@ public final class BossMagDescent {
                             if (sc > bestScore) {
                                 bestScore = sc;
                                 best = c;
+                                bestIsMarkChange = false;
                                 bestWhat = s.what + "delete " + m.edgeString(i, j, this.variables);
                             }
                         }
 
-                        if (s.depth >= this.maxMarkChanges) continue;
+                        boolean expand = s.depth < this.maxMarkChanges;
 
-                        // Class-preserving changes of i - j.
+                        // Changes of one mark of i - j. Where Zhang and Spirtes' conditions hold the change
+                        // stays in the class: it costs nothing and leads to another MAG to visit. Where they
+                        // fail it leaves the class (or is not a MAG), and is a candidate move in its own right.
                         for (int k = 0; k < 2; k++) {
                             int a = k == 0 ? i : j, b = k == 0 ? j : i;
-                            Mag next = null;
-                            String what = null;
+                            byte to;
+                            String what;
 
                             // Knowledge: a required a --> b is left as it is; nothing becomes a forbidden
                             // directed edge.
                             if (m.t[a][b] == TO) {
                                 if (required[a][b]) continue;
 
-                                if (m.legitimateToBidirected(a, b)) {
-                                    next = m.copy();
-                                    next.set(a, b, BI);
-                                    what = name(a) + " --> " + name(b) + " to <->";
+                                to = BI;
+                                what = name(a) + " --> " + name(b) + " to <->";
+                                boolean staysInClass = m.legitimateToBidirected(a, b);
+
+                                if (expand && staysInClass) {
+                                    Mag next = m.copy();
+                                    next.set(a, b, to);
                                     enqueue(queue, seenStates, s, next, a, b, what);
                                 }
-                                if (!forbidden[b][a] && m.legitimateReversal(a, b)) {
-                                    next = m.copy();
+
+                                if (expand && !forbidden[b][a] && m.legitimateReversal(a, b)) {
+                                    Mag next = m.copy();
                                     next.set(a, b, FROM);
-                                    what = "reverse " + name(a) + " --> " + name(b);
-                                    enqueue(queue, seenStates, s, next, a, b, what);
+                                    enqueue(queue, seenStates, s, next, a, b, "reverse " + name(a) + " --> " + name(b));
                                 }
-                            } else if (m.t[a][b] == BI && !forbidden[a][b] && !required[b][a]
-                                       && m.legitimateToDirected(a, b)) {
-                                next = m.copy();
-                                next.set(a, b, TO);
+
+                                if (staysInClass) continue;
+                            } else if (m.t[a][b] == BI && !forbidden[a][b] && !required[b][a]) {
+                                to = TO;
                                 what = name(a) + " <-> " + name(b) + " to -->";
-                                enqueue(queue, seenStates, s, next, a, b, what);
+
+                                if (m.legitimateToDirected(a, b)) {
+                                    if (expand) {
+                                        Mag next = m.copy();
+                                        next.set(a, b, to);
+                                        enqueue(queue, seenStates, s, next, a, b, what);
+                                    }
+                                    continue;
+                                }
+                            } else {
+                                continue;
+                            }
+
+                            // Not class-preserving. Same adjacencies, same number of parameters: likelihood
+                            // decides, with a margin. Maximality is the costly check, so it comes last.
+                            if (!markChangesOn) continue;
+
+                            Mag c2 = m.copy();
+                            c2.set(a, b, to);
+
+                            if (seenCandidates.add(c2.key()) && c2.isAncestral()) {
+                                double sc = score(c2);
+                                this.candidatesScored++;
+
+                                if (sc > bestScore && sc > markChangeBar && c2.isMaximal()) {
+                                    bestScore = sc;
+                                    best = c2;
+                                    bestIsMarkChange = true;
+                                    bestWhat = s.what + "change " + what + " (leaves the class)";
+                                }
                             }
                         }
                     }
@@ -334,6 +397,7 @@ public final class BossMagDescent {
             this.maxStatesInAPass = Math.max(this.maxStatesInAPass, statesThisPass);
 
             if (best == null) break;
+            if (bestIsMarkChange) this.classChangingMarkChanges++;
 
             String move = bestWhat + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
             this.moves.add(move);
@@ -412,6 +476,19 @@ public final class BossMagDescent {
     public static boolean legitimateReversal(Graph mag, Node a, Node b) {
         List<Node> nodes = mag.getNodes();
         return Mag.of(mag, nodes).legitimateReversal(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Whether a graph with directed and bidirected edges only is a legal MAG, by this class's own checks
+     * (ancestral, then maximal). Exposed so that the checks can be tested against
+     * {@code graph.paths().isLegalMag()}.
+     *
+     * @param graph a graph with directed and bidirected edges only.
+     * @return true iff it is ancestral and maximal.
+     */
+    public static boolean isLegalDirectedMag(Graph graph) {
+        Mag m = Mag.of(graph, graph.getNodes());
+        return m.isAncestral() && m.isMaximal();
     }
 
     // ------------------------------------------------------------------------------------------
@@ -604,6 +681,50 @@ public final class BossMagDescent {
         }
 
         /**
+         * Whether the graph is ancestral: no directed cycle, and no bidirected edge between a node and one
+         * of its ancestors.
+         */
+        boolean isAncestral() {
+            boolean[][] reach = new boolean[this.n][this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+
+            for (int s = 0; s < this.n; s++) {
+                stack.push(s);
+                while (!stack.isEmpty()) {
+                    int u = stack.pop();
+                    for (int v = 0; v < this.n; v++) {
+                        if (this.t[u][v] == TO && !reach[s][v]) {
+                            if (v == s) return false;
+                            reach[s][v] = true;
+                            stack.push(v);
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) {
+                    if (this.t[i][j] == BI && (reach[i][j] || reach[j][i])) return false;
+                }
+            }
+
+            return true;
+        }
+
+        /**
+         * Whether the (ancestral) graph is maximal: no inducing path between any two nonadjacent nodes.
+         */
+        boolean isMaximal() {
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) {
+                    if (this.t[i][j] == NONE && inducingPath(i, j)) return false;
+                }
+            }
+
+            return true;
+        }
+
+        /**
          * Whether there is an inducing path between the nonadjacent x and y: a path on which every
          * interior node is a collider and an ancestor of x or y. Its existence means the graph is not
          * maximal.
@@ -702,6 +823,29 @@ public final class BossMagDescent {
     public void setMinImprovement(double minImprovement) {
         if (!(minImprovement >= 0.0)) throw new IllegalArgumentException("minImprovement must be nonnegative.");
         this.minImprovement = minImprovement;
+    }
+
+    /**
+     * Sets how much a mark change that leaves the equivalence class must raise the score to be accepted.
+     * Such a change keeps the adjacencies and the number of parameters, so the score difference is twice
+     * the difference in log likelihood. Default -1, which turns this kind of move off and leaves deletions
+     * only. A margin of zero or more turns it on; a larger margin asks for more evidence before a mark is
+     * changed. See the class description for why it is off by default.
+     *
+     * @param markChangeMargin the margin, or a negative number for none of these moves.
+     */
+    public void setMarkChangeMargin(double markChangeMargin) {
+        this.markChangeMargin = markChangeMargin;
+    }
+
+    /**
+     * The number of accepted moves of the last run that were mark changes leaving the equivalence class,
+     * as against deletions.
+     *
+     * @return the count.
+     */
+    public int getClassChangingMarkChanges() {
+        return this.classChangingMarkChanges;
     }
 
     /**

@@ -4581,6 +4581,17 @@ Source:
         <li>Value Type: <span id="lvHeuristicOnly_value_type">Boolean</span></li>
     </ul>
 
+    === magDescentMarkChangeMargin ===
+    <h3 class="parameter_description" id="magDescentMarkChangeMargin">magDescentMarkChangeMargin</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentMarkChangeMargin_short_desc">Score gain needed to change one mark so that the graph leaves its equivalence class; negative for off (default -1, off)</span></li>
+        <li>Long Description: <span id="magDescentMarkChangeMargin_long_desc">Used by BOSS-MAG Descent. By default the search only deletes edges. With this set to zero or more it may also change a single mark, a directed edge to a bidirected edge or back, where that gives a MAG outside the current Markov equivalence class. The two graphs have the same adjacencies and the same number of parameters, so the score difference is twice the difference in log likelihood, and the change is made only if it exceeds this margin. This helps where BOSS has returned the right adjacencies without the extra edge that would reveal a bidirected edge; for example, with truth X --> Y <-> Z <-- W it often returns the chain X --> Y --> Z <-- W, from which nothing can be deleted. It is off by default because the evidence it acts on is weaker than what an edge needs: in first measurements at sample size 1000, a margin of 2 raised recovery of that four-variable model from 63 to 139 of 200 runs, while on random models of 15 and 30 measured variables every margin tried below 10 added a few correct arrowheads and more incorrect ones. A larger margin makes fewer changes. Try 2 to 6.</span></li>
+        <li>Default Value: <span id="magDescentMarkChangeMargin_default_value">-1.0</span></li>
+        <li>Lower Bound: <span id="magDescentMarkChangeMargin_lower_bound">-1.0</span></li>
+        <li>Upper Bound: <span id="magDescentMarkChangeMargin_upper_bound">1000000.0</span></li>
+        <li>Value Type: <span id="magDescentMarkChangeMargin_value_type">Double</span></li>
+    </ul>
+
     === magDescentMaxMarkChanges ===
     <h3 class="parameter_description" id="magDescentMaxMarkChanges">magDescentMaxMarkChanges</h3>
     <ul class="parameter_description_list">

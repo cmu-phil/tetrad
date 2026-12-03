@@ -263,6 +263,79 @@ public class TestBossMagDescent {
     }
 
     /**
+     * The optional mark change that leaves the class. Truth c --> a <-> b <-- d. From the chain
+     * c --> a --> b <-- d, which has the true adjacencies and no covering edge, nothing can be deleted and by
+     * default nothing happens. With a margin set, a --> b becomes a <-> b. From c <-- a --> b <-- d the edge
+     * between a and c has to be turned first. Knowledge requiring a --> b blocks the change.
+     */
+    @Test
+    public void markChangeThatLeavesTheClass() throws Exception {
+        Fixture f = canonical();
+        Graph chain = graph(f.vars, "c-->a", "a-->b", "d-->b");
+
+        BossMagDescent search = new BossMagDescent(f.cov);
+        Graph mag = search.descend(chain);
+        assertEquals(0, search.getMoves().size());
+        assertNotEquals(f.truePag, new MagToPag(mag).convert(false, true));
+
+        search.setMarkChangeMargin(2.0);
+        mag = search.descend(chain);
+        assertTrue(mag.paths().isLegalMag());
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+        assertEquals(1, search.getClassChangingMarkChanges());
+
+        mag = search.descend(graph(f.vars, "a-->c", "a-->b", "d-->b"));
+        assertTrue(mag.paths().isLegalMag());
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+
+        Knowledge requiredAb = new Knowledge();
+        requiredAb.setRequired("a", "b");
+        search.setKnowledge(requiredAb);
+        mag = search.descend(chain);
+        assertTrue(mag.isParentOf(mag.getNode("a"), mag.getNode("b")));
+        assertEquals(0, search.getClassChangingMarkChanges());
+    }
+
+    /**
+     * With the optional move on, the true DAG is still left alone at the population, and the search's own
+     * legality checks agree with Tetrad's on graphs that are and are not legal MAGs.
+     */
+    @Test
+    public void markChangeMoveLeavesDagTruthAloneAndLegalityChecksAgree() throws Exception {
+        RandomUtil.getInstance().setSeed(27182818L);
+
+        for (int rep = 0; rep < 6; rep++) {
+            Graph dag = RandomGraph.randomGraph(7, 0, 10, 100, 100, 100, false);
+            Fixture f = fixture(dag);
+            BossMagDescent search = new BossMagDescent(f.cov);
+            search.setMarkChangeMargin(2.0);
+            search.descend(f.trueMag);
+            assertEquals("rep " + rep + ": " + search.getMoves(), 0, search.getMoves().size());
+        }
+
+        int legal = 0, illegal = 0;
+
+        for (int rep = 0; rep < 60; rep++) {
+            Graph mag = GraphTransforms.dagToMag(RandomGraph.randomGraph(8, 2, 10 + rep % 4, 100, 100, 100, false));
+
+            for (Edge e : new ArrayList<>(mag.getEdges())) {
+                Graph changed = new EdgeListGraph(mag);
+                changed.removeEdge(e);
+                if (Edges.isBidirectedEdge(e)) changed.addDirectedEdge(e.getNode1(), e.getNode2());
+                else changed.addBidirectedEdge(e.getNode1(), e.getNode2());
+
+                boolean expected = changed.paths().isLegalMag();
+                assertEquals("mark change of " + e + " in " + mag, expected, BossMagDescent.isLegalDirectedMag(changed));
+                if (expected) legal++;
+                else illegal++;
+            }
+        }
+
+        assertTrue("The stream should exercise both outcomes: " + legal + " legal, " + illegal + " not.",
+                legal > 20 && illegal > 20);
+    }
+
+    /**
      * No latents: from the true DAG, at the population, nothing is deleted.
      */
     @Test
@@ -304,6 +377,7 @@ public class TestBossMagDescent {
         assertEquals(first, GraphUtils.replaceNodes(fromCov, first.getNodes()));
         assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MAX_MARK_CHANGES));
         assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MAX_STATES_PER_PASS));
+        assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MARK_CHANGE_MARGIN));
     }
 
     // ------------------------------------------------------------------------------------------

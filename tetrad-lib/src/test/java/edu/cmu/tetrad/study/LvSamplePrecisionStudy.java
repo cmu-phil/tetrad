@@ -80,6 +80,8 @@ public class LvSamplePrecisionStudy {
             {"BOSS-MAG descent pd=2, 1 change", "direct:BossMagDescent", "penaltyDiscount=2,maxMarkChanges=1"},
             {"BOSS-MAG descent pd=2, 3 changes", "direct:BossMagDescent", "penaltyDiscount=2,maxMarkChanges=3"},
             {"BOSS-MAG descent pd=4", "direct:BossMagDescent", "penaltyDiscount=4"},
+            {"BOSS-MAG descent pd=2, mark margin 2", "direct:BossMagDescent", "penaltyDiscount=2,markChangeMargin=2.0"},
+            {"BOSS-MAG descent pd=2, mark margin 6", "direct:BossMagDescent", "penaltyDiscount=2,markChangeMargin=6.0"},
             {"FCI default", "Fci", ""},
             {"GFCI default", "Gfci", ""},
             {"FCIT default", "Fcit", ""},
@@ -293,6 +295,7 @@ public class LvSamplePrecisionStudy {
                 BossMagDescent search = new BossMagDescent(data);
                 search.setPenaltyDiscount(penaltyOf(spec));
                 search.setMaxMarkChanges(p.getInt("maxMarkChanges", 2));
+                search.setMarkChangeMargin(p.getDouble("markChangeMargin", -1.0));
                 return search.search();
             }
             case "notails": {
