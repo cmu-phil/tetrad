@@ -4581,6 +4581,17 @@ Source:
         <li>Value Type: <span id="lvHeuristicOnly_value_type">Boolean</span></li>
     </ul>
 
+    === magDescentMaxMarkChanges ===
+    <h3 class="parameter_description" id="magDescentMaxMarkChanges">magDescentMaxMarkChanges</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentMaxMarkChanges_short_desc">Maximum number of equivalence-preserving changes tried before each edge deletion (default 2)</span></li>
+        <li>Long Description: <span id="magDescentMaxMarkChanges_long_desc">Used by BOSS-MAG Descent. Before trying to delete an edge, the search may first move to another MAG in the same Markov equivalence class, by changing a directed edge to a bidirected edge or back, or by reversing a directed edge, where Zhang and Spirtes' conditions say the change keeps the class. This is the largest number of such changes tried in a row. With 0 only plain single-edge deletions are tried, which removes almost nothing from a BOSS result. With 1 many of the extra edges that BOSS needs to cover for a latent common cause can be removed; with 2, the default, more of them. Larger values find a little more and take much longer, since the number of candidates grows quickly with this number.</span></li>
+        <li>Default Value: <span id="magDescentMaxMarkChanges_default_value">2</span></li>
+        <li>Lower Bound: <span id="magDescentMaxMarkChanges_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="magDescentMaxMarkChanges_upper_bound">6</span></li>
+        <li>Value Type: <span id="magDescentMaxMarkChanges_value_type">Integer</span></li>
+    </ul>
+
     === manualLambda ===
     <h3 class="parameter_description" id="manualLambda">manualLambda</h3>
     <ul class="parameter_description_list">

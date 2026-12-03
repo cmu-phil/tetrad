@@ -7,6 +7,9 @@ import edu.cmu.tetrad.algcomparison.score.ScoreWrapper;
 import edu.cmu.tetrad.algcomparison.score.SemBicScore;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.Boss;
+import edu.cmu.tetrad.search.PermutationSearch;
+import edu.cmu.tetrad.search.work_in_progress.BossMagDescent;
 import edu.cmu.tetrad.sem.SemIm;
 import edu.cmu.tetrad.sem.SemPm;
 import edu.cmu.tetrad.util.GraphSampling;
@@ -52,6 +55,14 @@ import java.util.concurrent.*;
  * is a circle. {@code bootmaj:Alg} is Tetrad's own Majority composite, for comparison.</li>
  * </ul>
  *
+ * <p>Two further kinds serve the comparison of removal steps. {@code bossstart:} is BOSS alone, as a CPDAG, at
+ * the spec's penalty discount: the graph the hybrid searches start from. {@code direct:BossMagDescent} runs
+ * {@link BossMagDescent}, the score-only backward step, with {@code penaltyDiscount} and {@code maxMarkChanges}
+ * read from the spec. For every configuration the table also reports, per run, how many of the BOSS start's
+ * adjacencies it removed that are in the true PAG (rmTrue) and that are not (rmFalse), how many adjacencies it
+ * has that the start lacks (added), and seconds. The start used for this is the harness's own BOSS run at the
+ * configuration's penalty discount; a search's internal BOSS run can differ from it slightly.</p>
+ *
  * <p>The consensus and endpoint-wise graphs are mark-by-mark summaries. They are generally not legal PAGs, and
  * the legal column says how often they happen to be.</p>
  *
@@ -63,6 +74,12 @@ public class LvSamplePrecisionStudy {
 
     /** name, kind:AlgClass, spec. Everything not named in a spec is at its registered default. */
     private static final String[][] CONFIGS = {
+            {"BOSS start pd=2 (CPDAG)", "bossstart:", "penaltyDiscount=2"},
+            {"BOSS start pd=4 (CPDAG)", "bossstart:", "penaltyDiscount=4"},
+            {"BOSS-MAG descent pd=2", "direct:BossMagDescent", "penaltyDiscount=2"},
+            {"BOSS-MAG descent pd=2, 1 change", "direct:BossMagDescent", "penaltyDiscount=2,maxMarkChanges=1"},
+            {"BOSS-MAG descent pd=2, 3 changes", "direct:BossMagDescent", "penaltyDiscount=2,maxMarkChanges=3"},
+            {"BOSS-MAG descent pd=4", "direct:BossMagDescent", "penaltyDiscount=4"},
             {"FCI default", "Fci", ""},
             {"GFCI default", "Gfci", ""},
             {"FCIT default", "Fcit", ""},
@@ -99,9 +116,11 @@ public class LvSamplePrecisionStudy {
 
         Map<String, List<int[]>> results = new LinkedHashMap<>();
         Map<String, List<String>> failures = new LinkedHashMap<>();
+        Map<String, Double> seconds = new LinkedHashMap<>();
         for (String[] c : CONFIGS) {
             results.put(c[0], new ArrayList<>());
             failures.put(c[0], new ArrayList<>());
+            seconds.put(c[0], 0.0);
         }
 
         for (int r = 0; r < runs; r++) {
@@ -116,6 +135,7 @@ public class LvSamplePrecisionStudy {
             Collections.shuffle(vars, new Random(seed * 7919 + 13));
             final DataSet data = full.subsetColumns(vars);
             Graph truePag = GraphTransforms.dagToPag(dag, true);
+            Map<Double, Graph> startByPenalty = new HashMap<>();
 
             for (String[] c : CONFIGS) {
                 ExecutorService ex = Executors.newSingleThreadExecutor(task -> {
@@ -124,9 +144,26 @@ public class LvSamplePrecisionStudy {
                     return th;
                 });
                 Future<Graph> fut = ex.submit(() -> runConfig(c[1], c[2], data, seed));
+                long t0 = System.nanoTime();
                 try {
                     Graph est = GraphUtils.replaceNodes(fut.get(timeoutSec, TimeUnit.SECONDS), truePag.getNodes());
+                    seconds.merge(c[0], (System.nanoTime() - t0) / 1e9, Double::sum);
                     int[] m = metrics(dag, truePag, est);
+
+                    double pd = penaltyOf(c[2]);
+                    Graph start = startByPenalty.get(pd);
+                    if (start == null) {
+                        start = GraphUtils.replaceNodes(bossStart(data, pd, true), truePag.getNodes());
+                        startByPenalty.put(pd, start);
+                    }
+                    for (Edge se : start.getEdges()) {
+                        if (est.isAdjacentTo(se.getNode1(), se.getNode2())) continue;
+                        m[truePag.isAdjacentTo(se.getNode1(), se.getNode2()) ? RM_TRUE : RM_FALSE]++;
+                    }
+                    for (Edge ee : est.getEdges()) {
+                        if (!start.isAdjacentTo(ee.getNode1(), ee.getNode2())) m[ADDED]++;
+                    }
+
                     results.get(c[0]).add(m);
                     out.printf("seed %d  %-42s adj %2d/%2d  arrow %2d/%2d  tail %2d/%2d%n", seed, c[0],
                             m[ADJ_TP], m[ADJ_TP] + m[ADJ_FP], m[AH_TP], m[AH_TP] + m[AH_FP], m[T_TP], m[T_TP] + m[T_FP]);
@@ -164,6 +201,20 @@ public class LvSamplePrecisionStudy {
                     ms.isEmpty() ? "--" : s[LEGAL] + "/" + ms.size());
         }
 
+        out.printf("%nRemoval step, per run, against the harness's BOSS start at the same penalty discount: start "
+                   + "adjacencies removed that are in the true PAG (rmTrue) and that are not (rmFalse), adjacencies "
+                   + "the start lacks (added), seconds.%n");
+        out.printf("%-42s %7s %8s %6s %8s%n", "config", "rmTrue", "rmFalse", "added", "seconds");
+        for (String[] c : CONFIGS) {
+            List<int[]> ms = results.get(c[0]);
+            if (ms.isEmpty()) continue;
+            int[] s = new int[N_FIELDS];
+            for (int[] m : ms) for (int i = 0; i < N_FIELDS; i++) s[i] += m[i];
+            double k = ms.size();
+            out.printf("%-42s %7.2f %8.2f %6.2f %8.2f%n", c[0], s[RM_TRUE] / k, s[RM_FALSE] / k, s[ADDED] / k,
+                    seconds.get(c[0]) / k);
+        }
+
         out.printf("%nCausal reading against the true DAG: marks right / marks claimed.%n");
         out.printf("%-42s %9s %9s%n", "config", "arrow", "tail");
         for (String[] c : CONFIGS) {
@@ -180,7 +231,8 @@ public class LvSamplePrecisionStudy {
     }
 
     private static final int ADJ_TP = 0, ADJ_FP = 1, ADJ_FN = 2, AH_TP = 3, AH_FP = 4, AH_FN = 5, T_TP = 6, T_FP = 7,
-            T_FN = 8, SA_TP = 9, SA_FP = 10, ST_TP = 11, ST_FP = 12, LEGAL = 13, N_FIELDS = 14;
+            T_FN = 8, SA_TP = 9, SA_FP = 10, ST_TP = 11, ST_FP = 12, LEGAL = 13, RM_TRUE = 14, RM_FALSE = 15,
+            ADDED = 16, N_FIELDS = 17;
 
     static int[] metrics(Graph dag, Graph truePag, Graph est) {
         int[] m = new int[N_FIELDS];
@@ -231,6 +283,18 @@ public class LvSamplePrecisionStudy {
         String[] parts = spec.split(";");
 
         switch (kind) {
+            case "bossstart": {
+                return bossStart(data, penaltyOf(spec), true);
+            }
+            case "direct": {
+                if (!alg.equals("BossMagDescent")) throw new IllegalArgumentException("Unknown direct search: " + alg);
+                Parameters p = new Parameters();
+                applyOverrides(p, spec);
+                BossMagDescent search = new BossMagDescent(data);
+                search.setPenaltyDiscount(penaltyOf(spec));
+                search.setMaxMarkChanges(p.getInt("maxMarkChanges", 2));
+                return search.search();
+            }
             case "notails": {
                 Graph g = new EdgeListGraph(runPlain(alg, spec, data, seed));
                 for (Edge e : new ArrayList<>(g.getEdges())) {
@@ -266,6 +330,27 @@ public class LvSamplePrecisionStudy {
         applyOverrides(params, spec);
         RandomUtil.getInstance().setSeed(seed + 1000003L);
         return make(cls).search(data.copy(), params);
+    }
+
+    /** BOSS alone with the linear Gaussian BIC, configured as the hybrid searches configure their start. */
+    private static Graph bossStart(DataSet data, double penaltyDiscount, boolean cpdag) throws InterruptedException {
+        edu.cmu.tetrad.search.score.SemBicScore score = new edu.cmu.tetrad.search.score.SemBicScore(data, false);
+        score.setPenaltyDiscount(penaltyDiscount);
+        Boss boss = new Boss(score);
+        boss.setUseBes(true);
+        boss.setNumStarts(1);
+        boss.setVerbose(false);
+        return new PermutationSearch(boss).search(cpdag);
+    }
+
+    /** The penalty discount named in a spec's first part; the registered default, 2, if it names none. */
+    private static double penaltyOf(String spec) {
+        String first = spec == null ? "" : spec.split(";")[0];
+        for (String kv : first.split(",")) {
+            String[] p = kv.trim().split("=");
+            if (p.length == 2 && p[0].trim().equals("penaltyDiscount")) return Double.parseDouble(p[1].trim());
+        }
+        return 2.0;
     }
 
     /** The first graph supplies the candidate edges; every other graph can only weaken what it says. */

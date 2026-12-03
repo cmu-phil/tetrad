@@ -1,0 +1,207 @@
+package edu.cmu.tetrad.test;
+
+import edu.cmu.tetrad.data.ContinuousVariable;
+import edu.cmu.tetrad.data.CovarianceMatrix;
+import edu.cmu.tetrad.data.ICovarianceMatrix;
+import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.utils.MagToPag;
+import edu.cmu.tetrad.search.work_in_progress.BossMagDescent;
+import edu.cmu.tetrad.sem.SemIm;
+import edu.cmu.tetrad.sem.SemPm;
+import edu.cmu.tetrad.util.Parameters;
+import edu.cmu.tetrad.util.Params;
+import edu.cmu.tetrad.util.RandomUtil;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/**
+ * Tests for {@link BossMagDescent}, the score-only backward step in MAG space. Population covariance
+ * matrices throughout, so nothing here speaks to behavior from sample.
+ *
+ * @author Claude
+ */
+public class TestBossMagDescent {
+
+    /**
+     * The implementation of Zhang and Spirtes' Lemma 1 and Lemma 2 agrees with the definition: a change
+     * is reported legitimate exactly when the changed graph is a legal MAG with the same PAG.
+     */
+    @Test
+    public void legitimacyConditionsMatchBruteForce() {
+        RandomUtil.getInstance().setSeed(4242L);
+        int checked = 0, legitimate = 0;
+
+        for (int rep = 0; rep < 40; rep++) {
+            int measured = 5 + rep % 3;
+            Graph dag = RandomGraph.randomGraph(measured + 2, 2, measured + 3 + rep % 4, 100, 100, 100, false);
+            Graph mag = GraphTransforms.dagToMag(dag);
+            Graph pag = new MagToPag(mag).convert(false, true);
+
+            for (Edge e : new ArrayList<>(mag.getEdges())) {
+                for (int k = 0; k < 2; k++) {
+                    Node p = k == 0 ? e.getNode1() : e.getNode2(), q = k == 0 ? e.getNode2() : e.getNode1();
+                    Graph changed = new EdgeListGraph(mag);
+                    changed.removeEdge(p, q);
+                    boolean claim;
+
+                    if (mag.isParentOf(p, q)) {
+                        claim = BossMagDescent.legitimateToBidirected(mag, p, q);
+                        changed.addBidirectedEdge(p, q);
+
+                        Graph reversed = new EdgeListGraph(mag);
+                        reversed.removeEdge(p, q);
+                        reversed.addDirectedEdge(q, p);
+                        assertEquals("reversal of " + e + " in " + mag, sameClass(reversed, pag),
+                                BossMagDescent.legitimateReversal(mag, p, q));
+                    } else if (Edges.isBidirectedEdge(e)) {
+                        claim = BossMagDescent.legitimateToDirected(mag, p, q);
+                        changed.addDirectedEdge(p, q);
+                    } else {
+                        continue;
+                    }
+
+                    assertEquals("mark change of " + e + ", tail at " + p + ", in " + mag, sameClass(changed, pag), claim);
+                    checked++;
+                    if (claim) legitimate++;
+                }
+            }
+        }
+
+        assertTrue("The stream should exercise both outcomes.", legitimate > 20 && checked - legitimate > 20);
+    }
+
+    /**
+     * Truth c --> a <-> b <-- d. From the sparsest DAG with a --> b the truth is one mark change and one
+     * deletion away; with no mark change allowed, nothing can be deleted.
+     */
+    @Test
+    public void coveringEdgeIsRemovedAfterOneMarkChange() throws Exception {
+        Fixture f = canonical();
+
+        Graph start = graph(f.vars, "c-->a", "a-->b", "c-->b", "d-->b");
+
+        BossMagDescent search = new BossMagDescent(f.cov);
+        search.setMaxMarkChanges(0);
+        assertEquals("No plain deletion should be accepted.", 4, search.descend(start).getNumEdges());
+
+        search.setMaxMarkChanges(1);
+        Graph mag = search.descend(start);
+        assertTrue(mag.paths().isLegalMag());
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+        assertEquals(1, search.getMoves().size());
+        assertTrue(search.getFinalScore() > search.getStartScore());
+    }
+
+    /**
+     * The same truth from the other DAG of BOSS's class, with c --- a turned the wrong way. Reaching the
+     * truth needs a reversal first, so two changes; this is why the default is two.
+     */
+    @Test
+    public void wrongRepresentativeNeedsTwoChanges() throws Exception {
+        Fixture f = canonical();
+
+        Graph start = graph(f.vars, "a-->c", "c-->b", "a-->b", "d-->b");
+
+        BossMagDescent search = new BossMagDescent(f.cov);
+        search.setMaxMarkChanges(1);
+        assertEquals("One change should not be enough from this DAG.", 4, search.descend(start).getNumEdges());
+
+        search.setMaxMarkChanges(2);
+        Graph mag = search.descend(start);
+        assertTrue(mag.paths().isLegalMag());
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+    }
+
+    /**
+     * No latents: from the true DAG, at the population, nothing is deleted.
+     */
+    @Test
+    public void dagTruthIsLeftAlone() throws Exception {
+        RandomUtil.getInstance().setSeed(31418596L);
+
+        for (int rep = 0; rep < 6; rep++) {
+            Graph dag = RandomGraph.randomGraph(7, 0, 10, 100, 100, 100, false);
+            Fixture f = fixture(dag);
+
+            BossMagDescent search = new BossMagDescent(f.cov);
+            Graph mag = search.descend(f.trueMag);
+
+            assertEquals("rep " + rep + ": " + search.getMoves(), f.trueMag.getNumEdges(), mag.getNumEdges());
+        }
+    }
+
+    /**
+     * The algcomparison wrapper runs from a data set and from a covariance matrix, returns a legal PAG, and
+     * returns the same graph twice.
+     */
+    @Test
+    public void wrapperRunsAndIsRepeatable() throws Exception {
+        RandomUtil.getInstance().setSeed(20261203L);
+        Graph dag = RandomGraph.randomGraph(12, 2, 14, 100, 100, 100, false);
+        SemIm im = new SemIm(new SemPm(dag));
+        edu.cmu.tetrad.data.DataSet data = im.simulateData(1000, false);
+
+        Parameters params = new Parameters();
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent wrapper =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent();
+
+        Graph first = wrapper.search(data, params);
+        Graph second = wrapper.search(data, params);
+        Graph fromCov = wrapper.search(new CovarianceMatrix(data), params);
+
+        assertTrue(first.paths().isLegalPag());
+        assertEquals(first, second);
+        assertEquals(first, GraphUtils.replaceNodes(fromCov, first.getNodes()));
+        assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MAX_MARK_CHANGES));
+    }
+
+    // ------------------------------------------------------------------------------------------
+
+    private static boolean sameClass(Graph candidate, Graph pag) {
+        return candidate.paths().isLegalMag() && new MagToPag(candidate).convert(false, true).equals(pag);
+    }
+
+    private record Fixture(ICovarianceMatrix cov, List<Node> vars, Graph trueMag, Graph truePag) {
+    }
+
+    private static Fixture canonical() {
+        Node a = new GraphNode("a"), b = new GraphNode("b"), c = new GraphNode("c"), d = new GraphNode("d");
+        Node l = new GraphNode("L");
+        l.setNodeType(NodeType.LATENT);
+        Graph dag = new EdgeListGraph(List.of(a, b, c, d, l));
+        dag.addDirectedEdge(l, a);
+        dag.addDirectedEdge(l, b);
+        dag.addDirectedEdge(c, a);
+        dag.addDirectedEdge(d, b);
+        RandomUtil.getInstance().setSeed(1123581321L);
+        return fixture(dag);
+    }
+
+    /** Population covariance of the measured variables at a nominal sample size of one million. */
+    private static Fixture fixture(Graph dagPossiblyLatent) {
+        Parameters params = new Parameters();
+        params.set(Params.COEF_LOW, 0.5);
+        params.set(Params.COEF_HIGH, 1.0);
+        SemIm im = new SemIm(new SemPm(dagPossiblyLatent), params);
+
+        List<Node> vars = new ArrayList<>();
+        for (Node n : im.getMeasuredNodes()) vars.add(new ContinuousVariable(n.getName()));
+        ICovarianceMatrix cov = new CovarianceMatrix(vars, im.getImplCovarMeas(), 1_000_000);
+
+        Graph trueMag = GraphUtils.replaceNodes(GraphTransforms.dagToMag(dagPossiblyLatent), vars);
+        return new Fixture(cov, vars, trueMag, new MagToPag(trueMag).convert(false, true));
+    }
+
+    private static Graph graph(List<Node> vars, String... edges) {
+        Graph g = new EdgeListGraph(vars);
+        for (String e : edges) {
+            String[] p = e.split("-->");
+            g.addDirectedEdge(g.getNode(p[0]), g.getNode(p[1]));
+        }
+        return g;
+    }
+}

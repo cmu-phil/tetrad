@@ -657,6 +657,12 @@ public final class Params {
      */
     public static final String FCIT_MAX_MARK_FLIPS = "fcitMaxMarkFlips";
     /**
+     * Constant <code>MAG_DESCENT_MAX_MARK_CHANGES="magDescentMaxMarkChanges"</code>. For BOSS-MAG Descent: the
+     * largest number of class-preserving changes (Zhang-Spirtes mark changes and reversals) tried before each edge
+     * deletion. Default 2. See {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMaxMarkChanges(int)}.
+     */
+    public static final String MAG_DESCENT_MAX_MARK_CHANGES = "magDescentMaxMarkChanges";
+    /**
      * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
      * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the
      * resulting graph (the Anderson-Darling, Kolmogorov-Smirnov and upper-tail binomial p-values of its implied

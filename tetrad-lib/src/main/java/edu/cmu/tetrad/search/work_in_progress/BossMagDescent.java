@@ -1,0 +1,711 @@
+///////////////////////////////////////////////////////////////////////////////
+// For information as to what this class does, see the Javadoc, below.       //
+//                                                                           //
+// Copyright (C) 2026 by Joseph Ramsey, Peter Spirtes, Clark Glymour,        //
+// and Richard Scheines.                                                     //
+//                                                                           //
+// This program is free software: you can redistribute it and/or modify      //
+// it under the terms of the GNU General Public License as published by      //
+// the Free Software Foundation, either version 3 of the License, or         //
+// (at your option) any later version.                                       //
+//                                                                           //
+// This program is distributed in the hope that it will be useful,           //
+// but WITHOUT ANY WARRANTY; without even the implied warranty of            //
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the             //
+// GNU General Public License for more details.                              //
+//                                                                           //
+// You should have received a copy of the GNU General Public License         //
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.    //
+///////////////////////////////////////////////////////////////////////////////
+
+package edu.cmu.tetrad.search.work_in_progress;
+
+import edu.cmu.tetrad.annotation.Experimental;
+import edu.cmu.tetrad.data.CovarianceMatrix;
+import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.ICovarianceMatrix;
+import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.Boss;
+import edu.cmu.tetrad.search.PermutationSearch;
+import edu.cmu.tetrad.search.score.MagRicfBicScorer;
+import edu.cmu.tetrad.search.score.SemBicScore;
+import edu.cmu.tetrad.search.utils.MagToPag;
+import edu.cmu.tetrad.util.TetradLogger;
+
+import java.util.*;
+
+/**
+ * BOSS followed by a score-only backward step in MAG space. A latent-variable search with no
+ * independence test anywhere: the edge removals and the orientations that hybrid searches (GFCI,
+ * BFCI, FCIT) get from tests and separating sets are here decided by one whole-model score
+ * comparison each.
+ *
+ * <p><b>The search.</b></p>
+ * <ol>
+ *   <li>Run BOSS with the linear Gaussian BIC and take its DAG. A DAG is a legal MAG, and on a DAG
+ *   the MAG BIC of {@link MagRicfBicScorer} equals the SEM BIC, so the two steps use one score and
+ *   one penalty.</li>
+ *   <li>Repeat. From the current MAG, look at the Markov equivalent MAGs reachable by at most
+ *   {@code maxMarkChanges} class-preserving changes (below). From each, try deleting one edge. A
+ *   deletion is a candidate only if the result is still maximal, so every candidate is a legal
+ *   MAG. Take the candidate with the highest MAG BIC, if it beats the current score by more than
+ *   {@code minImprovement}; stop when none does.</li>
+ *   <li>Return the PAG of the final MAG. All marks come from the selected MAG's class; no
+ *   separating set is recorded and no orientation rule is run on test output.</li>
+ * </ol>
+ *
+ * <p><b>The class-preserving changes.</b> Zhang and Spirtes (2005), Lemma 1: in a directed MAG,
+ * changing {@code a -> b} to {@code a <-> b}, or back, gives a Markov equivalent MAG if and only if
+ * (t1) there is no directed path from a to b other than the edge, (t2) every parent of a is a parent
+ * of b and every spouse of a is a parent or spouse of b, and (t3) there is no discriminating path
+ * for a on which b is the endpoint adjacent to a. Their Lemma 2: reversing {@code a -> b} preserves
+ * equivalence if and only if Pa(b) = Pa(a) + {a} and Sp(b) = Sp(a). A reversal is two Lemma 1
+ * changes; it is offered as one step so that moving between the DAG members of BOSS's class costs
+ * one step each. Equivalent MAGs have the same score, so these changes need no fit.</p>
+ *
+ * <p><b>Why a deletion needs a mark change first.</b> A DAG that is an I-map of a latent projection
+ * carries extra edges that cover for the bidirected edges it cannot draw. With truth
+ * {@code c -> a <-> b <- d}, the sparsest DAGs are {@code c -> a, a -> b, c -> b, d -> b} and its
+ * mirror. No single deletion from that DAG is an I-map. Change {@code a -> b} to {@code a <-> b}
+ * (legitimate, since Pa(a) = {c} is inside Pa(b)), and {@code c -> b} becomes redundant.</p>
+ *
+ * <p><b>Locality.</b> To keep the candidate set small, the second and later changes of a sequence
+ * must touch a node already touched by the sequence, and the deletion after a sequence must be of an
+ * edge at a touched node. With no change, every edge is a deletion candidate.</p>
+ *
+ * <p><b>What is and is not established.</b></p>
+ * <ul>
+ *   <li>By construction: every state is a legal directed MAG, and the score never decreases.</li>
+ *   <li>In the large-sample limit, with a consistent score and faithfulness: a deletion is accepted
+ *   only if the result still contains the true distribution, so no true adjacency is removed, and
+ *   the output is an I-map of the truth. This is the usual BIC argument, not a new proof.</li>
+ *   <li>NOT established: that the search reaches the true class. "Change representative, then delete
+ *   one edge" is exactly the move the six-node counterexample to the transformational form of the
+ *   generalized Meek conjecture defeats, and the locality restriction and the bound on mark changes
+ *   narrow the move further. A stall leaves extra adjacencies; it does not remove true ones.</li>
+ *   <li>NOT established: anything from sample. That this is gentler on BOSS's output than a testing
+ *   step is a hypothesis to be measured.</li>
+ * </ul>
+ *
+ * <p>Linear Gaussian only (the score is the RICF likelihood). True edges that BOSS missed are not
+ * restored; there is no forward step. Knowledge is not supported.</p>
+ *
+ * @author Claude
+ * @see MagRicfBicScorer
+ */
+@Experimental
+public final class BossMagDescent {
+
+    private static final byte NONE = 0, TO = 1, FROM = 2, BI = 3;
+
+    private final ICovarianceMatrix cov;
+    private final List<Node> variables;
+    private final MagRicfBicScorer scorer;
+
+    private double penaltyDiscount = 2.0;
+    private int maxMarkChanges = 2;
+    private double minImprovement = 1e-4;
+    private int numStarts = 1;
+    private boolean useBes = true;
+    private boolean verbose = false;
+
+    private Graph startDag;
+    private Graph finalMag;
+    private double startScore = Double.NaN;
+    private double finalScore = Double.NaN;
+    private long candidatesScored;
+    private long statesVisited;
+    private final List<String> moves = new ArrayList<>();
+
+    /**
+     * Constructs the search for a covariance matrix.
+     *
+     * @param cov the covariance matrix, with its sample size.
+     */
+    public BossMagDescent(ICovarianceMatrix cov) {
+        this.cov = Objects.requireNonNull(cov, "Covariance matrix not specified.");
+        this.variables = cov.getVariables();
+        this.scorer = new MagRicfBicScorer(cov);
+        this.scorer.setSkipChecks(true);
+    }
+
+    /**
+     * Constructs the search for a continuous data set.
+     *
+     * @param dataSet a continuous data set with no missing values.
+     */
+    public BossMagDescent(DataSet dataSet) {
+        this(new CovarianceMatrix(Objects.requireNonNull(dataSet, "Data set not specified.")));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Search
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * Runs BOSS, then the backward step, and returns the PAG of the final MAG.
+     *
+     * @return the PAG.
+     * @throws InterruptedException if the thread is interrupted.
+     */
+    public Graph search() throws InterruptedException {
+        SemBicScore score = new SemBicScore(this.cov);
+        score.setPenaltyDiscount(this.penaltyDiscount);
+
+        Boss boss = new Boss(score);
+        boss.setUseBes(this.useBes);
+        boss.setNumStarts(this.numStarts);
+        boss.setNumThreads(Runtime.getRuntime().availableProcessors());
+        boss.setVerbose(false);
+
+        Graph dag = new PermutationSearch(boss).search(false);
+        Graph mag = descend(dag);
+        return new MagToPag(mag).convert(false, true);
+    }
+
+    /**
+     * Runs the backward step alone from a given directed MAG (a DAG, for instance) and returns the
+     * final MAG, over this search's variables. The run's statistics are available afterwards from
+     * the getters.
+     *
+     * @param start a legal MAG with directed and bidirected edges only, over variables named as in
+     *              the covariance matrix.
+     * @return the final MAG.
+     * @throws InterruptedException if the thread is interrupted.
+     */
+    public Graph descend(Graph start) throws InterruptedException {
+        this.scorer.setPenaltyDiscount(this.penaltyDiscount);
+        this.moves.clear();
+        this.candidatesScored = 0;
+        this.statesVisited = 0;
+
+        this.startDag = GraphUtils.replaceNodes(start, this.variables);
+        Mag cur = Mag.of(this.startDag, this.variables);
+        double curScore = score(cur);
+        this.startScore = curScore;
+
+        while (true) {
+            Mag best = null;
+            String bestWhat = null;
+            double bestScore = curScore + this.minImprovement;
+
+            Set<String> seenStates = new HashSet<>();
+            Set<String> seenCandidates = new HashSet<>();
+            Deque<State> queue = new ArrayDeque<>();
+            queue.add(new State(cur, new boolean[cur.n], 0, ""));
+            seenStates.add(cur.key());
+
+            while (!queue.isEmpty()) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+
+                State s = queue.poll();
+                this.statesVisited++;
+                Mag m = s.m;
+
+                for (int i = 0; i < m.n; i++) {
+                    for (int j = i + 1; j < m.n; j++) {
+                        if (m.t[i][j] == NONE) continue;
+                        if (s.depth > 0 && !s.touched[i] && !s.touched[j]) continue;
+
+                        // Delete i - j, if the result is maximal (it is ancestral already).
+                        Mag c = m.copy();
+                        c.set(i, j, NONE);
+
+                        if (!c.inducingPath(i, j) && seenCandidates.add(c.key())) {
+                            double sc = score(c);
+                            this.candidatesScored++;
+
+                            if (sc > bestScore) {
+                                bestScore = sc;
+                                best = c;
+                                bestWhat = s.what + "delete " + m.edgeString(i, j, this.variables);
+                            }
+                        }
+
+                        if (s.depth >= this.maxMarkChanges) continue;
+
+                        // Class-preserving changes of i - j.
+                        for (int k = 0; k < 2; k++) {
+                            int a = k == 0 ? i : j, b = k == 0 ? j : i;
+                            Mag next = null;
+                            String what = null;
+
+                            if (m.t[a][b] == TO) {
+                                if (m.legitimateToBidirected(a, b)) {
+                                    next = m.copy();
+                                    next.set(a, b, BI);
+                                    what = name(a) + " --> " + name(b) + " to <->";
+                                    enqueue(queue, seenStates, s, next, a, b, what);
+                                }
+                                if (m.legitimateReversal(a, b)) {
+                                    next = m.copy();
+                                    next.set(a, b, FROM);
+                                    what = "reverse " + name(a) + " --> " + name(b);
+                                    enqueue(queue, seenStates, s, next, a, b, what);
+                                }
+                            } else if (m.t[a][b] == BI && m.legitimateToDirected(a, b)) {
+                                next = m.copy();
+                                next.set(a, b, TO);
+                                what = name(a) + " <-> " + name(b) + " to -->";
+                                enqueue(queue, seenStates, s, next, a, b, what);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (best == null) break;
+
+            String move = bestWhat + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
+            this.moves.add(move);
+            if (this.verbose) TetradLogger.getInstance().log("BOSS-MAG descent: " + move);
+
+            cur = best;
+            curScore = bestScore;
+        }
+
+        this.finalScore = curScore;
+        this.finalMag = cur.toGraph(this.variables);
+        return this.finalMag;
+    }
+
+    private void enqueue(Deque<State> queue, Set<String> seenStates, State from, Mag next, int a, int b,
+                         String what) {
+        if (!seenStates.add(next.key())) return;
+        boolean[] touched = from.touched.clone();
+        touched[a] = true;
+        touched[b] = true;
+        queue.add(new State(next, touched, from.depth + 1, from.what + what + "; "));
+    }
+
+    private double score(Mag m) {
+        return this.scorer.score(m.toGraph(this.variables));
+    }
+
+    private String name(int i) {
+        return this.variables.get(i).getName();
+    }
+
+    private record State(Mag m, boolean[] touched, int depth, String what) {
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // The Zhang-Spirtes conditions, exposed for testing
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 1, for {@code a -> b}: whether changing it to {@code a <-> b}
+     * gives a Markov equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a -> b}.
+     * @param a   the tail node.
+     * @param b   the head node.
+     * @return true iff the change is legitimate.
+     */
+    public static boolean legitimateToBidirected(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateToBidirected(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 1, read backward for {@code a <-> b}: whether changing it to
+     * {@code a -> b} gives a Markov equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a <-> b}.
+     * @param a   the node that gets the tail.
+     * @param b   the node that keeps the arrowhead.
+     * @return true iff the change is legitimate.
+     */
+    public static boolean legitimateToDirected(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateToDirected(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 2, for {@code a -> b}: whether reversing it gives a Markov
+     * equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a -> b}.
+     * @param a   the tail node.
+     * @param b   the head node.
+     * @return true iff the reversal is legitimate.
+     */
+    public static boolean legitimateReversal(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateReversal(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // A directed MAG as a matrix of edge types
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * {@code t[i][j]} is NONE, TO (i -> j), FROM (i <- j) or BI (i <-> j); {@code t[j][i]} mirrors it.
+     */
+    private static final class Mag {
+        final int n;
+        final byte[][] t;
+
+        Mag(int n) {
+            this.n = n;
+            this.t = new byte[n][n];
+        }
+
+        static Mag of(Graph g, List<Node> nodes) {
+            Mag m = new Mag(nodes.size());
+            Map<String, Integer> index = new HashMap<>();
+            for (int i = 0; i < nodes.size(); i++) index.put(nodes.get(i).getName(), i);
+
+            for (Edge e : g.getEdges()) {
+                Integer i = index.get(e.getNode1().getName()), j = index.get(e.getNode2().getName());
+                if (i == null || j == null) {
+                    throw new IllegalArgumentException("Edge on a variable not in the covariance matrix: " + e);
+                }
+                if (Edges.isBidirectedEdge(e)) {
+                    m.set(i, j, BI);
+                } else if (Edges.isDirectedEdge(e)) {
+                    if (e.getEndpoint2() == Endpoint.ARROW) m.set(i, j, TO);
+                    else m.set(j, i, TO);
+                } else {
+                    throw new IllegalArgumentException("Only directed and bidirected edges are allowed; found " + e);
+                }
+            }
+
+            return m;
+        }
+
+        void set(int i, int j, byte type) {
+            this.t[i][j] = type;
+            this.t[j][i] = type == TO ? FROM : type == FROM ? TO : type;
+        }
+
+        Mag copy() {
+            Mag m = new Mag(this.n);
+            for (int i = 0; i < this.n; i++) System.arraycopy(this.t[i], 0, m.t[i], 0, this.n);
+            return m;
+        }
+
+        String key() {
+            char[] c = new char[this.n * (this.n - 1) / 2];
+            int k = 0;
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) c[k++] = (char) ('0' + this.t[i][j]);
+            }
+            return new String(c);
+        }
+
+        Graph toGraph(List<Node> nodes) {
+            Graph g = new EdgeListGraph(nodes);
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) {
+                    switch (this.t[i][j]) {
+                        case TO -> g.addEdge(Edges.directedEdge(nodes.get(i), nodes.get(j)));
+                        case FROM -> g.addEdge(Edges.directedEdge(nodes.get(j), nodes.get(i)));
+                        case BI -> g.addEdge(Edges.bidirectedEdge(nodes.get(i), nodes.get(j)));
+                        default -> {
+                        }
+                    }
+                }
+            }
+            return g;
+        }
+
+        String edgeString(int i, int j, List<Node> nodes) {
+            String a = nodes.get(i).getName(), b = nodes.get(j).getName();
+            return switch (this.t[i][j]) {
+                case TO -> a + " --> " + b;
+                case FROM -> b + " --> " + a;
+                case BI -> a + " <-> " + b;
+                default -> a + " (none) " + b;
+            };
+        }
+
+        /**
+         * Whether there is a directed path from a to b, not counting the single edge a -> b.
+         */
+        boolean directedPathBesidesEdge(int a, int b) {
+            boolean[] seen = new boolean[this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+            seen[a] = true;
+
+            for (int v = 0; v < this.n; v++) {
+                if (v != b && this.t[a][v] == TO) {
+                    seen[v] = true;
+                    stack.push(v);
+                }
+            }
+
+            while (!stack.isEmpty()) {
+                int u = stack.pop();
+                for (int v = 0; v < this.n; v++) {
+                    if (this.t[u][v] != TO) continue;
+                    if (v == b) return true;
+                    if (!seen[v]) {
+                        seen[v] = true;
+                        stack.push(v);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * Conditions (t1) to (t3) of Lemma 1 for the pair with the tail (to be) at a and the arrowhead at
+         * b. They read the same whether the edge is currently a -> b or a <-> b.
+         */
+        private boolean lemma1(int a, int b) {
+            if (directedPathBesidesEdge(a, b)) return false;
+
+            for (int c = 0; c < this.n; c++) {
+                if (c == b) continue;
+                if (this.t[c][a] == TO && this.t[c][b] != TO) return false;
+                if (this.t[c][a] == BI && this.t[c][b] != TO && this.t[c][b] != BI) return false;
+            }
+
+            return !discriminatingPathFor(a, b);
+        }
+
+        boolean legitimateToBidirected(int a, int b) {
+            return this.t[a][b] == TO && lemma1(a, b);
+        }
+
+        boolean legitimateToDirected(int a, int b) {
+            return this.t[a][b] == BI && lemma1(a, b);
+        }
+
+        boolean legitimateReversal(int a, int b) {
+            if (this.t[a][b] != TO) return false;
+
+            for (int c = 0; c < this.n; c++) {
+                if (c == a || c == b) continue;
+                if ((this.t[c][a] == TO) != (this.t[c][b] == TO)) return false;
+                if ((this.t[c][a] == BI) != (this.t[c][b] == BI)) return false;
+            }
+
+            return true;
+        }
+
+        /**
+         * Whether there is a discriminating path x, q1, ..., qm, a, b for a: m at least 1, x not adjacent
+         * to b, and every q a collider on the path and a parent of b.
+         */
+        boolean discriminatingPathFor(int a, int b) {
+            boolean[] reached = new boolean[this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+
+            // The q next to a: a parent of b with an arrowhead at it from a.
+            for (int q = 0; q < this.n; q++) {
+                if (q != a && this.t[q][b] == TO && (this.t[a][q] == TO || this.t[a][q] == BI)) {
+                    reached[q] = true;
+                    stack.push(q);
+                }
+            }
+
+            while (!stack.isEmpty()) {
+                int q = stack.pop();
+
+                for (int x = 0; x < this.n; x++) {
+                    if (x == a || x == b) continue;
+                    boolean arrowAtQ = this.t[x][q] == TO || this.t[x][q] == BI;
+                    if (!arrowAtQ) continue;
+
+                    // x ends the path if it is not adjacent to b.
+                    if (this.t[x][b] == NONE) return true;
+
+                    // Otherwise x extends it if x is itself a collider (so x <-> q) and a parent of b.
+                    if (this.t[x][q] == BI && this.t[x][b] == TO && !reached[x]) {
+                        reached[x] = true;
+                        stack.push(x);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * Whether there is an inducing path between the nonadjacent x and y: a path on which every
+         * interior node is a collider and an ancestor of x or y. Its existence means the graph is not
+         * maximal.
+         */
+        boolean inducingPath(int x, int y) {
+            boolean[] anc = new boolean[this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+            stack.push(x);
+            stack.push(y);
+
+            while (!stack.isEmpty()) {
+                int u = stack.pop();
+                for (int p = 0; p < this.n; p++) {
+                    if (this.t[p][u] == TO && !anc[p]) {
+                        anc[p] = true;
+                        stack.push(p);
+                    }
+                }
+            }
+
+            anc[x] = false;
+            anc[y] = false;
+
+            boolean[] reached = new boolean[this.n];
+
+            for (int v = 0; v < this.n; v++) {
+                if (anc[v] && (this.t[x][v] == TO || this.t[x][v] == BI)) {
+                    reached[v] = true;
+                    stack.push(v);
+                }
+            }
+
+            while (!stack.isEmpty()) {
+                int v = stack.pop();
+                if (this.t[y][v] == TO || this.t[y][v] == BI) return true;
+
+                for (int w = 0; w < this.n; w++) {
+                    if (anc[w] && !reached[w] && this.t[v][w] == BI) {
+                        reached[w] = true;
+                        stack.push(w);
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Settings and results
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * Sets the penalty discount, used by the BOSS step and the backward step alike. Default 2.
+     *
+     * @param penaltyDiscount the multiplier on the BIC penalty.
+     */
+    public void setPenaltyDiscount(double penaltyDiscount) {
+        this.penaltyDiscount = penaltyDiscount;
+    }
+
+    /**
+     * Sets the largest number of class-preserving changes tried before a deletion. Zero means plain
+     * single-edge deletions only. Default 2. Cost grows quickly with this number.
+     *
+     * @param maxMarkChanges zero or more.
+     */
+    public void setMaxMarkChanges(int maxMarkChanges) {
+        if (maxMarkChanges < 0) throw new IllegalArgumentException("maxMarkChanges must be at least 0.");
+        this.maxMarkChanges = maxMarkChanges;
+    }
+
+    /**
+     * Sets how much a deletion must raise the score to be accepted. Default 1e-4, which is above the
+     * numerical noise of the RICF fits and far below a BIC penalty.
+     *
+     * @param minImprovement a nonnegative amount.
+     */
+    public void setMinImprovement(double minImprovement) {
+        if (!(minImprovement >= 0.0)) throw new IllegalArgumentException("minImprovement must be nonnegative.");
+        this.minImprovement = minImprovement;
+    }
+
+    /**
+     * Sets the number of BOSS starts. Default 1.
+     *
+     * @param numStarts one or more.
+     */
+    public void setNumStarts(int numStarts) {
+        this.numStarts = numStarts;
+    }
+
+    /**
+     * Sets whether BOSS finishes with BES. Default true, as for the hybrid searches.
+     *
+     * @param useBes true to use BES.
+     */
+    public void setUseBes(boolean useBes) {
+        this.useBes = useBes;
+    }
+
+    /**
+     * Sets whether accepted moves are logged.
+     *
+     * @param verbose true to log.
+     */
+    public void setVerbose(boolean verbose) {
+        this.verbose = verbose;
+    }
+
+    /**
+     * The graph the last backward step started from, over this search's variables.
+     *
+     * @return the start graph, or null before a run.
+     */
+    public Graph getStartGraph() {
+        return this.startDag;
+    }
+
+    /**
+     * The MAG the last backward step ended at.
+     *
+     * @return the final MAG, or null before a run.
+     */
+    public Graph getFinalMag() {
+        return this.finalMag;
+    }
+
+    /**
+     * The MAG BIC of the start graph of the last run.
+     *
+     * @return the score.
+     */
+    public double getStartScore() {
+        return this.startScore;
+    }
+
+    /**
+     * The MAG BIC of the final MAG of the last run.
+     *
+     * @return the score.
+     */
+    public double getFinalScore() {
+        return this.finalScore;
+    }
+
+    /**
+     * The accepted moves of the last run, in order, each with its mark changes, its deletion and its
+     * score gain.
+     *
+     * @return the moves.
+     */
+    public List<String> getMoves() {
+        return Collections.unmodifiableList(this.moves);
+    }
+
+    /**
+     * The number of deletion candidates scored in the last run.
+     *
+     * @return the count.
+     */
+    public long getCandidatesScored() {
+        return this.candidatesScored;
+    }
+
+    /**
+     * The number of equivalent MAGs visited in the last run, the current one included, summed over
+     * passes.
+     *
+     * @return the count.
+     */
+    public long getStatesVisited() {
+        return this.statesVisited;
+    }
+
+    /**
+     * The scorer, for callers that want to score other graphs against the same covariance matrix.
+     *
+     * @return the scorer.
+     */
+    public MagRicfBicScorer getScorer() {
+        return this.scorer;
+    }
+}
