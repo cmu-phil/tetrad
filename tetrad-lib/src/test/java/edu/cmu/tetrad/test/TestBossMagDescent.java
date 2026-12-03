@@ -117,6 +117,30 @@ public class TestBossMagDescent {
     }
 
     /**
+     * The cap on equivalent MAGs visited per pass. At 1 only the current MAG is visited, so a large number of
+     * changes behaves as none; a pass that stops at the cap is counted; and with room to work, a large number of
+     * changes still reaches the truth without the cap being hit.
+     */
+    @Test
+    public void capOnEquivalentMagsVisited() throws Exception {
+        Fixture f = canonical();
+        Graph start = graph(f.vars, "a-->c", "c-->b", "a-->b", "d-->b");
+
+        BossMagDescent search = new BossMagDescent(f.cov);
+        search.setMaxMarkChanges(20);
+        search.setMaxStatesPerPass(1);
+        assertEquals("With one state per pass nothing should be deletable.", 4, search.descend(start).getNumEdges());
+        assertEquals(1, search.getMaxStatesInAPass());
+        assertTrue(search.getPassesCapped() >= 1);
+
+        search.setMaxStatesPerPass(1000);
+        Graph mag = search.descend(start);
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+        assertEquals(0, search.getPassesCapped());
+        assertTrue(search.getMaxStatesInAPass() > 1);
+    }
+
+    /**
      * No latents: from the true DAG, at the population, nothing is deleted.
      */
     @Test
@@ -157,6 +181,7 @@ public class TestBossMagDescent {
         assertEquals(first, second);
         assertEquals(first, GraphUtils.replaceNodes(fromCov, first.getNodes()));
         assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MAX_MARK_CHANGES));
+        assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MAX_STATES_PER_PASS));
     }
 
     // ------------------------------------------------------------------------------------------

@@ -73,6 +73,11 @@ import java.util.*;
  * must touch a node already touched by the sequence, and the deletion after a sequence must be of an
  * edge at a touched node. With no change, every edge is a deletion candidate.</p>
  *
+ * <p><b>Cost.</b> No equivalent MAG is visited twice in a pass, so a pass costs at most the size of the
+ * part of the class it can reach, whatever {@code maxMarkChanges} is. That part is small where colliders
+ * pin most orientations down and can be very large otherwise, so each pass also stops after
+ * {@code maxStatesPerPass} equivalent MAGs. The visit is breadth-first; the cap cuts off the farthest.</p>
+ *
  * <p><b>What is and is not established.</b></p>
  * <ul>
  *   <li>By construction: every state is a legal directed MAG, and the score never decreases.</li>
@@ -104,6 +109,7 @@ public final class BossMagDescent {
 
     private double penaltyDiscount = 2.0;
     private int maxMarkChanges = 2;
+    private int maxStatesPerPass = 1000;
     private double minImprovement = 1e-4;
     private int numStarts = 1;
     private boolean useBes = true;
@@ -115,6 +121,8 @@ public final class BossMagDescent {
     private double finalScore = Double.NaN;
     private long candidatesScored;
     private long statesVisited;
+    private int maxStatesInAPass;
+    private int passesCapped;
     private final List<String> moves = new ArrayList<>();
 
     /**
@@ -178,6 +186,8 @@ public final class BossMagDescent {
         this.moves.clear();
         this.candidatesScored = 0;
         this.statesVisited = 0;
+        this.maxStatesInAPass = 0;
+        this.passesCapped = 0;
 
         this.startDag = GraphUtils.replaceNodes(start, this.variables);
         Mag cur = Mag.of(this.startDag, this.variables);
@@ -194,11 +204,23 @@ public final class BossMagDescent {
             Deque<State> queue = new ArrayDeque<>();
             queue.add(new State(cur, new boolean[cur.n], 0, ""));
             seenStates.add(cur.key());
+            int statesThisPass = 0;
 
             while (!queue.isEmpty()) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
 
+                // The cap. The queue is breadth-first, so what is cut off is the MAGs farthest from the current one.
+                if (statesThisPass >= this.maxStatesPerPass) {
+                    this.passesCapped++;
+                    if (this.verbose) {
+                        TetradLogger.getInstance().log("BOSS-MAG descent: pass stopped at the cap of "
+                                                       + this.maxStatesPerPass + " equivalent MAGs.");
+                    }
+                    break;
+                }
+
                 State s = queue.poll();
+                statesThisPass++;
                 this.statesVisited++;
                 Mag m = s.m;
 
@@ -253,6 +275,8 @@ public final class BossMagDescent {
                     }
                 }
             }
+
+            this.maxStatesInAPass = Math.max(this.maxStatesInAPass, statesThisPass);
 
             if (best == null) break;
 
@@ -588,13 +612,30 @@ public final class BossMagDescent {
 
     /**
      * Sets the largest number of class-preserving changes tried before a deletion. Zero means plain
-     * single-edge deletions only. Default 2. Cost grows quickly with this number.
+     * single-edge deletions only. Default 2. No equivalent MAG is visited twice in a pass, so the work is
+     * bounded by the part of the equivalence class that connected local changes can reach, and by
+     * {@link #setMaxStatesPerPass(int)}; where the class is large, cost grows quickly with this number up to
+     * that cap.
      *
      * @param maxMarkChanges zero or more.
      */
     public void setMaxMarkChanges(int maxMarkChanges) {
         if (maxMarkChanges < 0) throw new IllegalArgumentException("maxMarkChanges must be at least 0.");
         this.maxMarkChanges = maxMarkChanges;
+    }
+
+    /**
+     * Sets the largest number of equivalent MAGs visited in one pass, the current one included. Default 1000.
+     * This is what keeps a large {@code maxMarkChanges} safe on a graph whose equivalence class is large (a
+     * clique of six alone has 720 DAG members). The visit is breadth-first, so a pass that reaches the cap has
+     * seen the MAGs nearest the current one and skipped the farthest. With 1, only plain single-edge deletions
+     * are tried.
+     *
+     * @param maxStatesPerPass one or more.
+     */
+    public void setMaxStatesPerPass(int maxStatesPerPass) {
+        if (maxStatesPerPass < 1) throw new IllegalArgumentException("maxStatesPerPass must be at least 1.");
+        this.maxStatesPerPass = maxStatesPerPass;
     }
 
     /**
@@ -698,6 +739,24 @@ public final class BossMagDescent {
      */
     public long getStatesVisited() {
         return this.statesVisited;
+    }
+
+    /**
+     * The largest number of equivalent MAGs visited in any one pass of the last run.
+     *
+     * @return the count.
+     */
+    public int getMaxStatesInAPass() {
+        return this.maxStatesInAPass;
+    }
+
+    /**
+     * The number of passes of the last run that stopped at the cap on equivalent MAGs visited.
+     *
+     * @return the count.
+     */
+    public int getPassesCapped() {
+        return this.passesCapped;
     }
 
     /**

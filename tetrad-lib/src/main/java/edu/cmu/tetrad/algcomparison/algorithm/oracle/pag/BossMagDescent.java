@@ -97,6 +97,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
         search.setMaxMarkChanges(parameters.getInt(Params.MAG_DESCENT_MAX_MARK_CHANGES));
+        search.setMaxStatesPerPass(parameters.getInt(Params.MAG_DESCENT_MAX_STATES_PER_PASS));
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
 
         return search.search();
@@ -145,6 +146,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         params.add(Params.USE_BES_DEFAULT_TRUE);
         params.add(Params.NUM_STARTS);
         params.add(Params.MAG_DESCENT_MAX_MARK_CHANGES);
+        params.add(Params.MAG_DESCENT_MAX_STATES_PER_PASS);
         params.add(Params.VERBOSE);
         return params;
     }

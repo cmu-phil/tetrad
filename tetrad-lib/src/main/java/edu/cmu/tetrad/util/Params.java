@@ -663,6 +663,13 @@ public final class Params {
      */
     public static final String MAG_DESCENT_MAX_MARK_CHANGES = "magDescentMaxMarkChanges";
     /**
+     * Constant <code>MAG_DESCENT_MAX_STATES_PER_PASS="magDescentMaxStatesPerPass"</code>. For BOSS-MAG Descent: the
+     * largest number of Markov equivalent MAGs visited in one pass, which bounds the cost of a large
+     * {@link #MAG_DESCENT_MAX_MARK_CHANGES}. Default 1000. See
+     * {@code edu.cmu.tetrad.search.work_in_progress.BossMagDescent#setMaxStatesPerPass(int)}.
+     */
+    public static final String MAG_DESCENT_MAX_STATES_PER_PASS = "magDescentMaxStatesPerPass";
+    /**
      * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
      * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the
      * resulting graph (the Anderson-Darling, Kolmogorov-Smirnov and upper-tail binomial p-values of its implied
