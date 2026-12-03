@@ -25,6 +25,7 @@ import edu.cmu.tetrad.algcomparison.algorithm.Algorithm;
 import edu.cmu.tetrad.algcomparison.algorithm.LatentStructureAlgorithm;
 import edu.cmu.tetrad.algcomparison.algorithm.ReturnsBootstrapGraphs;
 import edu.cmu.tetrad.algcomparison.algorithm.TakesCovarianceMatrix;
+import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.annotation.AlgType;
 import edu.cmu.tetrad.annotation.Bootstrapping;
 import edu.cmu.tetrad.annotation.Experimental;
@@ -32,6 +33,7 @@ import edu.cmu.tetrad.data.DataModel;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.DataType;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
 import edu.cmu.tetrad.util.Parameters;
@@ -48,7 +50,10 @@ import java.util.List;
  *
  * <p>No test and no score are taken. The BOSS step uses the linear Gaussian BIC and the backward step the Gaussian
  * MAG BIC, both built from the data with the one shared penalty discount, so that the two steps agree on what an edge
- * costs. The input is a continuous data set or a covariance matrix. Knowledge is not supported.</p>
+ * costs. The input is a continuous data set or a covariance matrix.</p>
+ *
+ * <p>Background knowledge is supported: it is given to the BOSS step, kept by every move of the backward step, and
+ * used in the final conversion to a PAG.</p>
  *
  * @author Claude
  */
@@ -61,10 +66,16 @@ import java.util.List;
 @Bootstrapping
 @Experimental
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
-        TakesCovarianceMatrix, LatentStructureAlgorithm {
+        TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge {
 
     @Serial
     private static final long serialVersionUID = 23L;
+
+    /**
+     * The knowledge. A session saved before this field existed reads it back as null, which is treated as no
+     * knowledge.
+     */
+    private Knowledge knowledge = new Knowledge();
 
     /**
      * Blank constructor, used for reflection; do not delete.
@@ -99,6 +110,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         search.setMaxMarkChanges(parameters.getInt(Params.MAG_DESCENT_MAX_MARK_CHANGES));
         search.setMaxStatesPerPass(parameters.getInt(Params.MAG_DESCENT_MAX_STATES_PER_PASS));
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
+        search.setKnowledge(getKnowledge());
 
         return search.search();
     }
@@ -132,6 +144,27 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     @Override
     public DataType getDataType() {
         return DataType.Continuous;
+    }
+
+    /**
+     * Returns the knowledge.
+     *
+     * @return the knowledge; never null.
+     */
+    @Override
+    public Knowledge getKnowledge() {
+        if (this.knowledge == null) this.knowledge = new Knowledge();
+        return this.knowledge;
+    }
+
+    /**
+     * Sets the knowledge.
+     *
+     * @param knowledge the knowledge.
+     */
+    @Override
+    public void setKnowledge(Knowledge knowledge) {
+        this.knowledge = knowledge == null ? new Knowledge() : new Knowledge(knowledge);
     }
 
     /**

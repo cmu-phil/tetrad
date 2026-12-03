@@ -24,6 +24,7 @@ import edu.cmu.tetrad.annotation.Experimental;
 import edu.cmu.tetrad.data.CovarianceMatrix;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.search.Boss;
 import edu.cmu.tetrad.search.PermutationSearch;
@@ -92,8 +93,21 @@ import java.util.*;
  *   step is a hypothesis to be measured.</li>
  * </ul>
  *
+ * <p><b>Background knowledge.</b> Knowledge is read edge by edge, as elsewhere in Tetrad: a required
+ * {@code x --> y} must be in the graph, and where {@code x --> y} is forbidden an edge between x and y
+ * must have an arrowhead at x, so it is {@code x <-- y} or {@code x <-> y}. Tiers are forbidden edges
+ * from later to earlier tiers. BOSS is given the knowledge, so its DAG respects it, and every move of
+ * the backward step keeps it: a required edge is never deleted, made bidirected or reversed; a
+ * bidirected edge is never turned into a forbidden directed edge; a directed edge is never reversed
+ * into a forbidden one. Knowledge is also given to the final conversion to a PAG, which may then
+ * orient marks the equivalence class alone leaves as circles. Knowledge restricts which equivalent
+ * MAGs can be visited, so it can also block a deletion that would otherwise be found. One limit to
+ * know: if both directions between two variables are forbidden, BOSS leaves them non-adjacent, and
+ * since there is no forward step the bidirected edge a latent common cause would call for is never
+ * added.</p>
+ *
  * <p>Linear Gaussian only (the score is the RICF likelihood). True edges that BOSS missed are not
- * restored; there is no forward step. Knowledge is not supported.</p>
+ * restored; there is no forward step.</p>
  *
  * @author Claude
  * @see MagRicfBicScorer
@@ -114,6 +128,7 @@ public final class BossMagDescent {
     private int numStarts = 1;
     private boolean useBes = true;
     private boolean verbose = false;
+    private Knowledge knowledge = new Knowledge();
 
     private Graph startDag;
     private Graph finalMag;
@@ -123,6 +138,7 @@ public final class BossMagDescent {
     private long statesVisited;
     private int maxStatesInAPass;
     private int passesCapped;
+    private int startKnowledgeViolations;
     private final List<String> moves = new ArrayList<>();
 
     /**
@@ -166,9 +182,15 @@ public final class BossMagDescent {
         boss.setNumThreads(Runtime.getRuntime().availableProcessors());
         boss.setVerbose(false);
 
-        Graph dag = new PermutationSearch(boss).search(false);
+        PermutationSearch permutationSearch = new PermutationSearch(boss);
+        permutationSearch.setKnowledge(this.knowledge);
+
+        Graph dag = permutationSearch.search(false);
         Graph mag = descend(dag);
-        return new MagToPag(mag).convert(false, true);
+
+        MagToPag magToPag = new MagToPag(mag);
+        magToPag.setKnowledge(this.knowledge);
+        return magToPag.convert(false, true);
     }
 
     /**
@@ -191,6 +213,32 @@ public final class BossMagDescent {
 
         this.startDag = GraphUtils.replaceNodes(start, this.variables);
         Mag cur = Mag.of(this.startDag, this.variables);
+
+        // Knowledge, edge by edge: forbidden[i][j] and required[i][j] are about the directed edge i --> j.
+        int n = cur.n;
+        boolean[][] forbidden = new boolean[n][n];
+        boolean[][] required = new boolean[n][n];
+        boolean anyKnowledge = !this.knowledge.isEmpty();
+        this.startKnowledgeViolations = 0;
+
+        if (anyKnowledge) {
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j < n; j++) {
+                    if (i == j) continue;
+                    forbidden[i][j] = this.knowledge.isForbidden(name(i), name(j));
+                    required[i][j] = this.knowledge.isRequired(name(i), name(j));
+                    if (forbidden[i][j] && cur.t[i][j] == TO) this.startKnowledgeViolations++;
+                    if (required[i][j] && cur.t[i][j] != TO) this.startKnowledgeViolations++;
+                }
+            }
+
+            if (this.startKnowledgeViolations > 0) {
+                TetradLogger.getInstance().log("BOSS-MAG descent: the start graph violates the knowledge in "
+                                               + this.startKnowledgeViolations + " place(s). The backward step "
+                                               + "adds no further violations but does not repair these.");
+            }
+        }
+
         double curScore = score(cur);
         this.startScore = curScore;
 
@@ -229,11 +277,13 @@ public final class BossMagDescent {
                         if (m.t[i][j] == NONE) continue;
                         if (s.depth > 0 && !s.touched[i] && !s.touched[j]) continue;
 
-                        // Delete i - j, if the result is maximal (it is ancestral already).
+                        // Delete i - j, if the result is maximal (it is ancestral already). A required edge
+                        // stays.
                         Mag c = m.copy();
                         c.set(i, j, NONE);
 
-                        if (!c.inducingPath(i, j) && seenCandidates.add(c.key())) {
+                        if (!required[i][j] && !required[j][i] && !c.inducingPath(i, j)
+                            && seenCandidates.add(c.key())) {
                             double sc = score(c);
                             this.candidatesScored++;
 
@@ -252,20 +302,25 @@ public final class BossMagDescent {
                             Mag next = null;
                             String what = null;
 
+                            // Knowledge: a required a --> b is left as it is; nothing becomes a forbidden
+                            // directed edge.
                             if (m.t[a][b] == TO) {
+                                if (required[a][b]) continue;
+
                                 if (m.legitimateToBidirected(a, b)) {
                                     next = m.copy();
                                     next.set(a, b, BI);
                                     what = name(a) + " --> " + name(b) + " to <->";
                                     enqueue(queue, seenStates, s, next, a, b, what);
                                 }
-                                if (m.legitimateReversal(a, b)) {
+                                if (!forbidden[b][a] && m.legitimateReversal(a, b)) {
                                     next = m.copy();
                                     next.set(a, b, FROM);
                                     what = "reverse " + name(a) + " --> " + name(b);
                                     enqueue(queue, seenStates, s, next, a, b, what);
                                 }
-                            } else if (m.t[a][b] == BI && m.legitimateToDirected(a, b)) {
+                            } else if (m.t[a][b] == BI && !forbidden[a][b] && !required[b][a]
+                                       && m.legitimateToDirected(a, b)) {
                                 next = m.copy();
                                 next.set(a, b, TO);
                                 what = name(a) + " <-> " + name(b) + " to -->";
@@ -665,6 +720,27 @@ public final class BossMagDescent {
      */
     public void setUseBes(boolean useBes) {
         this.useBes = useBes;
+    }
+
+    /**
+     * Sets the background knowledge: forbidden and required directed edges, and tiers. See the class
+     * description for how each move respects it. Default: none.
+     *
+     * @param knowledge the knowledge; null means none.
+     */
+    public void setKnowledge(Knowledge knowledge) {
+        this.knowledge = knowledge == null ? new Knowledge() : new Knowledge(knowledge);
+    }
+
+    /**
+     * The number of places where the start graph of the last backward step violated the knowledge: a
+     * forbidden directed edge present, or a required one absent. Zero when BOSS could satisfy the
+     * knowledge, which is the usual case.
+     *
+     * @return the count.
+     */
+    public int getStartKnowledgeViolations() {
+        return this.startKnowledgeViolations;
     }
 
     /**

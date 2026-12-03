@@ -3,6 +3,7 @@ package edu.cmu.tetrad.test;
 import edu.cmu.tetrad.data.ContinuousVariable;
 import edu.cmu.tetrad.data.CovarianceMatrix;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.search.utils.MagToPag;
 import edu.cmu.tetrad.search.work_in_progress.BossMagDescent;
@@ -97,8 +98,8 @@ public class TestBossMagDescent {
     }
 
     /**
-     * The same truth from the other DAG of BOSS's class, with c --- a turned the wrong way. Reaching the
-     * truth needs a reversal first, so two changes; this is why the default is two.
+     * The same truth from the other DAG of BOSS's class, with c --- a turned the wrong way. The edge between
+     * a and c has to be reversed or made bidirected first, so two changes; this is why the default is two.
      */
     @Test
     public void wrongRepresentativeNeedsTwoChanges() throws Exception {
@@ -138,6 +139,127 @@ public class TestBossMagDescent {
         assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
         assertEquals(0, search.getPassesCapped());
         assertTrue(search.getMaxStatesInAPass() > 1);
+    }
+
+    /**
+     * Knowledge constrains the moves it should. A required edge is not made bidirected and not deleted. Where
+     * a reversal would give a forbidden edge, the search reaches the same equivalence class through a
+     * bidirected edge, which the knowledge allows. A start graph that violates the knowledge is counted. (The
+     * knowledge in the first and third cases is false of the truth; the point is the mechanism.)
+     */
+    @Test
+    public void knowledgeBlocksMoves() throws Exception {
+        Fixture f = canonical();
+        Graph start = graph(f.vars, "c-->a", "a-->b", "c-->b", "d-->b");
+
+        // Without knowledge: a --> b becomes a <-> b and c --> b is deleted.
+        BossMagDescent search = new BossMagDescent(f.cov);
+        assertEquals(3, search.descend(start).getNumEdges());
+
+        // Required a --> b: the mark change is not allowed, so nothing can be deleted.
+        Knowledge requiredAb = new Knowledge();
+        requiredAb.setRequired("a", "b");
+        search.setKnowledge(requiredAb);
+        Graph mag = search.descend(start);
+        assertEquals(4, mag.getNumEdges());
+        assertTrue(mag.isParentOf(mag.getNode("a"), mag.getNode("b")));
+        assertEquals(0, search.getStartKnowledgeViolations());
+
+        // Required c --> b: the edge whose deletion would pay is kept.
+        Knowledge requiredCb = new Knowledge();
+        requiredCb.setRequired("c", "b");
+        search.setKnowledge(requiredCb);
+        mag = search.descend(start);
+        assertEquals(4, mag.getNumEdges());
+        assertTrue(mag.isParentOf(mag.getNode("c"), mag.getNode("b")));
+
+        // From the other DAG of the class, forbidding c --> a rules out reversing a --> c. The covering edge
+        // still goes, by way of a <-> c, which is in the same equivalence class as the truth and has the
+        // arrowhead at c that the knowledge asks for.
+        Graph other = graph(f.vars, "a-->c", "c-->b", "a-->b", "d-->b");
+        Knowledge forbiddenCa = new Knowledge();
+        forbiddenCa.setForbidden("c", "a");
+        search.setKnowledge(forbiddenCa);
+        mag = search.descend(other);
+        assertEquals(3, mag.getNumEdges());
+        assertTrue(Edges.isBidirectedEdge(mag.getEdge(mag.getNode("a"), mag.getNode("c"))));
+        assertTrue(mag.paths().isLegalMag());
+        assertEquals(f.truePag, new MagToPag(mag).convert(false, true));
+        assertEquals(0, search.getStartKnowledgeViolations());
+
+        // A start graph that already has the forbidden edge is counted, and the edge is not repaired.
+        mag = search.descend(start);
+        assertEquals(1, search.getStartKnowledgeViolations());
+    }
+
+    /**
+     * From sample, with tiers and required edges that are true of the generating DAG: the BOSS start satisfies
+     * the knowledge, the final MAG has every required edge and no forbidden directed edge, and the PAG has an
+     * arrowhead wherever the knowledge calls for one. Also through the wrapper.
+     */
+    @Test
+    public void knowledgeIsKeptFromSample() throws Exception {
+        for (long seed = 301; seed <= 306; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraphRandomForwardEdges(18, 3, 26, 100, 100, 100, false, seed);
+            edu.cmu.tetrad.data.DataSet data = new SemIm(new SemPm(dag)).simulateData(1000, false);
+
+            // Node names are in causal order; three tiers of measured variables by that order.
+            List<Node> measured = new ArrayList<>();
+            for (Node node : dag.getNodes()) if (node.getNodeType() == NodeType.MEASURED) measured.add(node);
+            Knowledge knowledge = new Knowledge();
+            for (int i = 0; i < measured.size(); i++) {
+                knowledge.addToTier(3 * i / measured.size(), measured.get(i).getName());
+            }
+
+            // Up to two required edges that are true and between measured variables.
+            int numRequired = 0;
+            for (Edge e : dag.getEdges()) {
+                if (numRequired == 2) break;
+                Node tail = Edges.getDirectedEdgeTail(e), head = Edges.getDirectedEdgeHead(e);
+                if (tail.getNodeType() == NodeType.MEASURED && head.getNodeType() == NodeType.MEASURED) {
+                    knowledge.setRequired(tail.getName(), head.getName());
+                    numRequired++;
+                }
+            }
+
+            BossMagDescent search = new BossMagDescent(data);
+            search.setKnowledge(knowledge);
+            Graph pag = search.search();
+            Graph mag = search.getFinalMag();
+
+            assertEquals("seed " + seed, 0, search.getStartKnowledgeViolations());
+            assertTrue("seed " + seed, mag.paths().isLegalMag());
+
+            for (Node x : mag.getNodes()) {
+                for (Node y : mag.getNodes()) {
+                    if (x == y) continue;
+                    Node px = pag.getNode(x.getName()), py = pag.getNode(y.getName());
+
+                    if (knowledge.isRequired(x.getName(), y.getName())) {
+                        assertTrue("seed " + seed + ": required " + x + " --> " + y + " missing from the MAG",
+                                mag.isParentOf(x, y));
+                        assertTrue("seed " + seed + ": required " + x + " --> " + y + " missing from the PAG",
+                                pag.isParentOf(px, py));
+                    }
+
+                    if (knowledge.isForbidden(x.getName(), y.getName())) {
+                        assertFalse("seed " + seed + ": forbidden " + x + " --> " + y + " in the MAG",
+                                mag.isParentOf(x, y));
+                        if (pag.isAdjacentTo(px, py)) {
+                            assertEquals("seed " + seed + ": no arrowhead at " + x + " on " + pag.getEdge(px, py),
+                                    Endpoint.ARROW, pag.getEndpoint(py, px));
+                        }
+                    }
+                }
+            }
+
+            edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent wrapper =
+                    new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent();
+            wrapper.setKnowledge(knowledge);
+            assertEquals("seed " + seed, pag, GraphUtils.replaceNodes(wrapper.search(data, new Parameters()),
+                    pag.getNodes()));
+        }
     }
 
     /**
