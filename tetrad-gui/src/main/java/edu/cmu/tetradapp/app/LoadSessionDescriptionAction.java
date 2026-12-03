@@ -37,10 +37,11 @@ import java.util.List;
 import java.util.prefs.Preferences;
 
 /**
- * Builds a new session from a session description, the text file that "Save Session Description" writes. The new
- * session has the boxes of the described session, in their places and connected as they were, each holding the
- * settings the description gives it. It has no data: the user loads the data and runs the searches again. When the
- * session is built, the user is told what remains to be done and what in the description could not be restored.
+ * Builds a new session from a session description, the text that "Save Session Description" writes to a file or
+ * copies to the clipboard. The description is read from a file or pasted from the clipboard, as the user chooses.
+ * The new session has the boxes of the described session, in their places and connected as they were, each holding
+ * the settings the description gives it. It has no data: the user loads the data and runs the searches again. When
+ * the session is built, the user is told what remains to be done and what in the description could not be restored.
  *
  * @author josephramsey
  * @author Claude
@@ -58,13 +59,16 @@ final class LoadSessionDescriptionAction extends AbstractAction {
 
     /**
      * Returns a name for the new session: the name the description gives, or one made from the description file's
-     * name, changed if need be so that no open session has it.
+     * name, or "pasted" where the description came from the clipboard, changed if need be so that no open session
+     * has it.
+     *
+     * @param file the description file, or null where the description came from the clipboard.
      */
     private static String sessionName(SessionDescription description, File file) {
         String name = description.getHeader(SessionDescription.SESSION);
 
         if (name == null || name.isBlank()) {
-            name = file.getName();
+            name = file == null ? "pasted" : file.getName();
             int dot = name.lastIndexOf('.');
             name = (dot > 0 ? name.substring(0, dot) : name) + ".tet";
         }
@@ -82,7 +86,7 @@ final class LoadSessionDescriptionAction extends AbstractAction {
     /**
      * Returns the account shown to the user once the session is built.
      */
-    private static String report(SessionRebuilder.Result result, List<String> warnings) {
+    private static String report(SessionRebuilder.Result result, List<String> warnings, boolean pasted) {
         StringBuilder text = new StringBuilder();
         int boxes = result.session().getNodes().size();
         text.append("Built a session with ").append(boxes).append(boxes == 1 ? " box" : " boxes")
@@ -105,7 +109,8 @@ final class LoadSessionDescriptionAction extends AbstractAction {
         }
 
         if (!warnings.isEmpty()) {
-            text.append("\nNot understood in the description file:\n");
+            text.append(pasted ? "\nNot understood in the pasted description:\n"
+                    : "\nNot understood in the description file:\n");
 
             for (String line : warnings) {
                 text.append("  ").append(line).append('\n');
@@ -118,35 +123,71 @@ final class LoadSessionDescriptionAction extends AbstractAction {
     /**
      * {@inheritDoc}
      * <p>
-     * Asks for a session description file, builds a session from it, and opens the session.
+     * Asks whether the session description is in a file or on the clipboard, reads it from there, builds a
+     * session from it, and opens the session.
      */
     @Override
     public void actionPerformed(ActionEvent e) {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setCurrentDirectory(new File(Preferences.userRoot().get("sessionSaveLocation", "")));
-        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
-        chooser.setDialogTitle("Load Session Description...");
+        FileOrClipboard.Choice choice = FileOrClipboard.askWhenLoading(JOptionUtils.centeringComp(),
+                "Load Session Description", "Where is the session description?");
 
-        if (chooser.showOpenDialog(JOptionUtils.centeringComp()) != JFileChooser.APPROVE_OPTION) {
+        if (choice == FileOrClipboard.Choice.CANCEL) {
             return;
         }
 
-        File file = chooser.getSelectedFile();
+        boolean pasted = choice == FileOrClipboard.Choice.CLIPBOARD;
+        File file = null;
+        String text;
 
-        if (file == null) {
-            return;
+        if (pasted) {
+            try {
+                text = FileOrClipboard.paste();
+            } catch (IllegalStateException exception) {
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
+                        "The clipboard could not be read. Another program may be using it; try again.");
+                return;
+            }
+
+            if (text == null || text.isBlank()) {
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
+                        "The clipboard holds no text. Copy the session description and try again.");
+                return;
+            }
+        } else {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setCurrentDirectory(new File(Preferences.userRoot().get("sessionSaveLocation", "")));
+            chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+            chooser.setDialogTitle("Load Session Description...");
+
+            if (chooser.showOpenDialog(JOptionUtils.centeringComp()) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+
+            file = chooser.getSelectedFile();
+
+            if (file == null) {
+                return;
+            }
+
+            try {
+                text = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            } catch (IOException exception) {
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
+                        "The file could not be read as text: " + file.getAbsolutePath());
+                return;
+            }
         }
 
         SessionDescriptionParser.Result parsed;
 
         try {
-            parsed = SessionDescriptionParser.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8));
-        } catch (IOException exception) {
-            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
-                    "The file could not be read as text: " + file.getAbsolutePath());
-            return;
+            parsed = SessionDescriptionParser.parse(text);
         } catch (IllegalArgumentException exception) {
-            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), exception.getMessage());
+            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), pasted
+                    ? "The text on the clipboard does not hold a Tetrad session description.\nCopy the "
+                      + "description, from its first line, which begins \"Tetrad session description\", to its "
+                      + "last, and try again.\nText around it, as in a mail message, does no harm."
+                    : exception.getMessage());
             return;
         }
 
@@ -170,7 +211,7 @@ final class LoadSessionDescriptionAction extends AbstractAction {
         DesktopController.getInstance().addSessionEditor(editor);
         DesktopController.getInstance().closeEmptySessions();
 
-        JTextArea area = new JTextArea(report(result, parsed.warnings()));
+        JTextArea area = new JTextArea(report(result, parsed.warnings(), pasted));
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);

@@ -37,10 +37,10 @@ import java.nio.file.Files;
 import java.util.prefs.Preferences;
 
 /**
- * Saves a description of the frontmost session as a legible text file: its boxes, their connections and locations,
- * and the choices and non-default parameter settings made in each. The file holds no data sets and no results. It is
- * meant for keeping a record of an analysis and for pasting into documents and email. Saving a description does not
- * change the session and does not count as saving it.
+ * Saves a description of the frontmost session as legible text, to a file or to the clipboard as the user chooses:
+ * its boxes, their connections and locations, and the choices and non-default parameter settings made in each. The
+ * text holds no data sets and no results. It is meant for keeping a record of an analysis and for pasting into
+ * documents and email. Saving a description does not change the session and does not count as saving it.
  *
  * @author josephramsey
  * @author Claude
@@ -72,7 +72,8 @@ final class SaveSessionDescriptionAction extends AbstractAction {
     /**
      * {@inheritDoc}
      * <p>
-     * Asks where to save the description of the frontmost session, and saves it there.
+     * Asks whether the description of the frontmost session should go to a file or to the clipboard, and then
+     * either asks where to save it and saves it there, or copies it.
      */
     @Override
     public void actionPerformed(ActionEvent e) {
@@ -93,6 +94,31 @@ final class SaveSessionDescriptionAction extends AbstractAction {
             exception.printStackTrace(System.err);
             JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
                     "The session could not be described: " + exception);
+            return;
+        }
+
+        FileOrClipboard.Choice choice = FileOrClipboard.askWhenSaving(JOptionUtils.centeringComp(),
+                "Save Session Description", "Where should the description of session \""
+                                            + sessionWrapper.getName() + "\" go?");
+
+        if (choice == FileOrClipboard.Choice.CANCEL) {
+            return;
+        }
+
+        if (choice == FileOrClipboard.Choice.CLIPBOARD) {
+            try {
+                FileOrClipboard.copy(text);
+            } catch (IllegalStateException exception) {
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
+                        "The session description could not be copied to the clipboard. Another program may be "
+                        + "using the clipboard; try again, or save to a file.");
+                return;
+            }
+
+            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
+                    "A description of session \"" + sessionWrapper.getName() + "\" was copied to the clipboard.\n"
+                    + "Paste it into a mail message or a text file.",
+                    "Session Description Copied", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
 
