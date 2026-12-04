@@ -106,10 +106,21 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
      * raw mixed data: this score's founding assumption is already that the indicator columns may be treated as
      * jointly Gaussian for scoring, nothing downstream inspects a filled-in indicator, and the reference category
      * is dropped, so an indicator block is full rank. The caveat is that the implied category probabilities need
-     * not be coherent, and the size of that looseness grows with the missingness rate; compare against TESTWISE
-     * on real data rather than assuming either dominates. A null spec on missing data is treated as FAIL, matching
-     * the behavior since the Phase 1 refactor (before which missing data silently produced statistically
-     * undefined scores).
+     * not be coherent, and the size of that looseness grows with the missingness rate. A null spec on missing data
+     * is treated as FAIL, matching the behavior since the Phase 1 refactor (before which missing data silently
+     * produced statistically undefined scores).
+     * <p>
+     * Do not use TESTWISE with a score search (BOSS, GRaSP, SP, FGES). Under TESTWISE two parent sets of one
+     * child are fit on different rows whenever they differ in a variable with missing values, and the difference
+     * of their scores then carries the sampling difference between the two row sets, which is of order root n
+     * where the BIC penalty is of order log n. MEASURED 2026-12-03 on the chain a --&gt; b --&gt; c --&gt; d with d
+     * binary and 10 percent of b missing completely at random, BOSS with BES, penalty discount 1, 100 data sets at
+     * each sample size: a false edge in 38, 29, 40 and 50 of 100 at n = 1,000, 3,000, 10,000 and 30,000 under
+     * TESTWISE, against 8, 2, 2 and 0 under PAIRWISE_COVARIANCE. The effective-sample-size mode does not cure it:
+     * 33, 29, 39 and 49 with MIN_PAIRWISE. ARGUED, not proved: the rate tends to one half per affected comparison
+     * as n grows. The October 2026 missing-value studies found the same for SEM BIC with BOSS, FGES and GRaSP.
+     * Use PAIRWISE_COVARIANCE or EM_COVARIANCE for such searches. TESTWISE remains sound for a decision made on
+     * one set of rows, as in an independence test.
      *
      * @param dataSet               The dataset.
      * @param precomputeCovariances True if covariances should be precomputed.
@@ -196,11 +207,12 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
         this.penaltyDiscount = this.bic.getPenaltyDiscount();
 
         // Under test-wise deletion the penalty already scales with each family's own row count, but the
-        // likelihood term is multiplied by nEff, which defaults to the full row count. Crediting the fit with N
-        // rows' worth of information while charging the penalty for the family's actual rows biases every score
-        // in the direction of more edges. An ESS mode other than FULL_N discounts the likelihood to match.
-        // Applied only under TESTWISE: LISTWISE has already reduced the data to complete cases, whose row count
-        // is the honest sample size for every family.
+        // likelihood term is multiplied by nEff, which defaults to the full row count. An ESS mode other than
+        // FULL_N discounts the likelihood. That does not remove the false edges test-wise deletion gives in a
+        // score search, which come from comparing fits on different rows and not from the sample size
+        // credited; see the constructor's comment for the measurement. Not applied under LISTWISE,
+        // which has already reduced the data to complete cases, whose row count is the honest sample size for
+        // every family.
         setEffectiveSampleSize(testwise || emCovariance
                 ? MissingDataUtils.effectiveSampleSize(rawData, spec) : -1);
     }

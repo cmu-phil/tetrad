@@ -716,7 +716,9 @@ public final class BfciBryanScore implements IGraphSearch {
     private List<Node> adjPool(Graph graph, Node a, Node b) {
         List<Node> adj = graph.getAdjacentNodes(a);
         adj.remove(b);
-        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        // Tiers: as in StarFci, a node later than both a and b is not conditioned on.
+        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT
+                             || StarFci.laterThanBoth(knowledge, node, a, b));
         return adj;
     }
 
@@ -727,7 +729,8 @@ public final class BfciBryanScore implements IGraphSearch {
         List<Node> pool = graph.paths().possibleDsep(a, maxPossibleDsepPathLength);
         pool.remove(a);
         pool.remove(b);
-        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT
+                              || StarFci.laterThanBoth(knowledge, node, a, b));
         return pool;
     }
 

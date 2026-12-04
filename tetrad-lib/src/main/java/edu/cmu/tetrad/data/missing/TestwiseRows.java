@@ -24,13 +24,15 @@ import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.util.Matrix;
 
 import java.lang.ref.SoftReference;
-import java.util.ArrayList;
+import java.util.AbstractList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.RandomAccess;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 /**
@@ -87,6 +89,27 @@ public final class TestwiseRows {
      * covariance calculation in SemBicScore) query from multiple threads.
      */
     private final Map<ColumnKey, List<Integer>> cache = new ConcurrentHashMap<>();
+    /**
+     * The most row indices the cache may hold, at four bytes each: a thirty-second of the largest heap the virtual
+     * machine will use, and no less than eight megabytes' worth. When a query finds the cache over this, the cache
+     * is emptied and refilled as queries arrive. Before 2026-12-03 the cache had no bound and held each row list as
+     * boxed integers, about twenty bytes a row, one list for every distinct column set ever asked for; a search
+     * that asks for many distinct sets (an FCI-style search conditions on thousands) ran out of memory on a large
+     * dataset, about 0.6 megabytes a column set at 32,000 rows.
+     */
+    private static final long MAX_CACHED_ROWS
+            = Math.max(2L << 20, Runtime.getRuntime().maxMemory() / 128);
+    /**
+     * The number of row indices now held in the cache, approximately (concurrent queries may overshoot).
+     */
+    private final AtomicLong cachedRows = new AtomicLong();
+    /**
+     * For each column, whether it has a missing entry; null until first needed and after the cache is cleared. The
+     * rows complete on a column set are the rows complete on its incomplete columns, so the cache is keyed on
+     * those alone: column sets that differ only in fully observed columns share one entry, and a column set with
+     * no incomplete column needs none.
+     */
+    private volatile boolean[] incomplete;
 
     /**
      * Constructs an instance for the given dataset. Private; use {@link #forDataSet(DataSet)} so that caches are
@@ -169,7 +192,7 @@ public final class TestwiseRows {
         TestwiseRows testwiseRows = ref == null ? null : ref.get();
 
         if (testwiseRows != null) {
-            testwiseRows.cache.clear();
+            testwiseRows.clearCache();
         }
     }
 
@@ -190,7 +213,72 @@ public final class TestwiseRows {
             return computeValidRows(columns, candidateRows);
         }
 
-        return this.cache.computeIfAbsent(new ColumnKey(columns), key -> computeValidRows(columns, null));
+        int[] incompleteColumns = incompleteAmong(columns);
+
+        if (incompleteColumns.length == 0) {
+            return new IntRows(null, numRows());
+        }
+
+        // Emptied here and not inside the mapping function, which must not modify the map.
+        if (this.cachedRows.get() > MAX_CACHED_ROWS) {
+            clearCache();
+        }
+
+        return this.cache.computeIfAbsent(new ColumnKey(incompleteColumns), key -> {
+            List<Integer> rows = computeValidRows(incompleteColumns, null);
+            this.cachedRows.addAndGet(rows.size());
+            return rows;
+        });
+    }
+
+    /**
+     * Those of the given columns that have a missing entry.
+     */
+    private int[] incompleteAmong(int[] columns) {
+        boolean[] incomplete = this.incomplete;
+
+        if (incomplete == null) {
+            int p = this.dataSet != null ? this.dataSet.getNumColumns() : this.matrix.getNumColumns();
+            int n = numRows();
+            incomplete = new boolean[p];
+
+            for (int c = 0; c < p; c++) {
+                for (int k = 0; k < n; k++) {
+                    if (isMissing(k, c)) {
+                        incomplete[c] = true;
+                        break;
+                    }
+                }
+            }
+
+            this.incomplete = incomplete;
+        }
+
+        int count = 0;
+        for (int c : columns) if (incomplete[c]) count++;
+        if (count == columns.length) return columns;
+
+        int[] out = new int[count];
+        int i = 0;
+        for (int c : columns) if (incomplete[c]) out[i++] = c;
+        return out;
+    }
+
+    /**
+     * The given rows as an array, for callers in this package that loop over them many times. The array may be
+     * shared with the cache and must not be modified.
+     *
+     * @param rows A list of rows, typically from {@link #validRows(int[], List)}.
+     * @return The rows, in the same order.
+     */
+    static int[] asArray(List<Integer> rows) {
+        if (rows instanceof IntRows intRows && intRows.rows != null) {
+            return intRows.rows;
+        }
+
+        int[] out = new int[rows.size()];
+        for (int i = 0; i < out.length; i++) out[i] = rows.get(i);
+        return out;
     }
 
     /**
@@ -208,6 +296,8 @@ public final class TestwiseRows {
      */
     public void clearCache() {
         this.cache.clear();
+        this.cachedRows.set(0);
+        this.incomplete = null;
     }
 
     /**
@@ -227,31 +317,53 @@ public final class TestwiseRows {
      * @return An immutable list of the valid rows, in the order of the candidate rows.
      */
     private List<Integer> computeValidRows(int[] columns, List<Integer> candidateRows) {
-        List<Integer> rows = new ArrayList<>();
+        int[] candidates = candidateRows == null ? null : asArray(candidateRows);
+        int n = candidates == null ? numRows() : candidates.length;
+        int[] rows = new int[n];
+        int count = 0;
 
-        if (candidateRows == null) {
-            int n = numRows();
+        K:
+        for (int i = 0; i < n; i++) {
+            int k = candidates == null ? i : candidates[i];
 
-            K:
-            for (int k = 0; k < n; k++) {
-                for (int c : columns) {
-                    if (isMissing(k, c)) continue K;
-                }
-
-                rows.add(k);
+            for (int c : columns) {
+                if (isMissing(k, c)) continue K;
             }
-        } else {
-            K:
-            for (int k : candidateRows) {
-                for (int c : columns) {
-                    if (isMissing(k, c)) continue K;
-                }
 
-                rows.add(k);
-            }
+            rows[count++] = k;
         }
 
-        return Collections.unmodifiableList(rows);
+        // Every row of the dataset, in order: no array is needed.
+        if (candidates == null && count == n) {
+            return new IntRows(null, n);
+        }
+
+        return new IntRows(count == n ? rows : Arrays.copyOf(rows, count), count);
+    }
+
+    /**
+     * An immutable list of row indices held as an int array, four bytes a row where a list of boxed integers takes
+     * about twenty; or, with no array, the rows 0 to size - 1.
+     */
+    private static final class IntRows extends AbstractList<Integer> implements RandomAccess {
+        private final int[] rows;
+        private final int size;
+
+        private IntRows(int[] rows, int size) {
+            this.rows = rows;
+            this.size = size;
+        }
+
+        @Override
+        public Integer get(int index) {
+            if (index < 0 || index >= this.size) throw new IndexOutOfBoundsException(index);
+            return this.rows == null ? index : this.rows[index];
+        }
+
+        @Override
+        public int size() {
+            return this.size;
+        }
     }
 
     /**

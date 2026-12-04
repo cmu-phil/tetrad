@@ -655,24 +655,49 @@ public abstract class StarFci implements IGraphSearch {
     }
 
     /**
-     * Adjacency pool for one endpoint: ADJ(G, a) \ {b}, latents removed.
+     * Adjacency pool for one endpoint: ADJ(G, a) \ {b}, latents removed, and nodes that the tiers place later than
+     * both a and b removed; see {@link #laterThanBoth(Knowledge, Node, Node, Node)}.
      */
     private List<Node> adjPool(Graph graph, Node a, Node b) {
         List<Node> adj = graph.getAdjacentNodes(a);
         adj.remove(b);
-        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT || laterThanBoth(knowledge, node, a, b));
         return adj;
     }
 
     /**
-     * Possible-D-SEP pool for one endpoint: PSBLDSEP(G, a) \ {a, b}, latents removed.
+     * Possible-D-SEP pool for one endpoint: PSBLDSEP(G, a) \ {a, b}, latents removed, and nodes that the tiers
+     * place later than both a and b removed; see {@link #laterThanBoth(Knowledge, Node, Node, Node)}.
      */
     private List<Node> dsepPool(Graph graph, Node a, Node b) {
         List<Node> pool = graph.paths().possibleDsep(a, maxPossibleDsepPathLength);
         pool.remove(a);
         pool.remove(b);
-        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT || laterThanBoth(knowledge, node, a, b));
         return pool;
+    }
+
+    /**
+     * True if the tiers of the background knowledge place z in a later tier than both a and b. Such a node is an
+     * ancestor of neither, so it is never needed to separate them: if a and b are not adjacent in the true MAG,
+     * with b the one in the later tier (either, if they share a tier), b is not an ancestor of a, and D-SEP(b, a)
+     * separates them and consists of ancestors of a or b (Spirtes, Glymour and Scheines 2000, chapter 6). The
+     * possible-D-SEP pool of b with the later nodes removed still contains that set. Leaving the later nodes in the
+     * pools costs tests and, on data, removes true adjacencies: every further conditioning set tried is another
+     * chance for the test to accept an independence that is not there, and sets containing common effects are
+     * tried in their thousands on a dense graph. {@link Fas} restricts conditioning by knowledge in the same
+     * spirit (possible parents only). Added 2026-12-03, on a report from Clark Glymour that 16 of 25 removals by
+     * BFCI on three real data sets rested on conditioning sets containing variables later than both endpoints
+     * and did not survive a recheck without them.
+     * <p>
+     * Only tiers are consulted. A forbidden edge z --&gt; a outside the tiers does not make z a non-ancestor of a.
+     * A variable in no tier is never excluded. Static and package-private so that the reference forks
+     * {@link BfciBryan} and {@link BfciBryanScore} build the same pools.
+     */
+    static boolean laterThanBoth(Knowledge knowledge, Node z, Node a, Node b) {
+        return !knowledge.isEmpty()
+               && knowledge.isForbiddenByTiers(z.getName(), a.getName())
+               && knowledge.isForbiddenByTiers(z.getName(), b.getName());
     }
 
     /**
