@@ -23,6 +23,7 @@ package edu.cmu.tetradapp.model.datamanip;
 import edu.cmu.tetrad.data.DataModel;
 import edu.cmu.tetrad.data.DataModelList;
 import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.data.UnmixSpec;
 import edu.cmu.tetrad.search.unmix.CausalUnmixer;
 import edu.cmu.tetrad.search.unmix.GaussianMixtureEM;
@@ -30,6 +31,7 @@ import edu.cmu.tetrad.search.unmix.ParentSupersetBuilder;
 import edu.cmu.tetrad.search.unmix.UnmixResult;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetradapp.model.DataWrapper;
+import edu.cmu.tetradapp.model.KnowledgeBoxModel;
 import edu.cmu.tetradapp.util.WatchedProcess;
 
 import java.io.Serial;
@@ -54,7 +56,28 @@ public class CausalUnmix extends DataWrapper {
      *                                  or has missing values.
      */
     public CausalUnmix(DataWrapper data, Parameters params) {
+        this(data, null, params);
+    }
+
+    /**
+     * Constructs the wrapper and starts unmixing, as {@link #CausalUnmix(DataWrapper, Parameters)} does, with
+     * background knowledge. The unmixer regresses each variable on a set of the others; with knowledge, a variable
+     * the knowledge forbids as a parent of the target (one in a later tier, say) is left out of the target's set,
+     * and a variable it requires as a parent is put in. The knowledge plays no other part: no graph is searched.
+     *
+     * @param data         the wrapper containing exactly one tabular data set.
+     * @param knowledgeBox the knowledge box, or null for no knowledge.
+     * @param params       the parameters holding the unmix spec.
+     * @throws NullPointerException     if the data is null.
+     * @throws IllegalArgumentException if there is not exactly one data set, or it is not tabular, not all continuous,
+     *                                  or has missing values.
+     */
+    public CausalUnmix(DataWrapper data, KnowledgeBoxModel knowledgeBox, Parameters params) {
         if (data == null) throw new NullPointerException("The given data must not be null");
+
+        // A copy, so that the unmixing, which runs in the background, is not disturbed by later edits to the box.
+        final Knowledge knowledge = knowledgeBox == null || knowledgeBox.getKnowledge() == null
+                ? null : knowledgeBox.getKnowledge().copy();
 
         DataModelList dataSets = data.getDataModelList();
         if (dataSets.size() != 1) {
@@ -100,6 +123,7 @@ public class CausalUnmix extends DataWrapper {
             public void watch() {
                 // Map UI spec -> low-level config
                 CausalUnmixer.Config cfg = UnmixSpecMapper.mapSpecToConfig(theSpec);
+                cfg.knowledge = knowledge;
 
                 // Graph-less unmixing
                 UnmixResult result = CausalUnmixer.getUnmixedResult(ds, cfg);

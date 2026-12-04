@@ -36,6 +36,7 @@ import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.Params;
 import edu.cmu.tetradapp.model.DataWrapper;
 import edu.cmu.tetradapp.model.GridSearchModel;
+import edu.cmu.tetradapp.model.KnowledgeBoxModel;
 import edu.cmu.tetradapp.model.SessionNodeWrapper;
 import edu.cmu.tetradapp.model.SessionWrapper;
 import edu.cmu.tetradapp.model.datamanip.CausalUnmix;
@@ -468,6 +469,82 @@ public class TestSessionDescriptionSelections {
                 // As it should be.
             }
         }
+    }
+
+    /**
+     * A causal unmix box may take a knowledge box as a second parent. Causal Unmix is then the one model a Data box
+     * with those parents can hold, the description says the knowledge was used, and the description comes back
+     * with the knowledge box connected. The box is not run here, since running it opens a progress window.
+     */
+    @Test
+    public void testUnmixTakesAKnowledgeParent() throws Exception {
+        DataSet dataSet = TestSessionDescription.simulate();
+        SessionWrapper session = new SessionWrapper(new Session("study.tet"));
+
+        SessionNodeWrapper data = TestSessionDescription.addBox(session, "Data", "Data1", 100, 100);
+        data.getSessionNode().createModel(DataWrapper.class, false);
+        ((DataWrapper) data.getSessionNode().getModel()).setDataModel(dataSet);
+
+        SessionNodeWrapper knowledge = TestSessionDescription.addBox(session, "Knowledge", "Knowledge1", 260, 100);
+        TestSessionDescription.connect(session, data, knowledge);
+        knowledge.getSessionNode().createModel(KnowledgeBoxModel.class, false);
+
+        // The connections are allowed, and only Causal Unmix fits the two parents.
+        SessionNodeWrapper box = TestSessionDescription.addBox(session, "Data", "Unmixed", 100, 240);
+        TestSessionDescription.connect(session, data, box);
+        TestSessionDescription.connect(session, knowledge, box);
+        assertArrayEquals(new Class[]{CausalUnmix.class}, box.getSessionNode().getConsistentModelClasses(true));
+
+        // The arguments the session would construct the box with are the data, the knowledge and the settings.
+        Object[] arguments = box.getSessionNode().getModelConstructorArguments(CausalUnmix.class);
+        assertEquals(3, arguments.length);
+        assertEquals(1, java.util.Arrays.stream(arguments).filter(a -> a instanceof KnowledgeBoxModel).count());
+
+        // With data alone, Causal Unmix is still on offer, as before.
+        SessionNodeWrapper plain = TestSessionDescription.addBox(session, "Data", "Plain", 260, 240);
+        TestSessionDescription.connect(session, data, plain);
+        assertTrue(List.of(plain.getSessionNode().getConsistentModelClasses(true)).contains(CausalUnmix.class));
+
+        // The description says the knowledge was used. A data wrapper stands in for the box's model.
+        List<String> lines = List.of("components: chosen by BIC from 1 to 4",
+                "knowledge: regressors limited to the parents that Knowledge1 allows");
+        box.getSessionNode().getParam(DataWrapper.class).set("unmixSpec", (Object) new UnmixSpec());
+        BoxDescription.Builder out = new BoxDescription.Builder("Unmixed");
+        StandardDescribers.describeUnmix(new DataWrapper(dataSet), box.getSessionNode(), out);
+        assertEquals(lines, out.build().getAll(StandardDescribers.UNMIX));
+
+        // Without a knowledge parent the line is not written.
+        plain.getSessionNode().getParam(DataWrapper.class).set("unmixSpec", (Object) new UnmixSpec());
+        BoxDescription.Builder plainOut = new BoxDescription.Builder("Plain");
+        StandardDescribers.describeUnmix(new DataWrapper(dataSet), plain.getSessionNode(), plainOut);
+        assertEquals(lines.subList(0, 1), plainOut.build().getAll(StandardDescribers.UNMIX));
+
+        // Read back, the line sets nothing and is no problem, and the knowledge box is a parent again.
+        BoxDescription.Builder dataBox = new BoxDescription.Builder("Data1").field(BoxDescription.TYPE, "Data")
+                .field(BoxDescription.MODEL, "Data");
+        BoxDescription.Builder knowledgeBox = new BoxDescription.Builder("Knowledge1")
+                .field(BoxDescription.TYPE, "Knowledge").field(BoxDescription.MODEL, "Tiers and Edges")
+                .field(BoxDescription.PARENTS, "Data1");
+        BoxDescription.Builder unmix = new BoxDescription.Builder("Unmixed").field(BoxDescription.TYPE, "Data")
+                .field(BoxDescription.MODEL, "Causal Unmix").field(BoxDescription.PARENTS, "Data1, Knowledge1");
+
+        for (String line : lines) {
+            unmix.field(StandardDescribers.UNMIX, line);
+        }
+
+        SessionDescription description = new SessionDescription(
+                new SessionDescriber().describe(session, DATE).getHeader(),
+                List.of(dataBox.build(), knowledgeBox.build(), unmix.build()));
+        SessionRebuilder.Result result = SessionRebuilder.rebuild(
+                SessionDescriptionParser.parse(SessionDescriptionWriter.toText(description)).description(),
+                "study.tet");
+        assertEquals(List.of(), result.problems());
+        assertEquals(CausalUnmix.class, PendingDescription.modelClass(node(result.session(), "Unmixed")));
+        assertEquals(2, node(result.session(), "Unmixed").getNumParents());
+
+        UnmixSpec untouched = new UnmixSpec().setAutoSelectK(false).setK(3);
+        StandardDescribers.readUnmixLine(lines.get(1), untouched);
+        assertEquals(List.of("components: 3"), StandardDescribers.unmixLines(untouched));
     }
 
     /**

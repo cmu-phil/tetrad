@@ -430,6 +430,7 @@ public final class EmUnmix {
             d.bagFraction = c.bagFraction;
             d.seed = c.seed;
             d.shallowSearch = c.shallowSearch;
+            d.knowledge = c.knowledge;
             return d;
         }
     }

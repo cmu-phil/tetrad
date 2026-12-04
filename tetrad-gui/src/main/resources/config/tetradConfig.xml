@@ -1074,6 +1074,7 @@
                <html> This box assumes certain inputs; please see the manual. Possible inputs are:
                  <br> (1) Data, OR
                  <br> (2) Data Manipulation Node
+                 <br> (3) Also, for Causal Unmix, Knowledge
                  <br> Note that for the parent boxes, models need to have been created.
                </html>
             ]]>

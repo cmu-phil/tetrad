@@ -443,7 +443,8 @@ public final class StandardDescribers {
 
     /**
      * Describes a causal unmix box: how many components it divides the rows into, the settings of the unmixing that
-     * are not at their defaults, and then what a data box says. The components themselves are results.
+     * are not at their defaults, whether a parent knowledge box limits the regressors, and then what a data box
+     * says. The components themselves are results.
      *
      * @param model the model, a causal unmix wrapper.
      * @param node  the session node holding the model.
@@ -457,6 +458,15 @@ public final class StandardDescribers {
         if (spec instanceof UnmixSpec unmixSpec) {
             for (String line : unmixLines(unmixSpec)) {
                 out.field(UNMIX, line);
+            }
+        }
+
+        // Knowledge reaches the unmixing from a parent box. The line is for the reader; on reloading, the Parents
+        // line is what connects the knowledge again.
+        for (SessionNode parent : node.getParents()) {
+            if (parent.getModel() instanceof KnowledgeBoxModel) {
+                out.field(UNMIX, UNMIX_KNOWLEDGE + "regressors limited to the parents that "
+                                 + parent.getDisplayName() + " allows");
             }
         }
 
@@ -980,6 +990,10 @@ public final class StandardDescribers {
     }
 
     private static final String COMPONENTS = "components: ";
+    /**
+     * Begins the "Unmix" line saying that a parent knowledge box limited the regressors.
+     */
+    static final String UNMIX_KNOWLEDGE = "knowledge: ";
     private static final String BY_BIC = "chosen by BIC from ";
     private static final String BIC_TO = " to ";
 
@@ -1081,6 +1095,11 @@ public final class StandardDescribers {
      */
     static void readUnmixLine(String text, UnmixSpec spec) {
         String line = text.strip();
+
+        // Says that a parent knowledge box was used; nothing to set, since the Parents line connects it.
+        if (line.startsWith(UNMIX_KNOWLEDGE)) {
+            return;
+        }
 
         try {
             if (line.startsWith(COMPONENTS)) {
