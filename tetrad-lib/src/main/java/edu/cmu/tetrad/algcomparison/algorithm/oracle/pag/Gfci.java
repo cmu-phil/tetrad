@@ -119,7 +119,8 @@ public class Gfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         edu.cmu.tetrad.search.Gfci search = new edu.cmu.tetrad.search.Gfci(test1, score);
         search.setDepth(parameters.getInt(Params.DEPTH));
         search.setMaxDegree(parameters.getInt(Params.MAX_DEGREE));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
         search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
@@ -190,6 +191,7 @@ public class Gfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         parameters.add(Params.TIME_LAG);
         parameters.add(Params.NUM_THREADS);
 
+        parameters.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         parameters.add(Params.VERBOSE);
         parameters.add(Params.LOG_FINAL_ORIENTATIONS);
         return parameters;

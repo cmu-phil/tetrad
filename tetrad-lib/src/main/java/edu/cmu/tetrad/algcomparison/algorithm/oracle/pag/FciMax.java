@@ -132,7 +132,8 @@ public class FciMax extends AbstractBootstrapAlgorithm implements Algorithm, Acc
         search.setMaxPGlobalOrder(false);
         search.setMaxPDepthStratified(false);
 
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
         search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
         search.setCompleteRuleSetUsed(parameters.getBoolean(Params.COMPLETE_RULE_SET_USED));
         search.setDoPossibleDsep(parameters.getBoolean(Params.DO_POSSIBLE_DSEP));
@@ -208,6 +209,7 @@ public class FciMax extends AbstractBootstrapAlgorithm implements Algorithm, Acc
         parameters.add(Params.TIME_LAG);
         parameters.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        parameters.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         parameters.add(Params.VERBOSE);
 
         return parameters;

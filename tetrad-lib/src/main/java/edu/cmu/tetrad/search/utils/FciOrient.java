@@ -159,6 +159,10 @@ public class FciOrient {
      * the output entailed a _||_ c | b, which the data reject. The forbidden-edge veto has therefore been removed;
      * forbidden edges are instead enforced as endpoint marks in
      * {@link #fciOrientbk(Knowledge, Graph, List, boolean)}.
+     * <p>
+     * Tiered background knowledge. If the knowledge is marked to be read as in Andrews, Spirtes and Cooper (2020)
+     * (see {@link Knowledge#asTieredBackgroundKnowledge(java.util.Collection)}), an adjacent pair across tiers is
+     * earlier --&gt; later, so an arrowhead at Y is vetoed when Y is in an earlier tier than X.
      *
      * @param x     The first node under consideration in the graph.
      * @param y     The second node under consideration in the graph, where the arrowhead placement is evaluated.
@@ -168,6 +172,13 @@ public class FciOrient {
      */
     public static boolean isArrowheadAllowed(Node x, Node y, Graph graph, Knowledge K) {
         if (!graph.isAdjacentTo(x, y)) return false;
+
+        // Tiered background knowledge (Andrews, Spirtes and Cooper 2020): y is in an earlier tier than x, so the
+        // edge is y --> x and takes no arrowhead at y. Checked first, so that an arrowhead put at y before the
+        // knowledge was applied is not reported as allowed.
+        if (K != null && K.isTieredBackgroundKnowledge() && K.isForbiddenByTiers(x.getName(), y.getName())) {
+            return false;
+        }
 
         Endpoint eXY = graph.getEndpoint(x, y); // endpoint at y
         Endpoint eYX = graph.getEndpoint(y, x); // endpoint at x
@@ -1506,6 +1517,12 @@ public class FciOrient {
      * <p>
      * Required edges. A required edge from --&gt; to is enforced by orienting from --&gt; to; this is unaffected by the
      * selection bias policy.
+     * <p>
+     * Tiered background knowledge. If the knowledge is marked to be read as in Andrews, Spirtes and Cooper (2020)
+     * (see {@link Knowledge#asTieredBackgroundKnowledge(java.util.Collection)}), every adjacent pair across tiers
+     * is oriented earlier --&gt; later, with a tail at the earlier variable as well as an arrowhead at the later,
+     * whatever marks the pair carried. This is step 2 of the paper's Algorithm 2. Such knowledge has no other
+     * forbidden edge and no required edge.
      *
      * @param bk                   The knowledge containing forbidden and required edges.
      * @param graph                The graph to be oriented.
@@ -1537,6 +1554,23 @@ public class FciOrient {
                 continue;
             }
             if (graph.getEdge(from, to) == null) {
+                continue;
+            }
+
+            // Tiered background knowledge: 'from' is in a later tier than 'to', so the edge is to --> from.
+            if (bk.isTieredBackgroundKnowledge() && bk.isForbiddenByTiers(edge.getFrom(), edge.getTo())) {
+                if (graph.getEndpoint(to, from) != Endpoint.ARROW || graph.getEndpoint(from, to) != Endpoint.TAIL) {
+                    setEndpoint(graph, to, from, Endpoint.ARROW);
+                    setEndpoint(graph, from, to, Endpoint.TAIL);
+
+                    if (verbose) {
+                        this.logger.log(LogUtilsSearch.edgeOrientedMsg("Tiered background knowledge",
+                                graph.getEdge(to, from)));
+                    }
+
+                    this.changeFlag = true;
+                }
+
                 continue;
             }
 

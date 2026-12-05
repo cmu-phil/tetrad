@@ -197,7 +197,8 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         // General
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         return search.search();
     }
@@ -268,6 +269,7 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         params.add(Params.TIME_LAG);
         params.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 

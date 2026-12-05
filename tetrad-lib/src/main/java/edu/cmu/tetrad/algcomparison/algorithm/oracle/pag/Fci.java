@@ -125,7 +125,8 @@ public class Fci extends AbstractBootstrapAlgorithm implements Algorithm, Accept
         search.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
         search.setDepth(parameters.getInt(Params.DEPTH));
         search.setR0ColliderRule(colliderOrientationStyle);
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
         search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
         search.setCompleteRuleSetUsed(parameters.getBoolean(Params.COMPLETE_RULE_SET_USED));
         search.setDoPossibleDsep(parameters.getBoolean(Params.DO_POSSIBLE_DSEP));
@@ -202,6 +203,7 @@ public class Fci extends AbstractBootstrapAlgorithm implements Algorithm, Accept
         parameters.add(Params.TIME_LAG);
         parameters.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        parameters.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         parameters.add(Params.VERBOSE);
 
         return parameters;

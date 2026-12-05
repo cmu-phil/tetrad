@@ -115,7 +115,8 @@ public class Rfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         IndependenceTest test1 = this.test.getTest(dataModel, parameters);
         test1 = new CachedIndependenceQueries(test1);
         edu.cmu.tetrad.search.Rfci search = new edu.cmu.tetrad.search.Rfci(test1);
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
         search.setDepth(parameters.getInt(Params.DEPTH));
         search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
         search.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
@@ -180,6 +181,7 @@ public class Rfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
 //        parameters.add(Params.TIME_LAG_REPLICATING_GRAPH);
         parameters.add(Params.EXCLUDE_SELECTION_BIAS);
 
+        parameters.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         parameters.add(Params.VERBOSE);
 
         return parameters;

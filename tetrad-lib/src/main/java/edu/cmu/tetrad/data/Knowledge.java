@@ -115,6 +115,11 @@ public final class Knowledge implements TetradSerializable {
      * for testing purposes. Can be null.
      */
     private edu.cmu.tetrad.data.DataSet testingData = null;
+    /**
+     * True if the tiers are to be read as the tiered background knowledge of Andrews, Spirtes and Cooper (2020);
+     * see {@link #asTieredBackgroundKnowledge(Collection)}. False in objects serialized before this field existed.
+     */
+    private boolean tieredBackgroundKnowledge;
 
     /**
      * <p>Constructor for Knowledge.</p>
@@ -167,6 +172,7 @@ public final class Knowledge implements TetradSerializable {
             this.knowledgeGroups = copy.knowledgeGroups;
             this.knowledgeGroupRules = copy.knowledgeGroupRules;
             this.tierStructures = copy.tierStructures();
+            this.tieredBackgroundKnowledge = copy.tieredBackgroundKnowledge;
         } catch (IOException | ClassNotFoundException e) {
             throw new RuntimeException(e);
         }
@@ -1207,6 +1213,143 @@ public final class Knowledge implements TetradSerializable {
         return tierStructures().size();
     }
 
+    /**
+     * Whether the tiers of this knowledge are to be read as the tiered background knowledge of Andrews, Spirtes and
+     * Cooper (2020). Set only by {@link #asTieredBackgroundKnowledge(Collection)}.
+     *
+     * @return True if so.
+     */
+    public boolean isTieredBackgroundKnowledge() {
+        return this.tieredBackgroundKnowledge;
+    }
+
+    /**
+     * Returns a copy of this knowledge whose tiers a search for a PAG reads as the tiered background knowledge of
+     * Andrews, Spirtes and Cooper (2020), "On the Completeness of Causal Discovery in the Presence of Latent
+     * Confounding with Tiered Background Knowledge", AISTATS 2020, PMLR 108:4002-4011.
+     * <p>
+     * The two readings of a tier. Ordinarily Tetrad reads tiers as saying that a variable in a later tier is not a
+     * cause of a variable in an earlier tier, and a search for a PAG puts an arrowhead at the later variable of an
+     * adjacent pair: A o-&gt; B or A --&gt; B or A &lt;-&gt; B. The paper's definition is stronger: for A in an
+     * earlier tier and B in a later tier, either A is an ancestor of B or A and B are not adjacent. Equivalently
+     * (Lemma 1 of the paper's supplement) the MAG has no A &lt;-&gt; B and no B --&gt; A. A search then orients
+     * every adjacent pair across tiers as A --&gt; B. A --&gt; B does not rule out a latent common cause of A and
+     * B in addition; what the stronger reading rules out is a latent common cause that makes an earlier and a
+     * later variable adjacent without the earlier causing the later. The paper's examples are an instrument,
+     * variables for context and intervention, and time-ordered data in which any latent confounding is within a
+     * time; it notes that a latent at one time causing a latent at the next makes the knowledge inapplicable. The
+     * paper assumes no selection bias, and its completeness result is for an independence oracle.
+     * <p>
+     * The paper's procedure, FciTiers, runs FCI once for each tier over that tier and the earlier ones. A search
+     * given this knowledge instead applies the reading in one run over all the variables. CHECKED under an oracle:
+     * the same PAG as FciTiers on 500 random models, and the PAGs printed in the paper's Figures 3 and 7. ARGUED,
+     * not proved, in general.
+     * <p>
+     * The paper's knowledge is a partition of all the variables into two or more tiers and nothing else, so this
+     * method refuses knowledge of any other sort; see {@link #tieredBackgroundKnowledgeProblems(Collection)}. The
+     * check is made here, once; changes made to the returned copy afterwards are not checked.
+     *
+     * @param variables The names of all the variables of the search.
+     * @return A copy of this knowledge, marked to be read as tiered background knowledge.
+     * @throws IllegalArgumentException If this knowledge is not tiered background knowledge over those variables;
+     *                                  the message says why.
+     */
+    public Knowledge asTieredBackgroundKnowledge(Collection<String> variables) {
+        List<String> problems = tieredBackgroundKnowledgeProblems(variables);
+
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("This knowledge cannot be used as the tiered background knowledge "
+                                               + "of Andrews, Spirtes and Cooper (2020), which is a division of "
+                                               + "all the variables into two or more tiers and nothing else: "
+                                               + String.join(" ", problems)
+                                               + " Change the knowledge, or turn the option off.");
+        }
+
+        Knowledge copy = copy();
+        copy.tieredBackgroundKnowledge = true;
+        return copy;
+    }
+
+    /**
+     * As {@link #asTieredBackgroundKnowledge(Collection)}, for the variables of a data model. A search given an
+     * independence oracle has no data model; then the variables are those this knowledge itself lists.
+     *
+     * @param dataModel The data model of the search, or null if it has none.
+     * @return A copy of this knowledge, marked to be read as tiered background knowledge.
+     * @throws IllegalArgumentException If this knowledge is not tiered background knowledge over those variables.
+     */
+    public Knowledge asTieredBackgroundKnowledgeFor(DataModel dataModel) {
+        return asTieredBackgroundKnowledge(dataModel == null ? this.variables : dataModel.getVariableNames());
+    }
+
+    /**
+     * The reasons this knowledge is not tiered background knowledge in the sense of Andrews, Spirtes and Cooper
+     * (2020) over the given variables: fewer than two tiers with a variable in them, a variable in no tier, or
+     * anything besides the tiers (a forbidden or required edge, a forbidden or required group, a tier marked
+     * "forbidden within" or "can cause only next tier", or an additional tier structure).
+     *
+     * @param variables The names of all the variables of the search.
+     * @return The reasons, one sentence each; empty if there are none.
+     */
+    public List<String> tieredBackgroundKnowledgeProblems(Collection<String> variables) {
+        List<String> problems = new ArrayList<>();
+        Set<String> tiered = new HashSet<>();
+        int nonempty = 0;
+
+        for (Set<String> tier : this.tierSpecs) {
+            if (!tier.isEmpty()) nonempty++;
+            tiered.addAll(tier);
+        }
+
+        if (nonempty < 2) {
+            problems.add("There must be at least two tiers with variables in them; there " + (nonempty == 1
+                    ? "is 1." : "are " + nonempty + "."));
+        }
+
+        List<String> untiered = new ArrayList<>();
+        for (String variable : variables) if (!tiered.contains(variable)) untiered.add(variable);
+
+        if (!untiered.isEmpty()) {
+            untiered.sort(NaturalSort.naturalComparator());
+            int shown = Math.min(untiered.size(), 10);
+            problems.add(untiered.size() + (untiered.size() == 1 ? " variable is" : " variables are")
+                         + " in no tier (" + String.join(", ", untiered.subList(0, shown))
+                         + (untiered.size() > shown ? ", ..." : "") + ").");
+        }
+
+        for (int i = 0; i < this.tierSpecs.size(); i++) {
+            if (isTierForbiddenWithin(i)) {
+                problems.add("Tier " + (i + 1) + " is marked forbidden within.");
+            }
+
+            if (isOnlyCanCauseNextTier(i)) {
+                problems.add("Tier " + (i + 1) + " is marked as able to cause only the next tier.");
+            }
+        }
+
+        int forbidden = getListOfExplicitlyForbiddenEdges().size();
+        if (forbidden > 0) {
+            problems.add("There " + (forbidden == 1 ? "is 1 forbidden edge" : "are " + forbidden
+                                                                             + " forbidden edges") + " besides the tiers.");
+        }
+
+        int required = getListOfRequiredEdges().size();
+        if (required > 0) {
+            problems.add("There " + (required == 1 ? "is 1 required edge." : "are " + required + " required edges."));
+        }
+
+        if (this.knowledgeGroups.stream().anyMatch(g -> !g.getFromVariables().isEmpty()
+                                                        && !g.getToVariables().isEmpty())) {
+            problems.add("There are forbidden or required groups.");
+        }
+
+        if (tierStructures().stream().anyMatch(t -> !t.isEmpty())) {
+            problems.add("There are additional tier structures.");
+        }
+
+        return problems;
+    }
+
     // --- IS helpers ---
 
     /**
@@ -1236,6 +1379,7 @@ public final class Knowledge implements TetradSerializable {
         hash += 17 * this.tierSpecs.hashCode() + 37;
         hash += 17 * this.knowledgeGroups.hashCode() + 37;
         hash += 17 * tierStructures().hashCode() + 37;
+        if (this.tieredBackgroundKnowledge) hash += 17;
         return hash;
     }
 
@@ -1254,7 +1398,8 @@ public final class Knowledge implements TetradSerializable {
                && this.requiredRulesSpecs.equals(that.requiredRulesSpecs)
                && this.tierSpecs.equals(that.tierSpecs)
                && this.knowledgeGroups.equals(that.knowledgeGroups)
-               && tierStructures().equals(that.tierStructures());
+               && tierStructures().equals(that.tierStructures())
+               && this.tieredBackgroundKnowledge == that.tieredBackgroundKnowledge;
     }
 
     /**

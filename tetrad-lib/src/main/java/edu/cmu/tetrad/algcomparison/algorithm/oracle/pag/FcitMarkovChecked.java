@@ -218,7 +218,8 @@ public class FcitMarkovChecked extends AbstractBootstrapAlgorithm implements Alg
         // General
         fcit.setVerbose(parameters.getBoolean(Params.VERBOSE));
         fcit.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-        fcit.setKnowledge(this.knowledge);
+        fcit.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         Graph graph = fcit.search();
 
@@ -317,6 +318,7 @@ public class FcitMarkovChecked extends AbstractBootstrapAlgorithm implements Alg
         params.add(Params.TIME_LAG);
         params.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 

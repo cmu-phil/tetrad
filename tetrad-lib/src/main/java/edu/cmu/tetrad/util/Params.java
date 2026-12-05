@@ -2008,6 +2008,11 @@ public final class Params {
      */
     public static final String THRESHOLD_W = "thresholdW";
     /**
+     * Constant <code>TIERED_BACKGROUND_KNOWLEDGE="tieredBackgroundKnowledge"</code> Whether a search for a PAG reads
+     * the tiers of the knowledge as the tiered background knowledge of Andrews, Spirtes and Cooper (2020).
+     */
+    public static final String TIERED_BACKGROUND_KNOWLEDGE = "tieredBackgroundKnowledge";
+    /**
      * Constant <code>TIMEOUT="timeout"</code>
      */
     public static final String TIMEOUT = "timeout";

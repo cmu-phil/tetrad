@@ -241,6 +241,11 @@ public final class BossMagDescent {
         int n = cur.n;
         boolean[][] forbidden = new boolean[n][n];
         boolean[][] required = new boolean[n][n];
+        // Tiered background knowledge (Andrews, Spirtes and Cooper 2020): keepDirected[i][j] says that i is in
+        // an earlier tier than j, so that i --> j, if present, may be deleted but not made bidirected. BOSS is
+        // given the tiers, so every edge across tiers starts out directed from the earlier to the later.
+        boolean[][] keepDirected = new boolean[n][n];
+        boolean tieredBackgroundKnowledge = this.knowledge.isTieredBackgroundKnowledge();
         boolean anyKnowledge = !this.knowledge.isEmpty();
         this.startKnowledgeViolations = 0;
 
@@ -250,6 +255,8 @@ public final class BossMagDescent {
                     if (i == j) continue;
                     forbidden[i][j] = this.knowledge.isForbidden(name(i), name(j));
                     required[i][j] = this.knowledge.isRequired(name(i), name(j));
+                    keepDirected[i][j] = tieredBackgroundKnowledge
+                                         && this.knowledge.isForbiddenByTiers(name(j), name(i));
                     if (forbidden[i][j] && cur.t[i][j] == TO) this.startKnowledgeViolations++;
                     if (required[i][j] && cur.t[i][j] != TO) this.startKnowledgeViolations++;
                 }
@@ -334,7 +341,7 @@ public final class BossMagDescent {
                             // Knowledge: a required a --> b is left as it is; nothing becomes a forbidden
                             // directed edge.
                             if (m.t[a][b] == TO) {
-                                if (required[a][b]) continue;
+                                if (required[a][b] || keepDirected[a][b]) continue;
 
                                 to = BI;
                                 what = name(a) + " --> " + name(b) + " to <->";

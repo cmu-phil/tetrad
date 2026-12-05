@@ -8932,6 +8932,34 @@ Source:
         <li>Value Type: <span id="thresholdW_value_type">Double</span></li>
     </ul>
 
+    === tieredBackgroundKnowledge ===
+    <h3 class="parameter_description" id="tieredBackgroundKnowledge">tieredBackgroundKnowledge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="tieredBackgroundKnowledge_short_desc">
+        Yes if tiers should be read as in Andrews, Spirtes and Cooper (2020): edges across tiers are directed</span></li>
+        <li>Long Description: <span id="tieredBackgroundKnowledge_long_desc">
+        Ordinarily a tier says only that a later variable does not cause an earlier one, and a search for a
+        PAG puts an arrowhead at the later variable of an adjacent pair. That leaves open that the earlier
+        variable is not a cause of the later one and the two are adjacent only through a latent common
+        cause. If this is set to true ("Yes"), the tiers are read as the tiered background knowledge of
+        Andrews, Spirtes and Cooper (2020), "On the Completeness of Causal Discovery in the Presence of Latent
+        Confounding with Tiered Background Knowledge" (AISTATS, PMLR 108): a variable in an earlier tier is
+        an ancestor of every variable in a later tier that it is adjacent to. Every edge across tiers is then
+        oriented as directed, from the earlier variable to the later, and the usual orientation rules follow.
+        (A directed edge does not rule out a latent common cause in addition.) The paper's examples are an
+        instrument, context or intervention variables, and time-ordered data in which any latent
+        confounding is within a time. Do not use it when something unmeasured may carry over from one tier
+        to the next and make an earlier and a later variable adjacent without the earlier causing the
+        later. The knowledge must put every variable in a tier, have at least two tiers, and contain nothing
+        else: no forbidden or required edges or groups, no tier marked forbidden within or as causing only
+        the next tier, and no additional tier structures; otherwise the search stops with a message. The
+        paper assumes no selection bias, and its completeness result is for an independence oracle.</span></li>
+        <li>Default Value: <span id="tieredBackgroundKnowledge_default_value">false</span></li>
+        <li>Lower Bound: <span id="tieredBackgroundKnowledge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="tieredBackgroundKnowledge_upper_bound"></span></li>
+        <li>Value Type: <span id="tieredBackgroundKnowledge_value_type">Boolean</span></li>
+    </ul>
+
     === timeLag ===
     <h3 class="parameter_description" id="timeLag">timeLag</h3>
     <ul class="parameter_description_list">

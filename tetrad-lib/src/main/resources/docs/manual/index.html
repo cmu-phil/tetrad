@@ -2125,6 +2125,41 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         tier" is checked then edges from variables in Tier 1 to variables in Tier
         3 are forbidden.</p>
 
+    <h3>Two Readings of Tiers in Searches That Allow Latent Variables</h3>
+
+    <p>Added 2026-12. In a search that returns a PAG, a tier ordinarily says
+        only that a later variable is not a cause of an earlier one. The
+        search puts an arrowhead at the later variable of an adjacent pair,
+        so the edge comes out as A o-&gt; B, A --&gt; B or A &lt;-&gt; B. It
+        is left open that A is not a cause of B and the two are adjacent
+        only through a latent common cause.</p>
+
+    <p>The parameter <a href="#tieredBackgroundKnowledge">tieredBackgroundKnowledge</a>
+        selects the stronger reading of Andrews, Spirtes and Cooper (2020),
+        "On the Completeness of Causal Discovery in the Presence of Latent
+        Confounding with Tiered Background Knowledge" (AISTATS, PMLR 108,
+        pages 4002 to 4011): a variable in an earlier tier is an ancestor of
+        every variable in a later tier that it is adjacent to. Every edge
+        across tiers is then oriented A --&gt; B. (A directed edge does not
+        rule out a latent common cause of A and B in addition.) The paper's
+        examples are an instrument, variables for context and intervention,
+        and time-ordered data in which any latent confounding is within a
+        time. It is the wrong reading when something unmeasured may carry
+        over from one tier to the next and make an earlier and a later
+        variable adjacent without the earlier causing the later; the tails
+        it writes are then not warranted. The option requires that every
+        variable be in a tier, that there be at least two tiers, and that the
+        knowledge contain nothing else: no forbidden or required edges or
+        groups, no tier marked "Forbid Within Tier" or "Can cause only next
+        tier", and no Other Tiers. Otherwise the search stops and says why.
+        The paper assumes no selection bias, and its completeness result is
+        for an independence oracle. The paper's own procedure runs FCI once
+        for each tier, over that tier and the earlier ones; Tetrad applies
+        the same reading in a single run, which gave the same PAG under an
+        oracle on every model tried. The option is offered by FCI, FCI-Max,
+        CFCI, RFCI, GFCI, GRaSP-FCI, SP-FCI, BFCI, FCIT, FCIT-ZM, FCIT-SL,
+        FCIT-MC, LV-Heuristic and BOSS-MAG Descent.</p>
+
     <h3>Handling of Interventional Variables in Tiers</h3>
 
     <p>If you have annotated your variables with interventional status

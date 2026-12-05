@@ -149,7 +149,8 @@ public class Bfci extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
 
-        search.setKnowledge(knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? knowledge.asTieredBackgroundKnowledgeFor(dataModel) : knowledge);
 
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
 
@@ -212,6 +213,7 @@ public class Bfci extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         params.add(Params.LV_HEURISTIC_ONLY);
         params.add(Params.DO_POSSIBLE_DSEP);
         params.add(Params.FCIT_TRIANGLES_ONLY);
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 
