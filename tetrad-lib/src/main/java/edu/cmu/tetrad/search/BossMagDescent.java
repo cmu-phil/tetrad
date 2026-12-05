@@ -26,8 +26,11 @@ import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.score.GraphScore;
 import edu.cmu.tetrad.search.score.MagRicfBicScorer;
+import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.score.SemBicScore;
+import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MagToPag;
 import edu.cmu.tetrad.util.TetradLogger;
 
@@ -126,8 +129,20 @@ import java.util.*;
  * since there is no forward step the bidirected edge a latent common cause would call for is never
  * added.</p>
  *
- * <p>Linear Gaussian only (the score is the RICF likelihood). True edges that BOSS missed are not
- * restored; there is no forward step.</p>
+ * <p><b>From an oracle.</b> Constructed from a true graph, the search uses no data. BOSS runs on
+ * {@link GraphScore}, the m-separation oracle score. In the backward step "the score goes up" is
+ * replaced by what the score decides in the large-sample limit: a deletion is accepted exactly when the
+ * graph after it is still an I-map of the truth, that is, when every separation it asserts holds in
+ * the true graph. The I-map check uses the pairwise Markov property: a MAG is an I-map of the truth if
+ * and only if, for each of its nonadjacent pairs x and y, the truth separates x and y given the
+ * ancestors of x and y in the MAG. That equivalence holds for maximal ancestral graphs when the
+ * independence model is a compositional graphoid (Sadeghi and Lauritzen, 2014), which m-separation
+ * is; the implementation is also tested against a brute-force check. All acceptable deletions tie, and
+ * the first one found is taken, so a run from the oracle follows one path of the limit algorithm, not
+ * all of them. The optional mark change does nothing from an oracle, since graphs of equal size tie.</p>
+ *
+ * <p>From data, linear Gaussian only (the score is the RICF likelihood). True edges that BOSS missed
+ * are not restored; there is no forward step.</p>
  *
  * @author Claude
  * @see MagRicfBicScorer
@@ -140,6 +155,11 @@ public final class BossMagDescent {
     private final ICovarianceMatrix cov;
     private final List<Node> variables;
     private final MagRicfBicScorer scorer;
+
+    // Oracle mode: the true graph, its m-separation oracle, and a cache of the oracle's answers.
+    private final Graph trueGraph;
+    private final MsepTest oracle;
+    private final Map<OracleQuery, Boolean> oracleAnswers = new HashMap<>();
 
     private double penaltyDiscount = 2.0;
     private int maxMarkChanges = 2;
@@ -173,6 +193,32 @@ public final class BossMagDescent {
         this.variables = cov.getVariables();
         this.scorer = new MagRicfBicScorer(cov);
         this.scorer.setSkipChecks(true);
+        this.trueGraph = null;
+        this.oracle = null;
+    }
+
+    /**
+     * Constructs the search for an oracle: no data, every decision made by m-separation in a true graph.
+     * See the class description.
+     *
+     * @param trueGraph the truth: a DAG, which may have latent variables, or a MAG over measured variables.
+     *                  The search is over its measured variables.
+     */
+    public BossMagDescent(Graph trueGraph) {
+        this.trueGraph = Objects.requireNonNull(trueGraph, "True graph not specified.");
+
+        for (Edge edge : trueGraph.getEdges()) {
+            if (!Edges.isDirectedEdge(edge) && !Edges.isBidirectedEdge(edge)) {
+                throw new IllegalArgumentException("To serve as an oracle the graph must be a DAG or a MAG, with "
+                                                   + "directed and bidirected edges only; found " + edge + ".");
+            }
+        }
+
+        this.oracle = new MsepTest(trueGraph);
+        this.variables = new ArrayList<>(trueGraph.getNodes());
+        this.variables.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        this.cov = null;
+        this.scorer = null;
     }
 
     /**
@@ -195,13 +241,20 @@ public final class BossMagDescent {
      * @throws InterruptedException if the thread is interrupted.
      */
     public Graph search() throws InterruptedException {
-        SemBicScore score = new SemBicScore(this.cov);
-        score.setPenaltyDiscount(this.penaltyDiscount);
+        Score score;
+
+        if (isOracle()) {
+            score = new GraphScore(this.trueGraph);
+        } else {
+            SemBicScore semBicScore = new SemBicScore(this.cov);
+            semBicScore.setPenaltyDiscount(this.penaltyDiscount);
+            score = semBicScore;
+        }
 
         Boss boss = new Boss(score);
         boss.setUseBes(this.useBes);
         boss.setNumStarts(this.numStarts);
-        boss.setNumThreads(Runtime.getRuntime().availableProcessors());
+        boss.setNumThreads(isOracle() ? 1 : Runtime.getRuntime().availableProcessors());
         boss.setVerbose(false);
 
         PermutationSearch permutationSearch = new PermutationSearch(boss);
@@ -226,7 +279,7 @@ public final class BossMagDescent {
      * @throws InterruptedException if the thread is interrupted.
      */
     public Graph descend(Graph start) throws InterruptedException {
-        this.scorer.setPenaltyDiscount(this.penaltyDiscount);
+        if (!isOracle()) this.scorer.setPenaltyDiscount(this.penaltyDiscount);
         this.moves.clear();
         this.candidatesScored = 0;
         this.statesVisited = 0;
@@ -426,8 +479,49 @@ public final class BossMagDescent {
         queue.add(new State(next, touched, from.depth + 1, from.what + what + "; "));
     }
 
+    /**
+     * From data, the MAG BIC. From an oracle, minus the number of edges if the graph is an I-map of the
+     * truth and minus infinity if not, which is what the BIC comes to in the large-sample limit: among
+     * graphs that contain the truth the one with fewer edges wins, and a graph that does not contain it
+     * loses to any that does.
+     */
     private double score(Mag m) {
-        return this.scorer.score(m.toGraph(this.variables));
+        if (!isOracle()) return this.scorer.score(m.toGraph(this.variables));
+        return isImapOfTruth(m) ? -m.numEdges() : Double.NEGATIVE_INFINITY;
+    }
+
+    private boolean isOracle() {
+        return this.oracle != null;
+    }
+
+    /**
+     * The pairwise Markov property against the oracle: for each nonadjacent pair, the truth must separate
+     * the two given their ancestors in m.
+     */
+    private boolean isImapOfTruth(Mag m) {
+        return m.pairwiseMarkov((i, j, given) -> {
+            OracleQuery query = new OracleQuery(i, j, given);
+            Boolean answer = this.oracleAnswers.get(query);
+
+            if (answer == null) {
+                Set<Node> z = new HashSet<>();
+                for (int k = given.nextSetBit(0); k >= 0; k = given.nextSetBit(k + 1)) z.add(this.variables.get(k));
+                answer = this.oracle.isMSeparated(this.variables.get(i), this.variables.get(j), z);
+                this.oracleAnswers.put(query, answer);
+            }
+
+            return answer;
+        });
+    }
+
+    private record OracleQuery(int i, int j, BitSet given) {
+    }
+
+    /**
+     * An answer to "are i and j independent given this set?".
+     */
+    private interface Separation {
+        boolean holds(int i, int j, BitSet given);
     }
 
     private String name(int i) {
@@ -481,6 +575,29 @@ public final class BossMagDescent {
     public static boolean legitimateReversal(Graph mag, Node a, Node b) {
         List<Node> nodes = mag.getNodes();
         return Mag.of(mag, nodes).legitimateReversal(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Whether a directed MAG is an I-map of a true graph, by the check the oracle mode uses: the pairwise
+     * Markov property, each statement answered by m-separation in the truth. Exposed so that it can be
+     * tested against a brute-force comparison of the two separation models, and for use in harnesses.
+     *
+     * @param mag   a legal MAG with directed and bidirected edges only, over the measured variables of the
+     *              truth (matched by name).
+     * @param truth the true graph: a DAG, possibly with latent variables, or a MAG.
+     * @return true iff every separation the MAG asserts holds in the truth.
+     */
+    public static boolean isImap(Graph mag, Graph truth) {
+        List<Node> measured = new ArrayList<>(truth.getNodes());
+        measured.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        MsepTest test = new MsepTest(truth);
+        Mag m = Mag.of(mag, measured);
+
+        return m.pairwiseMarkov((i, j, given) -> {
+            Set<Node> z = new HashSet<>();
+            for (int k = given.nextSetBit(0); k >= 0; k = given.nextSetBit(k + 1)) z.add(measured.get(k));
+            return test.isMSeparated(measured.get(i), measured.get(j), z);
+        });
     }
 
     /**
@@ -683,6 +800,50 @@ public final class BossMagDescent {
             }
 
             return false;
+        }
+
+        int numEdges() {
+            int count = 0;
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) if (this.t[i][j] != NONE) count++;
+            }
+            return count;
+        }
+
+        /**
+         * Whether every statement of the pairwise Markov property holds: for each nonadjacent pair i, j,
+         * that i and j are separated given the ancestors of i and of j, less i and j themselves.
+         */
+        boolean pairwiseMarkov(Separation separation) {
+            BitSet[] anc = new BitSet[this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+
+            for (int s = 0; s < this.n; s++) {
+                anc[s] = new BitSet(this.n);
+                stack.push(s);
+                while (!stack.isEmpty()) {
+                    int u = stack.pop();
+                    for (int p = 0; p < this.n; p++) {
+                        if (this.t[p][u] == TO && !anc[s].get(p)) {
+                            anc[s].set(p);
+                            stack.push(p);
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i < this.n; i++) {
+                for (int j = i + 1; j < this.n; j++) {
+                    if (this.t[i][j] != NONE) continue;
+                    BitSet given = (BitSet) anc[i].clone();
+                    given.or(anc[j]);
+                    given.clear(i);
+                    given.clear(j);
+                    if (!separation.holds(i, j, given)) return false;
+                }
+            }
+
+            return true;
         }
 
         /**
@@ -985,9 +1146,18 @@ public final class BossMagDescent {
     }
 
     /**
+     * Whether this search was constructed from a true graph and runs from its m-separation oracle.
+     *
+     * @return true for oracle mode.
+     */
+    public boolean isOracleMode() {
+        return isOracle();
+    }
+
+    /**
      * The scorer, for callers that want to score other graphs against the same covariance matrix.
      *
-     * @return the scorer.
+     * @return the scorer, or null in oracle mode.
      */
     public MagRicfBicScorer getScorer() {
         return this.scorer;

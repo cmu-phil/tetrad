@@ -25,6 +25,7 @@ import edu.cmu.tetrad.algcomparison.algorithm.Algorithm;
 import edu.cmu.tetrad.algcomparison.algorithm.LatentStructureAlgorithm;
 import edu.cmu.tetrad.algcomparison.algorithm.ReturnsBootstrapGraphs;
 import edu.cmu.tetrad.algcomparison.algorithm.TakesCovarianceMatrix;
+import edu.cmu.tetrad.algcomparison.independence.TakesGraph;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.annotation.AlgType;
 import edu.cmu.tetrad.annotation.Bootstrapping;
@@ -55,18 +56,21 @@ import java.util.List;
  * <p>Background knowledge is supported: it is given to the BOSS step, kept by every move of the backward step, and
  * used in the final conversion to a PAG.</p>
  *
+ * <p>With no data and a true graph, set by {@link #setGraph(Graph)}, the search runs from the graph's m-separation
+ * oracle. In the interface that is a Search box whose parent is a graph and not data.</p>
+ *
  * @author Claude
  */
 @edu.cmu.tetrad.annotation.Algorithm(
         name = "BOSS-MAG Descent",
         command = "boss-mag-descent",
         algoType = AlgType.allow_latent_common_causes,
-        dataType = {DataType.Continuous, DataType.Covariance}
+        dataType = {DataType.Continuous, DataType.Covariance, DataType.Graph}
 )
 @Bootstrapping
 @Experimental
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
-        TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge {
+        TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph {
 
     @Serial
     private static final long serialVersionUID = 23L;
@@ -76,6 +80,12 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
      * knowledge.
      */
     private Knowledge knowledge = new Knowledge();
+
+    /**
+     * The true graph, for a run from an oracle. Set by the search runner, before each run, when the search is
+     * given a graph and no data. Not saved with a session; the runner supplies it again.
+     */
+    private transient Graph trueGraph;
 
     /**
      * Blank constructor, used for reflection; do not delete.
@@ -95,7 +105,14 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     public Graph runSearch(DataModel dataModel, Parameters parameters) throws InterruptedException {
         edu.cmu.tetrad.search.BossMagDescent search;
 
-        if (dataModel instanceof ICovarianceMatrix cov) {
+        if (dataModel == null) {
+            // No data: run from the m-separation oracle of the graph the runner supplied.
+            if (this.trueGraph == null) {
+                throw new IllegalArgumentException("BOSS-MAG Descent needs a continuous data set or a covariance "
+                                                   + "matrix, or else a true graph to use as an oracle.");
+            }
+            search = new edu.cmu.tetrad.search.BossMagDescent(this.trueGraph);
+        } else if (dataModel instanceof ICovarianceMatrix cov) {
             search = new edu.cmu.tetrad.search.BossMagDescent(cov);
         } else if (dataModel instanceof DataSet dataSet && dataSet.isContinuous()) {
             search = new edu.cmu.tetrad.search.BossMagDescent(dataSet);
@@ -146,6 +163,16 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     @Override
     public DataType getDataType() {
         return DataType.Continuous;
+    }
+
+    /**
+     * Sets the true graph for a run from an oracle. Used only when the search is run with no data.
+     *
+     * @param graph a DAG, which may have latent variables, or a MAG.
+     */
+    @Override
+    public void setGraph(Graph graph) {
+        this.trueGraph = graph;
     }
 
     /**

@@ -380,6 +380,145 @@ public class TestBossMagDescent {
         assertTrue(wrapper.getParameters().contains(Params.MAG_DESCENT_MARK_CHANGE_MARGIN));
     }
 
+    /**
+     * Oracle mode's I-map check, the pairwise Markov property answered by m-separation in the truth, agrees
+     * with a brute-force comparison of the two separation models.
+     */
+    @Test
+    public void oracleImapCheckMatchesBruteForce() {
+        RandomUtil.getInstance().setSeed(5150L);
+        int imaps = 0, others = 0;
+
+        for (int rep = 0; rep < 60; rep++) {
+            int measured = 4 + rep % 3;
+            Graph truth = RandomGraph.randomGraph(measured + 2, 2, measured + 1 + rep % 4, 100, 100, 100, false);
+            List<Node> ms = measuredNodes(truth);
+
+            for (int c = 0; c < 4; c++) {
+                Graph candidate;
+
+                if (c == 0) {
+                    candidate = GraphTransforms.dagToMag(truth);
+                } else {
+                    Graph other = RandomGraph.randomGraph(measured + 2, 2, measured + 2 + 2 * c, 100, 100, 100, false);
+                    List<Node> otherMs = measuredNodes(other);
+                    candidate = new EdgeListGraph(ms);
+                    for (Edge e : GraphTransforms.dagToMag(other).getEdges()) {
+                        candidate.addEdge(new Edge(ms.get(otherMs.indexOf(e.getNode1())),
+                                ms.get(otherMs.indexOf(e.getNode2())), e.getEndpoint1(), e.getEndpoint2()));
+                    }
+                }
+
+                boolean expected = isImapByBruteForce(candidate, truth, ms);
+                assertEquals("candidate " + candidate + " against truth " + truth, expected,
+                        BossMagDescent.isImap(candidate, truth));
+                if (expected) imaps++;
+                else others++;
+            }
+        }
+
+        assertTrue("The stream should exercise both outcomes: " + imaps + " I-maps, " + others + " not.",
+                imaps > 30 && others > 30);
+    }
+
+    /**
+     * From the m-separation oracle, with no data. Truth X --> Y <-> Z <-- W is recovered for every order of the
+     * variables. For the six-node pair from the generalized Meek work: started at the dense graph G the search
+     * cannot move, having visited all 34 members of G's class; started from BOSS, as it normally runs, it
+     * returns the true PAG.
+     */
+    @Test
+    public void runsFromTheOracle() throws Exception {
+        String[] names = {"X", "Y", "Z", "W"};
+        int[][] orders = {{0, 1, 2, 3}, {3, 2, 1, 0}, {1, 0, 3, 2}, {2, 3, 0, 1}, {1, 2, 0, 3}, {2, 1, 3, 0}};
+
+        for (int[] order : orders) {
+            List<Node> nodes = new ArrayList<>();
+            for (int i : order) nodes.add(new GraphNode(names[i]));
+            Node l = new GraphNode("L");
+            l.setNodeType(NodeType.LATENT);
+            nodes.add(l);
+            Graph dag = new EdgeListGraph(nodes);
+            dag.addDirectedEdge(dag.getNode("X"), dag.getNode("Y"));
+            dag.addDirectedEdge(dag.getNode("W"), dag.getNode("Z"));
+            dag.addDirectedEdge(l, dag.getNode("Y"));
+            dag.addDirectedEdge(l, dag.getNode("Z"));
+
+            BossMagDescent search = new BossMagDescent(dag);
+            assertTrue(search.isOracleMode());
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+            assertEquals(truePag, GraphUtils.replaceNodes(search.search(), truePag.getNodes()));
+        }
+
+        List<Node> v = new ArrayList<>();
+        for (int i = 0; i < 6; i++) v.add(new GraphNode("V" + i));
+        Graph k = mixedGraph(v, "0<->2 1->0 1->2 1->3 1->4 3->2 4->0 4->2 4->5 5->0");
+        Graph g = mixedGraph(v, "0<->2 0<->4 1->0 1<->2 1<->4 1<->5 3->1 3->2 3->4 3->5 4->2 5->0 5->4");
+        assertTrue(BossMagDescent.isImap(g, k));
+
+        BossMagDescent fromG = new BossMagDescent(k);
+        fromG.setMaxMarkChanges(30);
+        fromG.setMaxStatesPerPass(1_000_000);
+        Graph stuck = fromG.descend(g);
+        assertEquals(13, stuck.getNumEdges());
+        assertEquals(0, fromG.getMoves().size());
+        assertEquals(34, fromG.getMaxStatesInAPass());
+
+        BossMagDescent fromBoss = new BossMagDescent(k);
+        Graph truePag = new MagToPag(k).convert(false, true);
+        assertEquals(truePag, GraphUtils.replaceNodes(fromBoss.search(), truePag.getNodes()));
+        assertTrue(BossMagDescent.isImap(fromBoss.getFinalMag(), k));
+    }
+
+    /**
+     * The wrapper from an oracle, as the interface runs it: the true graph is handed over with setGraph and the
+     * search is called with no data. It is declared for graph input, so that the chooser lists it when the Search
+     * box has a graph and no data. With neither data nor a graph it says what it needs; a graph that is not a
+     * DAG or a MAG is refused.
+     */
+    @Test
+    public void wrapperRunsFromAnOracleGraph() throws Exception {
+        RandomUtil.getInstance().setSeed(60606L);
+        Graph dag = RandomGraph.randomGraph(10, 2, 12, 100, 100, 100, false);
+        Graph truePag = GraphTransforms.dagToPag(dag, true);
+
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent wrapper =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent();
+        assertTrue(wrapper instanceof edu.cmu.tetrad.algcomparison.independence.TakesGraph);
+
+        edu.cmu.tetrad.annotation.Algorithm annotation =
+                wrapper.getClass().getAnnotation(edu.cmu.tetrad.annotation.Algorithm.class);
+        assertTrue(java.util.Arrays.asList(annotation.dataType()).contains(edu.cmu.tetrad.data.DataType.Graph));
+
+        Parameters params = new Parameters();
+        params.set(Params.MAG_DESCENT_MAX_MARK_CHANGES, 4);
+
+        try {
+            wrapper.search(null, params);
+            fail("With no data and no graph the wrapper should say what it needs.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("oracle"));
+        }
+
+        wrapper.setGraph(dag);
+        Graph pag = GraphUtils.replaceNodes(wrapper.search(null, params), truePag.getNodes());
+        assertTrue(BossMagDescent.isImap(new BossMagDescent(dag).descend(GraphTransforms.dagToMag(dag)), dag));
+        assertEquals(truePag.getNumEdges(), pag.getNumEdges());
+        assertEquals(truePag, pag);
+
+        Graph cpdag = GraphTransforms.dagToCpdag(RandomGraph.randomGraph(6, 0, 6, 100, 100, 100, false));
+        boolean hasUndirected = false;
+        for (Edge e : cpdag.getEdges()) if (Edges.isUndirectedEdge(e)) hasUndirected = true;
+        if (hasUndirected) {
+            try {
+                new BossMagDescent(cpdag);
+                fail("A graph with undirected edges should be refused as an oracle.");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("DAG or a MAG"));
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------------
 
     private static boolean sameClass(Graph candidate, Graph pag) {
@@ -415,6 +554,50 @@ public class TestBossMagDescent {
 
         Graph trueMag = GraphUtils.replaceNodes(GraphTransforms.dagToMag(dagPossiblyLatent), vars);
         return new Fixture(cov, vars, trueMag, new MagToPag(trueMag).convert(false, true));
+    }
+
+    private static List<Node> measuredNodes(Graph graph) {
+        List<Node> ms = new ArrayList<>(graph.getNodes());
+        ms.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        return ms;
+    }
+
+    /** Every separation among the measured variables that the candidate asserts must hold in the truth. */
+    private static boolean isImapByBruteForce(Graph candidate, Graph truth, List<Node> ms) {
+        for (int i = 0; i < ms.size(); i++) {
+            for (int j = i + 1; j < ms.size(); j++) {
+                List<Node> rest = new ArrayList<>(ms);
+                rest.remove(ms.get(j));
+                rest.remove(ms.get(i));
+
+                for (int mask = 0; mask < (1 << rest.size()); mask++) {
+                    java.util.Set<Node> z = new java.util.HashSet<>();
+                    for (int b = 0; b < rest.size(); b++) if ((mask & (1 << b)) != 0) z.add(rest.get(b));
+
+                    if (candidate.paths().isMSeparatedFrom(ms.get(i), ms.get(j), z, false)
+                        && !truth.paths().isMSeparatedFrom(ms.get(i), ms.get(j), z, false)) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /** Edges given as "0->1" or "0<->1" over the listed nodes, separated by spaces. */
+    private static Graph mixedGraph(List<Node> nodes, String spec) {
+        Graph g = new EdgeListGraph(nodes);
+        for (String e : spec.trim().split("\\s+")) {
+            if (e.contains("<->")) {
+                String[] p = e.split("<->");
+                g.addBidirectedEdge(nodes.get(Integer.parseInt(p[0])), nodes.get(Integer.parseInt(p[1])));
+            } else {
+                String[] p = e.split("->");
+                g.addDirectedEdge(nodes.get(Integer.parseInt(p[0])), nodes.get(Integer.parseInt(p[1])));
+            }
+        }
+        return g;
     }
 
     private static Graph graph(List<Node> vars, String... edges) {
