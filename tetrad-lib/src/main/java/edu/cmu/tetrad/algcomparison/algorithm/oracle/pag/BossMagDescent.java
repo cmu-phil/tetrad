@@ -188,7 +188,6 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
      */
     private boolean usesExactScore(DataModel dataModel, Parameters parameters) {
         if (!parameters.getBoolean(Params.MAG_DESCENT_EXACT_SCORE)) return false;
-        if (getScoreWrapper() != null) return true;
         if (getScoreWrapper().getClass() != SemBicScore.class) return false;
         if (dataModel instanceof ICovarianceMatrix) return true;
         return dataModel instanceof DataSet dataSet && dataSet.isContinuous() && !dataSet.existsMissingValue();
