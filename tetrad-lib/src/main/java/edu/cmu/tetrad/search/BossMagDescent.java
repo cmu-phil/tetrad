@@ -27,6 +27,7 @@ import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.search.score.GraphScore;
+import edu.cmu.tetrad.search.score.MagImsetBicScorer;
 import edu.cmu.tetrad.search.score.MagRicfBicScorer;
 import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.score.SemBicScore;
@@ -141,11 +142,23 @@ import java.util.*;
  * the first one found is taken, so a run from the oracle follows one path of the limit algorithm, not
  * all of them. The optional mark change does nothing from an oracle, since graphs of equal size tie.</p>
  *
- * <p>From data, linear Gaussian only (the score is the RICF likelihood). True edges that BOSS missed
- * are not restored; there is no forward step.</p>
+ * <p>From a covariance matrix or a data set the model is linear: the score is the RICF likelihood, the
+ * Gaussian maximum likelihood, which stays consistent for linear models with other error distributions
+ * since it depends on the data through the covariance matrix alone. True edges that BOSS missed are not
+ * restored; there is no forward step.</p>
+ *
+ * <p><b>With another score.</b> Constructed from a {@link Score}, the search runs BOSS with that score
+ * and the backward step with {@link MagImsetBicScorer} over the same score: a closed-form MAG score built
+ * from the score's local scores (Andrews, Cooper, Richardson and Spirtes, 2022), which on a DAG is the
+ * score BOSS used. This is the way to drop the linear model: a Degenerate Gaussian score for mixed data,
+ * a basis function score for nonlinear relations, a discrete score. The penalty is the given score's own;
+ * {@link #setPenaltyDiscount(double)} has no effect. The imset score is exact for MAGs with no head of
+ * more than two variables and can be wrong for some with larger heads; see that class for what is and is
+ * not established. Candidates it refuses for size are passed over.</p>
  *
  * @author Claude
  * @see MagRicfBicScorer
+ * @see MagImsetBicScorer
  */
 @Experimental
 public final class BossMagDescent {
@@ -155,6 +168,10 @@ public final class BossMagDescent {
     private final ICovarianceMatrix cov;
     private final List<Node> variables;
     private final MagRicfBicScorer scorer;
+
+    // Score mode: BOSS on the given score, the backward step on the imset MAG score built from it.
+    private final Score givenScore;
+    private final MagImsetBicScorer imsetScorer;
 
     // Oracle mode: the true graph, its m-separation oracle, and a cache of the oracle's answers.
     private final Graph trueGraph;
@@ -181,6 +198,7 @@ public final class BossMagDescent {
     private int passesCapped;
     private int startKnowledgeViolations;
     private int classChangingMarkChanges;
+    private long candidatesRefused;
     private final List<String> moves = new ArrayList<>();
 
     /**
@@ -193,6 +211,25 @@ public final class BossMagDescent {
         this.variables = cov.getVariables();
         this.scorer = new MagRicfBicScorer(cov);
         this.scorer.setSkipChecks(true);
+        this.givenScore = null;
+        this.imsetScorer = null;
+        this.trueGraph = null;
+        this.oracle = null;
+    }
+
+    /**
+     * Constructs the search for a score: BOSS runs on the score, and the backward step on the imset MAG
+     * score built from the same score. See the class description.
+     *
+     * @param score a decomposable score over the variables to search. Its penalty settings are used as
+     *              they stand.
+     */
+    public BossMagDescent(Score score) {
+        this.givenScore = Objects.requireNonNull(score, "Score not specified.");
+        this.imsetScorer = new MagImsetBicScorer(score);
+        this.variables = score.getVariables();
+        this.cov = null;
+        this.scorer = null;
         this.trueGraph = null;
         this.oracle = null;
     }
@@ -219,6 +256,8 @@ public final class BossMagDescent {
         this.variables.removeIf(node -> node.getNodeType() == NodeType.LATENT);
         this.cov = null;
         this.scorer = null;
+        this.givenScore = null;
+        this.imsetScorer = null;
     }
 
     /**
@@ -245,6 +284,8 @@ public final class BossMagDescent {
 
         if (isOracle()) {
             score = new GraphScore(this.trueGraph);
+        } else if (this.givenScore != null) {
+            score = this.givenScore;
         } else {
             SemBicScore semBicScore = new SemBicScore(this.cov);
             semBicScore.setPenaltyDiscount(this.penaltyDiscount);
@@ -279,8 +320,9 @@ public final class BossMagDescent {
      * @throws InterruptedException if the thread is interrupted.
      */
     public Graph descend(Graph start) throws InterruptedException {
-        if (!isOracle()) this.scorer.setPenaltyDiscount(this.penaltyDiscount);
+        if (this.scorer != null) this.scorer.setPenaltyDiscount(this.penaltyDiscount);
         this.moves.clear();
+        this.candidatesRefused = 0;
         this.candidatesScored = 0;
         this.statesVisited = 0;
         this.maxStatesInAPass = 0;
@@ -486,6 +528,16 @@ public final class BossMagDescent {
      * loses to any that does.
      */
     private double score(Mag m) {
+        if (this.imsetScorer != null) {
+            // NaN means refused for size, or a local score that could not be computed: never accepted.
+            double sc = this.imsetScorer.score(m.t);
+            if (Double.isNaN(sc)) {
+                this.candidatesRefused++;
+                return Double.NEGATIVE_INFINITY;
+            }
+            return sc;
+        }
+
         if (!isOracle()) return this.scorer.score(m.toGraph(this.variables));
         return isImapOfTruth(m) ? -m.numEdges() : Double.NEGATIVE_INFINITY;
     }
@@ -944,7 +996,8 @@ public final class BossMagDescent {
     // ------------------------------------------------------------------------------------------
 
     /**
-     * Sets the penalty discount, used by the BOSS step and the backward step alike. Default 2.
+     * Sets the penalty discount, used by the BOSS step and the backward step alike. Default 2. No effect
+     * when the search was constructed from a score, whose own penalty is used.
      *
      * @param penaltyDiscount the multiplier on the BIC penalty.
      */
@@ -1157,9 +1210,30 @@ public final class BossMagDescent {
     /**
      * The scorer, for callers that want to score other graphs against the same covariance matrix.
      *
-     * @return the scorer, or null in oracle mode.
+     * @return the scorer, or null in oracle mode or when the search was constructed from a score.
      */
     public MagRicfBicScorer getScorer() {
         return this.scorer;
+    }
+
+    /**
+     * The imset MAG scorer, when the search was constructed from a score. It reports how many of the graphs
+     * it scored had a head of more than two variables, the case in which the imset score is not known to be
+     * exact.
+     *
+     * @return the scorer, or null if the search was not constructed from a score.
+     */
+    public MagImsetBicScorer getImsetScorer() {
+        return this.imsetScorer;
+    }
+
+    /**
+     * The number of candidate graphs in the last run that the imset MAG score refused, for a head or a
+     * district too large to score, and that were passed over for that reason.
+     *
+     * @return the count; zero unless the search was constructed from a score.
+     */
+    public long getCandidatesRefused() {
+        return this.candidatesRefused;
     }
 }

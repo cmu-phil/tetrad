@@ -1,7 +1,14 @@
 package edu.cmu.tetrad.test;
 
+import edu.cmu.tetrad.algcomparison.score.DegenerateGaussianBicScore;
+import edu.cmu.tetrad.algcomparison.score.SemBicScore;
+import edu.cmu.tetrad.algcomparison.utils.TakesScoreWrapper;
 import edu.cmu.tetrad.data.ContinuousVariable;
 import edu.cmu.tetrad.data.CovarianceMatrix;
+import edu.cmu.tetrad.data.DataModelList;
+import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.DataType;
+import edu.cmu.tetrad.data.Discretizer;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
@@ -14,7 +21,12 @@ import edu.cmu.tetrad.util.Params;
 import edu.cmu.tetrad.util.RandomUtil;
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -488,7 +500,9 @@ public class TestBossMagDescent {
 
         edu.cmu.tetrad.annotation.Algorithm annotation =
                 wrapper.getClass().getAnnotation(edu.cmu.tetrad.annotation.Algorithm.class);
-        assertTrue(java.util.Arrays.asList(annotation.dataType()).contains(edu.cmu.tetrad.data.DataType.Graph));
+        // Offered for a graph with no data: the annotation names graphs, or names every kind of input.
+        assertTrue(java.util.Arrays.asList(annotation.dataType()).contains(DataType.Graph)
+                   || java.util.Arrays.asList(annotation.dataType()).contains(DataType.All));
 
         Parameters params = new Parameters();
         params.set(Params.MAG_DESCENT_MAX_MARK_CHANGES, 4);
@@ -517,6 +531,144 @@ public class TestBossMagDescent {
                 assertTrue(expected.getMessage().contains("DAG or a MAG"));
             }
         }
+    }
+
+    /**
+     * The wrapper takes a score. With none set, or with SEM BIC, it is the search it was: the exact Gaussian MAG
+     * score, the same graph as the search class built from the data. With the exact score turned off, or with
+     * another score, it is the search class built from that score, which uses the imset MAG score; so the search
+     * runs on mixed data, and on several data sets pooled.
+     */
+    @Test
+    public void wrapperTakesAScore() throws Exception {
+        RandomUtil.getInstance().setSeed(20261207L);
+        Graph dag = RandomGraph.randomGraph(12, 2, 16, 100, 100, 100, false);
+        SemIm im = new SemIm(new SemPm(dag));
+        DataSet data = measured(im.simulateData(1000, false), dag);
+        DataSet second = measured(im.simulateData(1000, false), dag);
+
+        Parameters params = new Parameters();
+        params.set(Params.PENALTY_DISCOUNT, 2.0);
+
+        BossMagDescent direct = new BossMagDescent(data);
+        direct.setPenaltyDiscount(2.0);
+        Graph exact = direct.search();
+
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent noScore =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent();
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent withSemBic =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent(new SemBicScore());
+
+        assertTrue(noScore instanceof TakesScoreWrapper);
+        assertTrue(noScore.getScoreWrapper() instanceof SemBicScore);
+        assertEquals(DataType.Continuous, noScore.getDataType());
+        assertEquals(exact, GraphUtils.replaceNodes(noScore.search(data, params), exact.getNodes()));
+        assertEquals(exact, GraphUtils.replaceNodes(withSemBic.search(data, params), exact.getNodes()));
+
+        assertTrue(noScore.getParameters().contains(Params.MAG_DESCENT_EXACT_SCORE));
+        assertFalse(noScore.getParameters().contains(Params.PENALTY_DISCOUNT));
+        assertTrue(Params.getScoreParameters(noScore).contains(Params.PENALTY_DISCOUNT));
+        assertTrue(noScore.getDescription().contains(noScore.getScoreWrapper().getDescription()));
+
+        // The exact score turned off: the imset score over SEM BIC.
+        Parameters imsetParams = new Parameters(params);
+        imsetParams.set(Params.MAG_DESCENT_EXACT_SCORE, false);
+        Graph imset = new BossMagDescent(new SemBicScore().getScore(data, imsetParams)).search();
+        assertTrue(imset.paths().isLegalPag());
+        assertEquals(imset, GraphUtils.replaceNodes(withSemBic.search(data, imsetParams), imset.getNodes()));
+
+        // Mixed data, which the exact score cannot take.
+        Discretizer discretizer = new Discretizer(data);
+        discretizer.setVariablesCopied(true);
+        discretizer.equalCounts(data.getVariable(0), 3);
+        discretizer.equalCounts(data.getVariable(5), 2);
+        DataSet mixed = discretizer.discretize();
+        assertTrue(mixed.isMixed());
+
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent withDg =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent(new DegenerateGaussianBicScore());
+        assertEquals(DataType.Mixed, withDg.getDataType());
+        Graph fromDg = new BossMagDescent(new DegenerateGaussianBicScore().getScore(mixed, params)).search();
+        assertTrue(fromDg.paths().isLegalPag());
+        assertEquals(mixed.getNumColumns(), fromDg.getNumNodes());
+        assertEquals(fromDg, GraphUtils.replaceNodes(withDg.search(mixed, params), fromDg.getNodes()));
+
+        // Two data sets pooled into one search: a pooled score, so the imset score.
+        DataModelList pooled = new DataModelList();
+        pooled.add(data);
+        pooled.add(second);
+        Graph fromPooled = withSemBic.search(pooled, params);
+        assertTrue(fromPooled.paths().isLegalPag());
+        assertEquals(data.getNumColumns(), fromPooled.getNumNodes());
+        assertTrue("The score should be put back after a pooled search.",
+                withSemBic.getScoreWrapper() instanceof SemBicScore);
+    }
+
+    /**
+     * A session saved before the wrapper took a score still loads, and runs the search it was saved with. The
+     * bytes are the wrapper as Java serialized it at commit 450df92, when it had no score field and did not
+     * take a score.
+     */
+    @Test
+    public void wrapperSavedBeforeItTookAScoreStillLoads() throws Exception {
+        Object loaded;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(
+                Base64.getDecoder().decode(WRAPPER_SAVED_AT_450DF92)))) {
+            loaded = in.readObject();
+        }
+
+        assertTrue(loaded instanceof edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent);
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent old =
+                (edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent) loaded;
+
+        assertTrue(old.getScoreWrapper() instanceof SemBicScore);
+        assertEquals(DataType.Continuous, old.getDataType());
+        assertTrue(old.getKnowledge().isEmpty());
+        assertFalse(Params.getScoreParameters(old).isEmpty());
+
+        RandomUtil.getInstance().setSeed(20261203L);
+        Graph dag = RandomGraph.randomGraph(12, 2, 14, 100, 100, 100, false);
+        DataSet data = new SemIm(new SemPm(dag)).simulateData(1000, false);
+        Parameters params = new Parameters();
+
+        BossMagDescent direct = new BossMagDescent(data);
+        direct.setPenaltyDiscount(params.getDouble(Params.PENALTY_DISCOUNT));
+        Graph expected = direct.search();
+        assertEquals(expected, GraphUtils.replaceNodes(old.search(data, params), expected.getNodes()));
+
+        // And a wrapper with a score set goes out and comes back with it.
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent withDg =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent(new DegenerateGaussianBicScore());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(withDg);
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            Object back = in.readObject();
+            assertTrue(((TakesScoreWrapper) back).getScoreWrapper() instanceof DegenerateGaussianBicScore);
+        }
+    }
+
+    private static final String WRAPPER_SAVED_AT_450DF92 =
+            "rO0ABXNyAEBlZHUuY211LnRldHJhZC5hbGdjb21wYXJpc29uLmFsZ29yaXRobS5vcmFjbGUucGFnLkJvc3NNYWdEZXNjZW50AAAA" +
+            "AAAAABcCAAFMAAlrbm93bGVkZ2V0AB9MZWR1L2NtdS90ZXRyYWQvZGF0YS9Lbm93bGVkZ2U7eHIAQWVkdS5jbXUudGV0cmFkLmFs" +
+            "Z2NvbXBhcmlzb24uYWxnb3JpdGhtLkFic3RyYWN0Qm9vdHN0cmFwQWxnb3JpdGht9CMvDadBDEoCAAFJAAVjb3VudHhwAAAAAHNy" +
+            "AB1lZHUuY211LnRldHJhZC5kYXRhLktub3dsZWRnZQAAAAAAAAAXAgAKWgAYZGVmYXVsdFRvS25vd2xlZGdlTGF5b3V0WgAZdGll" +
+            "cmVkQmFja2dyb3VuZEtub3dsZWRnZUwAE2ZvcmJpZGRlblJ1bGVzU3BlY3N0ABBMamF2YS91dGlsL0xpc3Q7TAATa25vd2xlZGdl" +
+            "R3JvdXBSdWxlc3QAD0xqYXZhL3V0aWwvTWFwO0wAD2tub3dsZWRnZUdyb3Vwc3EAfgAFTAAScmVxdWlyZWRSdWxlc1NwZWNzcQB+" +
+            "AAVMAAt0ZXN0aW5nRGF0YXQAHUxlZHUvY211L3RldHJhZC9kYXRhL0RhdGFTZXQ7TAAJdGllclNwZWNzcQB+AAVMAA50aWVyU3Ry" +
+            "dWN0dXJlc3EAfgAFTAAJdmFyaWFibGVzdAAPTGphdmEvdXRpbC9TZXQ7eHAAAHNyABNqYXZhLnV0aWwuQXJyYXlMaXN0eIHSHZnH" +
+            "YZ0DAAFJAARzaXpleHAAAAAAdwQAAAAAeHNyABFqYXZhLnV0aWwuSGFzaE1hcAUH2sHDFmDRAwACRgAKbG9hZEZhY3RvckkACXRo" +
+            "cmVzaG9sZHhwP0AAAAAAAAB3CAAAABAAAAAAeHNyABRqYXZhLnV0aWwuTGlua2VkTGlzdAwpU11KYIgiAwAAeHB3BAAAAAB4c3EA" +
+            "fgAKAAAAAHcEAAAAAHhwc3EAfgAKAAAAAHcEAAAAAHhzcQB+AAoAAAAAdwQAAAAAeHNyABFqYXZhLnV0aWwuSGFzaFNldLpEhZWW" +
+            "uLc0AwAAeHB3DAAAABA/QAAAAAAAAHg=";
+
+    private static DataSet measured(DataSet full, Graph dag) {
+        List<Node> keep = new ArrayList<>();
+        for (Node n : full.getVariables()) {
+            if (dag.getNode(n.getName()).getNodeType() != NodeType.LATENT) keep.add(n);
+        }
+        return full.subsetColumns(keep);
     }
 
     // ------------------------------------------------------------------------------------------

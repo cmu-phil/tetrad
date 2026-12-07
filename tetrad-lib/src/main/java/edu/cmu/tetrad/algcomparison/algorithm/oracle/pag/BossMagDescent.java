@@ -26,7 +26,10 @@ import edu.cmu.tetrad.algcomparison.algorithm.LatentStructureAlgorithm;
 import edu.cmu.tetrad.algcomparison.algorithm.ReturnsBootstrapGraphs;
 import edu.cmu.tetrad.algcomparison.algorithm.TakesCovarianceMatrix;
 import edu.cmu.tetrad.algcomparison.independence.TakesGraph;
+import edu.cmu.tetrad.algcomparison.score.ScoreWrapper;
+import edu.cmu.tetrad.algcomparison.score.SemBicScore;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
+import edu.cmu.tetrad.algcomparison.utils.TakesScoreWrapper;
 import edu.cmu.tetrad.annotation.AlgType;
 import edu.cmu.tetrad.annotation.Bootstrapping;
 import edu.cmu.tetrad.annotation.Experimental;
@@ -37,8 +40,10 @@ import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
+import edu.cmu.tetrad.search.score.MagImsetBicScorer;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.Params;
+import edu.cmu.tetrad.util.TetradLogger;
 
 import java.io.Serial;
 import java.util.ArrayList;
@@ -49,9 +54,21 @@ import java.util.List;
  * anywhere. See {@link edu.cmu.tetrad.search.BossMagDescent} for the search and for what is and is
  * not established about it.
  *
- * <p>No test and no score are taken. The BOSS step uses the linear Gaussian BIC and the backward step the Gaussian
- * MAG BIC, both built from the data with the one shared penalty discount, so that the two steps agree on what an edge
- * costs. The input is a continuous data set or a covariance matrix.</p>
+ * <p>A score is taken, and no test. Which MAG score the backward step uses depends on the score chosen.</p>
+ * <ul>
+ *   <li>With the SEM BIC score, complete continuous data or a covariance matrix, and the parameter
+ *   {@code magDescentExactScore} on (the default): the exact Gaussian MAG BIC, its likelihood from RICF. The BOSS
+ *   step uses the plain linear Gaussian BIC, and both steps use the score's penalty discount, so that the two
+ *   agree on what an edge costs. The other settings of the SEM BIC score are not used. This is what the search
+ *   did before it took a score.</li>
+ *   <li>Otherwise: BOSS runs on the chosen score, and the backward step uses the imset MAG score built from the
+ *   same score, {@link MagImsetBicScorer}. This is what takes the search beyond the linear model: a Degenerate
+ *   Gaussian score for mixed data, a basis function score for nonlinear relations, a discrete score. All of the
+ *   score's own settings apply. See that class for what is and is not established about the imset score.</li>
+ * </ul>
+ *
+ * <p>A session saved before this search took a score has none; it is read as SEM BIC, which with the parameter's
+ * default gives the search it was saved with.</p>
  *
  * <p>Background knowledge is supported: it is given to the BOSS step, kept by every move of the backward step, and
  * used in the final conversion to a PAG.</p>
@@ -64,13 +81,12 @@ import java.util.List;
 @edu.cmu.tetrad.annotation.Algorithm(
         name = "BOSS-MAG Descent",
         command = "boss-mag-descent",
-        algoType = AlgType.allow_latent_common_causes,
-        dataType = {DataType.Continuous, DataType.Covariance, DataType.Graph}
+        algoType = AlgType.allow_latent_common_causes
 )
 @Bootstrapping
 @Experimental
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
-        TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph {
+        TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph, TakesScoreWrapper {
 
     @Serial
     private static final long serialVersionUID = 23L;
@@ -88,15 +104,31 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     private transient Graph trueGraph;
 
     /**
-     * Blank constructor, used for reflection; do not delete.
+     * The score. A session saved before this field existed reads it back as null, which is treated as the SEM BIC
+     * score; see {@link #getScoreWrapper()}.
+     */
+    private ScoreWrapper score;
+
+    /**
+     * Blank constructor, used for reflection; do not delete. The score is SEM BIC until one is set.
      */
     public BossMagDescent() {
     }
 
     /**
+     * Constructs the search with a score.
+     *
+     * @param score the score; null for SEM BIC.
+     */
+    public BossMagDescent(ScoreWrapper score) {
+        this.score = score;
+    }
+
+    /**
      * Runs the search.
      *
-     * @param dataModel  a continuous data set or a covariance matrix.
+     * @param dataModel  a data set or a covariance matrix of a kind the score takes, or null to run from the true
+     *                   graph as an oracle.
      * @param parameters the parameters of the search.
      * @return the PAG of the final MAG.
      * @throws InterruptedException if the search is interrupted.
@@ -108,20 +140,21 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         if (dataModel == null) {
             // No data: run from the m-separation oracle of the graph the runner supplied.
             if (this.trueGraph == null) {
-                throw new IllegalArgumentException("BOSS-MAG Descent needs a continuous data set or a covariance "
-                                                   + "matrix, or else a true graph to use as an oracle.");
+                throw new IllegalArgumentException("BOSS-MAG Descent needs data, or else a true graph to use as "
+                                                   + "an oracle.");
             }
             search = new edu.cmu.tetrad.search.BossMagDescent(this.trueGraph);
-        } else if (dataModel instanceof ICovarianceMatrix cov) {
-            search = new edu.cmu.tetrad.search.BossMagDescent(cov);
-        } else if (dataModel instanceof DataSet dataSet && dataSet.isContinuous()) {
-            search = new edu.cmu.tetrad.search.BossMagDescent(dataSet);
+        } else if (usesExactScore(dataModel, parameters)) {
+            // The exact Gaussian MAG BIC, with BOSS on the plain linear Gaussian BIC at the same penalty discount.
+            search = dataModel instanceof ICovarianceMatrix cov
+                    ? new edu.cmu.tetrad.search.BossMagDescent(cov)
+                    : new edu.cmu.tetrad.search.BossMagDescent((DataSet) dataModel);
+            search.setPenaltyDiscount(parameters.getDouble(Params.PENALTY_DISCOUNT));
         } else {
-            throw new IllegalArgumentException("BOSS-MAG Descent expects a continuous data set or a covariance "
-                                               + "matrix.");
+            // BOSS on the chosen score, and the imset MAG score built from it.
+            search = new edu.cmu.tetrad.search.BossMagDescent(getScoreWrapper().getScore(dataModel, parameters));
         }
 
-        search.setPenaltyDiscount(parameters.getDouble(Params.PENALTY_DISCOUNT));
         search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
         search.setMaxMarkChanges(parameters.getInt(Params.MAG_DESCENT_MAX_MARK_CHANGES));
@@ -131,7 +164,32 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
                 ? getKnowledge().asTieredBackgroundKnowledgeFor(dataModel) : getKnowledge());
 
-        return search.search();
+        Graph pag = search.search();
+
+        MagImsetBicScorer imset = search.getImsetScorer();
+
+        if (imset != null && parameters.getBoolean(Params.VERBOSE)) {
+            TetradLogger.getInstance().log("BOSS-MAG Descent: imset MAG score over " + getScoreWrapper().getDescription()
+                                           + ". Graphs scored: " + imset.getGraphsScored()
+                                           + "; with a head of more than two variables, where the imset score is "
+                                           + "not known to be exact: " + imset.getGraphsWithLargeHeads()
+                                           + " (largest head " + imset.getLargestHeadSeen() + "); passed over as "
+                                           + "too large to score: " + search.getCandidatesRefused() + ".");
+        }
+
+        return pag;
+    }
+
+    /**
+     * Whether the backward step uses the exact Gaussian MAG BIC: the parameter is on, the score is SEM BIC, and
+     * the data are a covariance matrix or a continuous data set with no missing values. Several data sets pooled
+     * into one search arrive with a pooled score, which is not SEM BIC, and so use the imset score.
+     */
+    private boolean usesExactScore(DataModel dataModel, Parameters parameters) {
+        if (!parameters.getBoolean(Params.MAG_DESCENT_EXACT_SCORE)) return false;
+        if (getScoreWrapper().getClass() != SemBicScore.class) return false;
+        if (dataModel instanceof ICovarianceMatrix) return true;
+        return dataModel instanceof DataSet dataSet && dataSet.isContinuous() && !dataSet.existsMissingValue();
     }
 
     /**
@@ -152,17 +210,40 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public String getDescription() {
-        return "BOSS-MAG Descent (BOSS, then score-only edge deletion in MAG space; Gaussian MAG BIC, no tests)";
+        return "BOSS-MAG Descent (BOSS, then score-only edge deletion in MAG space, no tests) using "
+               + getScoreWrapper().getDescription();
     }
 
     /**
-     * Returns the data type the search needs.
+     * Returns the data type the search needs, which is the score's.
      *
-     * @return continuous.
+     * @return the data type of the score.
      */
     @Override
     public DataType getDataType() {
-        return DataType.Continuous;
+        return getScoreWrapper().getDataType();
+    }
+
+    /**
+     * Returns the score. Never null: a search with no score set, as in a session saved before this search took a
+     * score, has SEM BIC.
+     *
+     * @return the score.
+     */
+    @Override
+    public ScoreWrapper getScoreWrapper() {
+        if (this.score == null) this.score = new SemBicScore();
+        return this.score;
+    }
+
+    /**
+     * Sets the score.
+     *
+     * @param score the score; null for SEM BIC.
+     */
+    @Override
+    public void setScoreWrapper(ScoreWrapper score) {
+        this.score = score;
     }
 
     /**
@@ -204,7 +285,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     @Override
     public List<String> getParameters() {
         List<String> params = new ArrayList<>();
-        params.add(Params.PENALTY_DISCOUNT);
+        params.add(Params.MAG_DESCENT_EXACT_SCORE);
         params.add(Params.USE_BES_DEFAULT_TRUE);
         params.add(Params.NUM_STARTS);
         params.add(Params.MAG_DESCENT_MAX_MARK_CHANGES);
