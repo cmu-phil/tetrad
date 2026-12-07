@@ -54,21 +54,20 @@ import java.util.List;
  * anywhere. See {@link edu.cmu.tetrad.search.BossMagDescent} for the search and for what is and is
  * not established about it.
  *
- * <p>A score is taken, and no test. Which MAG score the backward step uses depends on the score chosen.</p>
- * <ul>
- *   <li>With the SEM BIC score, complete continuous data or a covariance matrix, and the parameter
- *   {@code magDescentExactScore} on (the default): the exact Gaussian MAG BIC, its likelihood from RICF. The BOSS
- *   step uses the plain linear Gaussian BIC, and both steps use the score's penalty discount, so that the two
- *   agree on what an edge costs. The other settings of the SEM BIC score are not used. This is what the search
- *   did before it took a score.</li>
- *   <li>Otherwise: BOSS runs on the chosen score, and the backward step uses the imset MAG score built from the
- *   same score, {@link MagImsetBicScorer}. This is what takes the search beyond the linear model: a Degenerate
- *   Gaussian score for mixed data, a basis function score for nonlinear relations, a discrete score. All of the
- *   score's own settings apply. See that class for what is and is not established about the imset score.</li>
- * </ul>
+ * <p>A score is taken, and no test. BOSS runs on the chosen score, and the backward step uses the imset MAG score
+ * built from the same score, {@link MagImsetBicScorer}, whatever the score is, SEM BIC included. All of the
+ * score's own settings apply. This is what takes the search beyond the linear model: a Degenerate Gaussian score
+ * for mixed data, a basis function score for nonlinear relations, a discrete score. See that class for what is
+ * and is not established about the imset score.</p>
  *
- * <p>A session saved before this search took a score has none; it is read as SEM BIC, which with the parameter's
- * default gives the search it was saved with.</p>
+ * <p>The exact Gaussian MAG BIC, its likelihood from RICF, is kept as an option for comparison: the parameter
+ * {@code magDescentExactScore}, off by default. It applies only with the SEM BIC score and complete continuous
+ * data or a covariance matrix. The BOSS step then uses the plain linear Gaussian BIC, and both steps use the
+ * score's penalty discount; the other settings of the SEM BIC score are not used. This is what the search did
+ * before it took a score.</p>
+ *
+ * <p>A session saved before this search took a score has none; it is read as SEM BIC. Run again it uses the
+ * imset score unless the parameter is turned on.</p>
  *
  * <p>Background knowledge is supported: it is given to the BOSS step, kept by every move of the backward step, and
  * used in the final conversion to a PAG.</p>
@@ -181,12 +180,15 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
     }
 
     /**
-     * Whether the backward step uses the exact Gaussian MAG BIC: the parameter is on, the score is SEM BIC, and
-     * the data are a covariance matrix or a continuous data set with no missing values. Several data sets pooled
-     * into one search arrive with a pooled score, which is not SEM BIC, and so use the imset score.
+     * Whether the backward step uses the exact Gaussian MAG BIC in place of the imset MAG score. Only if asked
+     * for: the parameter, off by default, is on, the score is SEM BIC, and the data are a covariance matrix or a
+     * continuous data set with no missing values. In every other case, SEM BIC with the parameter off included,
+     * the imset score is used. Several data sets pooled into one search arrive with a pooled score, which is not
+     * SEM BIC, and so use the imset score.
      */
     private boolean usesExactScore(DataModel dataModel, Parameters parameters) {
         if (!parameters.getBoolean(Params.MAG_DESCENT_EXACT_SCORE)) return false;
+        if (getScoreWrapper() != null) return true;
         if (getScoreWrapper().getClass() != SemBicScore.class) return false;
         if (dataModel instanceof ICovarianceMatrix) return true;
         return dataModel instanceof DataSet dataSet && dataSet.isContinuous() && !dataSet.existsMissingValue();

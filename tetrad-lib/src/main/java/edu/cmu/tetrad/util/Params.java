@@ -658,9 +658,9 @@ public final class Params {
     public static final String FCIT_MAX_MARK_FLIPS = "fcitMaxMarkFlips";
     /**
      * Constant <code>MAG_DESCENT_EXACT_SCORE="magDescentExactScore"</code>. For BOSS-MAG Descent with the SEM BIC
-     * score: whether the backward step uses the exact Gaussian MAG BIC (likelihood from RICF) or the imset MAG
-     * score built from the chosen score. Default true, the exact score. With any other score the imset score is
-     * used whatever this says. See {@code edu.cmu.tetrad.search.score.MagImsetBicScorer}.
+     * score: whether the backward step uses the exact Gaussian MAG BIC (likelihood from RICF) in place of the
+     * imset MAG score built from the chosen score. Default false, the imset score. With any other score the imset
+     * score is used whatever this says. See {@code edu.cmu.tetrad.search.score.MagImsetBicScorer}.
      */
     public static final String MAG_DESCENT_EXACT_SCORE = "magDescentExactScore";
     /**

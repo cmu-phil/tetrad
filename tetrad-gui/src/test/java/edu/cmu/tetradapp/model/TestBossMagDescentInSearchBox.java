@@ -31,7 +31,7 @@ import static org.junit.Assert.*;
 
 /**
  * BOSS-MAG Descent in the Search box, now that it takes a score: it is offered for mixed data with a score that
- * takes mixed data, it runs there, it still runs as it did on continuous data and from a graph with no data, and
+ * takes mixed data, it runs there, it runs on continuous data and, as it did, from a graph with no data, and
  * a score of the wrong kind for the data is refused by name. Run without a display; the Swing interface itself
  * is not exercised.
  */
@@ -91,7 +91,7 @@ public class TestBossMagDescentInSearchBox {
     }
 
     @Test
-    public void runsOnContinuousDataAsBefore() throws Exception {
+    public void runsOnContinuousData() throws Exception {
         Graph expected = new BossMagDescent().search(continuous, new Parameters());
 
         // A search with no score set is what a session saved before this change holds.

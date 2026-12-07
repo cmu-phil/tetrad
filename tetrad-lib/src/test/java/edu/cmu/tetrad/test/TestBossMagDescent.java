@@ -534,10 +534,11 @@ public class TestBossMagDescent {
     }
 
     /**
-     * The wrapper takes a score. With none set, or with SEM BIC, it is the search it was: the exact Gaussian MAG
-     * score, the same graph as the search class built from the data. With the exact score turned off, or with
-     * another score, it is the search class built from that score, which uses the imset MAG score; so the search
-     * runs on mixed data, and on several data sets pooled.
+     * The wrapper takes a score, and by default it is the search class built from that score, which uses the
+     * imset MAG score; so with SEM BIC too, and so the search runs on mixed data and on several data sets pooled.
+     * With none set the score is SEM BIC. With the exact score asked for, and SEM BIC, it is the search it was
+     * before it took a score: the exact Gaussian MAG score, the same graph as the search class built from the
+     * data.
      */
     @Test
     public void wrapperTakesAScore() throws Exception {
@@ -562,22 +563,41 @@ public class TestBossMagDescent {
         assertTrue(noScore instanceof TakesScoreWrapper);
         assertTrue(noScore.getScoreWrapper() instanceof SemBicScore);
         assertEquals(DataType.Continuous, noScore.getDataType());
-        assertEquals(exact, GraphUtils.replaceNodes(noScore.search(data, params), exact.getNodes()));
-        assertEquals(exact, GraphUtils.replaceNodes(withSemBic.search(data, params), exact.getNodes()));
+
+        // By default: the imset score over SEM BIC.
+        assertFalse(params.getBoolean(Params.MAG_DESCENT_EXACT_SCORE));
+        Graph imset = new BossMagDescent(new SemBicScore().getScore(data, params)).search();
+        assertTrue(imset.paths().isLegalPag());
+        assertEquals(imset, GraphUtils.replaceNodes(noScore.search(data, params), imset.getNodes()));
+        assertEquals(imset, GraphUtils.replaceNodes(withSemBic.search(data, params), imset.getNodes()));
+
+        // Asked for: the exact score.
+        Parameters exactParams = new Parameters(params);
+        exactParams.set(Params.MAG_DESCENT_EXACT_SCORE, true);
+        assertEquals(exact, GraphUtils.replaceNodes(noScore.search(data, exactParams), exact.getNodes()));
+        assertEquals(exact, GraphUtils.replaceNodes(withSemBic.search(data, exactParams), exact.getNodes()));
+
+        // Which of the two ran, on data where they give the same graph: the imset search builds the SEM BIC score
+        // with all of its settings, so a rule it does not have is refused; the exact search uses only the penalty
+        // discount, so it runs.
+        Parameters noSuchRule = new Parameters(params);
+        noSuchRule.set(Params.SEM_BIC_RULE, 3);
+        try {
+            withSemBic.search(data, noSuchRule);
+            fail("By default the search should build the SEM BIC score, and so refuse a rule it does not have.");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("Expecting 1 or 2"));
+        }
+        noSuchRule.set(Params.MAG_DESCENT_EXACT_SCORE, true);
+        assertEquals(exact, GraphUtils.replaceNodes(withSemBic.search(data, noSuchRule), exact.getNodes()));
 
         assertTrue(noScore.getParameters().contains(Params.MAG_DESCENT_EXACT_SCORE));
         assertFalse(noScore.getParameters().contains(Params.PENALTY_DISCOUNT));
         assertTrue(Params.getScoreParameters(noScore).contains(Params.PENALTY_DISCOUNT));
         assertTrue(noScore.getDescription().contains(noScore.getScoreWrapper().getDescription()));
 
-        // The exact score turned off: the imset score over SEM BIC.
-        Parameters imsetParams = new Parameters(params);
-        imsetParams.set(Params.MAG_DESCENT_EXACT_SCORE, false);
-        Graph imset = new BossMagDescent(new SemBicScore().getScore(data, imsetParams)).search();
-        assertTrue(imset.paths().isLegalPag());
-        assertEquals(imset, GraphUtils.replaceNodes(withSemBic.search(data, imsetParams), imset.getNodes()));
-
-        // Mixed data, which the exact score cannot take.
+        // Mixed data, which the exact score cannot take; asking for the exact score makes no difference there.
+        params.set(Params.MAG_DESCENT_EXACT_SCORE, true);
         Discretizer discretizer = new Discretizer(data);
         discretizer.setVariablesCopied(true);
         discretizer.equalCounts(data.getVariable(0), 3);
@@ -605,9 +625,10 @@ public class TestBossMagDescent {
     }
 
     /**
-     * A session saved before the wrapper took a score still loads, and runs the search it was saved with. The
-     * bytes are the wrapper as Java serialized it at commit 450df92, when it had no score field and did not
-     * take a score.
+     * A session saved before the wrapper took a score still loads. Its score is SEM BIC; with the exact score
+     * asked for it runs the search it was saved with, and by default the imset search over SEM BIC. The bytes
+     * are the wrapper as Java serialized it at commit 450df92, when it had no score field and did not take a
+     * score.
      */
     @Test
     public void wrapperSavedBeforeItTookAScoreStillLoads() throws Exception {
@@ -631,10 +652,14 @@ public class TestBossMagDescent {
         DataSet data = new SemIm(new SemPm(dag)).simulateData(1000, false);
         Parameters params = new Parameters();
 
+        Graph byDefault = new BossMagDescent(new SemBicScore().getScore(data, params)).search();
+        assertEquals(byDefault, GraphUtils.replaceNodes(old.search(data, params), byDefault.getNodes()));
+
         BossMagDescent direct = new BossMagDescent(data);
         direct.setPenaltyDiscount(params.getDouble(Params.PENALTY_DISCOUNT));
-        Graph expected = direct.search();
-        assertEquals(expected, GraphUtils.replaceNodes(old.search(data, params), expected.getNodes()));
+        Graph asSaved = direct.search();
+        params.set(Params.MAG_DESCENT_EXACT_SCORE, true);
+        assertEquals(asSaved, GraphUtils.replaceNodes(old.search(data, params), asSaved.getNodes()));
 
         // And a wrapper with a score set goes out and comes back with it.
         edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent withDg =
