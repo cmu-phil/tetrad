@@ -584,6 +584,12 @@ public abstract class StarFci implements IGraphSearch {
     private Graph tryRemoveEdge(Graph pag, Node a, Node b, List<List<Node>> pools, int subsetDepth,
                                 Graph cpdag, List<Node> nodes, SepsetMap sepsetMap, Set<Node> selection,
                                 String type) throws InterruptedException {
+        // An edge the background knowledge requires is never removed, whatever the test says of the pair.
+        // Returning here also keeps the pair out of foundSepsets, so the saturating step leaves it alone.
+        if (!knowledge.noEdgeRequired(a.getName(), b.getName())) {
+            return null;
+        }
+
         Set<Set<Node>> tried = new HashSet<>();
         int gateTrials = 0;
 

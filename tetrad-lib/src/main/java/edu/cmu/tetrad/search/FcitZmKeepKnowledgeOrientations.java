@@ -1140,6 +1140,12 @@ public final class FcitZmKeepKnowledgeOrientations implements IGraphSearch {
                                 // Eligibility filters (read-only).
                                 if (!this.interimPags.getLast().isAdjacentTo(x, y)) return null;
                                 if (sepsets.get(x, y) != null) return null;
+                                // An edge the background knowledge requires is never removed. Skipping
+                                // the pair here also keeps it out of foundSepsets, so the saturating step
+                                // leaves it alone.
+                                if (knowledge != null
+                                        && (knowledge.isRequired(x.getName(), y.getName())
+                                        || knowledge.isRequired(y.getName(), x.getName()))) return null;
                                 if (!(knowledge == null || !Edges.isDirectedEdge(e)
                                         || !knowledge.isForbidden(x.getName(), y.getName()))) return null;
 
