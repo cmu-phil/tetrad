@@ -1319,10 +1319,20 @@ public final class GraphUtils {
 
     /**
      * Adds markups for edge specializations for the edges in the given graph. This used to be called PAG coloring.
+     * <p>
+     * Only the properties of the graph's edges are changed; its nodes and edges are left as they are. The markup of
+     * an edge needs the graph with that edge taken out, and this used to take each directed edge out of the given
+     * graph itself and put it back, twice, which sent four edge events per edge to the graph's listeners. A
+     * workbench showing the graph answered each event by rebuilding the edge's display and saving a copy of the
+     * whole graph for Undo, so marking up a large PAG in a workbench was very slow (27 seconds for 545 nodes and
+     * 1256 edges, each time its search box was opened) and filled the Undo stack with copies. The same steps are
+     * now done on a private copy that nobody listens to. Changed 2026-12-8.
      *
      * @param graph The graph to which PAG edge specialization markups will be added.
      */
     public static void addEdgeSpecializationMarkup(Graph graph) {
+        Graph scratch = new EdgeListGraph(graph);
+
         for (Edge edge : graph.getEdges()) {
             edge.getProperties().clear();
 
@@ -1333,19 +1343,13 @@ public final class GraphUtils {
             Node x = Edges.getDirectedEdgeTail(edge);
             Node y = Edges.getDirectedEdgeHead(edge);
 
-            graph.removeEdge(edge);
-            graph.addEdge(edge);
+            scratch.removeEdge(edge);
+            scratch.addEdge(edge);
 
-            Edge xyEdge = graph.getEdge(x, y);
-            graph.removeEdge(xyEdge);
+            Edge xyEdge = scratch.getEdge(x, y);
+            scratch.removeEdge(xyEdge);
 
-            boolean existsPotentiallyDirected;
-
-            if (graph instanceof EdgeListGraph) {
-                existsPotentiallyDirected = graph.existsPotentiallyDirectedPath(x, y);
-            } else {
-                existsPotentiallyDirected = new Paths(graph).existsPotentiallyDirectedPath(x, y);
-            }
+            boolean existsPotentiallyDirected = scratch.existsPotentiallyDirectedPath(x, y);
 
             if (existsPotentiallyDirected) {
                 edge.addProperty(Property.dd); // green.
@@ -1353,9 +1357,9 @@ public final class GraphUtils {
                 edge.addProperty(Property.pd); // blue
             }
 
-            graph.addEdge(xyEdge);
+            scratch.addEdge(xyEdge);
 
-            Paths paths = graph.paths();
+            Paths paths = scratch.paths();
             if (paths.defVisiblePag(edge.getNode1(), edge.getNode2())) {
                 edge.addProperty(Property.nl); // solid.
             } else {

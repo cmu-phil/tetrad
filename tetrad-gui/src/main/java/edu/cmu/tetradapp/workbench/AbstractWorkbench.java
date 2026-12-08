@@ -2178,9 +2178,9 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
 
         this.graph = graph;
 
-        if (pagEdgeSpecializationMarked) {
-            GraphUtils.addEdgeSpecializationMarkup(new EdgeListGraph(graph));
-        }
+        // The PAG edge specialization markups were computed here on a copy of the graph that was then dropped; a
+        // copy has edge objects of its own, so nothing was marked by it, and for a large PAG it took as long as
+        // the marking that counts, in markPagEdgeSpecializations. Removed 2026-12-8.
 
         this.modelEdgesToDisplay = new HashMap<>();
         this.modelNodesToDisplay = new HashMap<>();
