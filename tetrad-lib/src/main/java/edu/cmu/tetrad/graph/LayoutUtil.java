@@ -506,6 +506,20 @@ public class LayoutUtil {
     }
 
     /**
+     * Whether the default layout works from the graph alone, without reading the positions the nodes already
+     * have, so that running it a second time gives what running it once gives. This is so for Richard's layout
+     * and for rows by causal order. It is not so for the force-directed layouts (Fruchterman-Reingold and
+     * Kamada-Kawai), which start from the positions the nodes have, and it is not claimed for the circle and the
+     * square, which place a latent by the positions of its neighbors.
+     *
+     * @return true if the default layout does not read the positions of the nodes.
+     */
+    public static boolean defaultLayoutIgnoresPositions() {
+        DefaultLayout layout = LayoutUtil.defaultLayout;
+        return layout == DefaultLayout.RICHARDS || layout == DefaultLayout.CAUSAL_ORDER;
+    }
+
+    /**
      * Arranges the nodes using the default layout unless they all have
      * positions already.
      *
@@ -1201,8 +1215,7 @@ public class LayoutUtil {
         Map<Node, Integer> tierOf = order.tierOf();
         Map<Node, List<Node>> upNbrs = order.upNbrs();
         Map<Node, List<Node>> downNbrs = order.downNbrs();
-        List<Node[]> crossEdges = order.crossEdges();
-        Map<Node, List<Integer>> edgesAt = order.edgesAt();
+        CrossIndex index = order.index();
         boolean trackCrossings = order.trackCrossings();
 
         // Coordinate assignment: pack each tier by real widths, then pull
@@ -1290,19 +1303,19 @@ public class LayoutUtil {
         // the same width; now that the nodes have their coordinates, an edge
         // spanning several layers may cross other edges than it did there.
         if (trackCrossings) {
-            transposeByCoordinates(tiers, crossEdges, edgesAt, tierOf, x, size);
+            transposeByCoordinates(tiers, index, x, size);
         }
 
         if (nudge) {
-            nudgeOffEdgeLines(tiers, tierOf, crossEdges, x, size, xGap);
+            nudgeOffEdgeLines(tiers, index, trackCrossings, x, size, xGap);
         }
 
         // The nudge moves nodes, which can open exchanges that reduce the
         // crossings further; and an exchange can put a node back on an edge
         // line, so nudge once more afterwards.
         if (trackCrossings && nudge) {
-            transposeByCoordinates(tiers, crossEdges, edgesAt, tierOf, x, size);
-            nudgeOffEdgeLines(tiers, tierOf, crossEdges, x, size, xGap);
+            transposeByCoordinates(tiers, index, x, size);
+            nudgeOffEdgeLines(tiers, index, true, x, size, xGap);
         }
 
         double minLeft = Double.POSITIVE_INFINITY;
@@ -1356,9 +1369,21 @@ public class LayoutUtil {
      * The result of {@link #orderTiers(Graph, List, List)}: the reordered tiers, and the bookkeeping built for
      * them, which Richard's layout goes on to use.
      */
+    /**
+     * How many tests of whether two edges cross the transpose step of the ordering may make for one layout,
+     * each transpose step by coordinates, and each nudge. The tests are what Richard's layout spends its time
+     * on for a graph of several hundred nodes, and their number grows a good deal faster than the square of the
+     * number of edges, so a step that has made this many leaves the rest of its exchanges undone (the nudge:
+     * chooses the remaining sides without counting crossings). The steps are counted, not timed, so the layout
+     * of a graph is the same on every machine and every run. A graph of up to about 300 nodes and 600 edges
+     * stays within all three and is laid out as before.
+     */
+    private static final long ORDERING_TESTS = 400_000_000L;
+    private static final long COORDINATE_TESTS = 60_000_000L;
+    private static final long NUDGE_TESTS = 20_000_000L;
+
     private record TierOrder(List<List<Node>> tiers, Map<Node, Integer> tierOf, Map<Node, List<Node>> upNbrs,
-                             Map<Node, List<Node>> downNbrs, List<Node[]> crossEdges,
-                             Map<Node, List<Integer>> edgesAt, boolean trackCrossings) {
+                             Map<Node, List<Node>> downNbrs, CrossIndex index, boolean trackCrossings) {
     }
 
     /**
@@ -1412,19 +1437,14 @@ public class LayoutUtil {
         final int maxEdgesForCrossingCounts = 2000;
         boolean trackCrossings = crossEdges.size() <= maxEdgesForCrossingCounts;
 
-        // The cross-tier edges at each node, by index into crossEdges, for the
-        // transpose step: exchanging two nodes changes only crossings that
-        // involve an edge at one of them.
-        Map<Node, List<Integer>> edgesAt = new HashMap<>();
-        for (Node n : allNodes) edgesAt.put(n, new ArrayList<>());
-
-        for (int i = 0; i < crossEdges.size(); i++) {
-            edgesAt.get(crossEdges.get(i)[0]).add(i);
-            edgesAt.get(crossEdges.get(i)[1]).add(i);
-        }
+        // The cross-tier edges in array form, with the edges at each node, for
+        // the crossing counts and the transpose step: exchanging two nodes
+        // changes only crossings that involve an edge at one of them.
+        CrossIndex index = new CrossIndex(allNodes, tierOf, crossEdges);
+        index.allow(ORDERING_TESTS);
 
         int bestCrossings = trackCrossings
-                ? countCrossings(crossEdges, tierOf, normalizedPositions(tiers))
+                ? index.countCrossings(index.normalizedPositions(tiers))
                 : Integer.MAX_VALUE;
         List<List<Node>> bestTiers = copyTiers(tiers);
         List<List<Node>> startTiers = copyTiers(tiers);
@@ -1475,11 +1495,11 @@ public class LayoutUtil {
                 // in the barycenter, above all). Exchange adjacent nodes while
                 // that strictly reduces the count.
                 if (transpose) {
-                    transposeTiers(tiers, crossEdges, edgesAt, tierOf);
+                    transposeTiers(tiers, index);
                 }
 
                 if (trackCrossings) {
-                    int c = countCrossings(crossEdges, tierOf, normalizedPositions(tiers));
+                    int c = index.countCrossings(index.normalizedPositions(tiers));
 
                     if (c < bestCrossings) {
                         bestCrossings = c;
@@ -1493,7 +1513,7 @@ public class LayoutUtil {
             tiers = bestTiers;
         }
 
-        return new TierOrder(tiers, tierOf, upNbrs, downNbrs, crossEdges, edgesAt, trackCrossings);
+        return new TierOrder(tiers, tierOf, upNbrs, downNbrs, index, trackCrossings);
     }
 
     /**
@@ -1542,68 +1562,83 @@ public class LayoutUtil {
      * and the process repeats until there are no violations or the round
      * limit is reached, so clearance is best effort in crowded regions.
      */
-    private static void nudgeOffEdgeLines(List<List<Node>> tiers, Map<Node, Integer> tierOf,
-                                          List<Node[]> crossEdges, Map<Node, Double> x,
-                                          NodeSize size, double xGap) {
-        // The cross-layer edges at each node, for choosing the side of a push by crossings. Counting is skipped
-        // above the same edge limit as in the ordering stage.
-        final int maxEdgesForCrossingCounts = 2000;
-        Map<Node, List<Integer>> edgesAt = null;
+    private static void nudgeOffEdgeLines(List<List<Node>> tiers, CrossIndex index, boolean countCrossings,
+                                          Map<Node, Double> x, NodeSize size, double xGap) {
+        // The positions and widths as arrays by node, and the layers as arrays of nodes; the positions are
+        // written back to x at the end. An edge line crossing a layer forbids an interval of the same half
+        // width to a given node wherever it crosses, so each layer keeps the crossing points of the lines
+        // through it, sorted, once for all of its nodes, rather than a sorted list of intervals per node; the
+        // intervals merged for a node are the same ones, in the same order. Changed 2026-12-8: with a list of
+        // intervals per node, this step took 12 seconds for a graph of 3000 nodes and 6000 edges.
+        int numTiers = tiers.size();
+        int[][] tierIds = new int[numTiers][];
+        double[] xs = index.positions(tiers, x);
+        double[] width = new double[index.numNodes()];
 
-        if (crossEdges.size() <= maxEdgesForCrossingCounts) {
-            edgesAt = new HashMap<>();
+        for (int t = 0; t < numTiers; t++) {
+            List<Node> tier = tiers.get(t);
+            tierIds[t] = new int[tier.size()];
 
-            for (int i = 0; i < crossEdges.size(); i++) {
-                edgesAt.computeIfAbsent(crossEdges.get(i)[0], k -> new ArrayList<>()).add(i);
-                edgesAt.computeIfAbsent(crossEdges.get(i)[1], k -> new ArrayList<>()).add(i);
+            for (int i = 0; i < tier.size(); i++) {
+                int v = index.id(tier.get(i));
+                tierIds[t][i] = v;
+                width[v] = size.width(tier.get(i));
             }
         }
 
-        for (int round = 0; round < 12; round++) {
-            Map<Node, List<double[]>> forbidden = new HashMap<>();
+        double[][] lines = new double[numTiers][];
+        int[] numLines = new int[numTiers];
+        index.allow(NUDGE_TESTS);
 
-            for (Node[] e : crossEdges) {
-                Node hi = e[0];
-                Node lo = e[1];
-                int tHi = tierOf.get(hi);
-                int tLo = tierOf.get(lo);
+        for (int round = 0; round < 12; round++) {
+            Arrays.fill(numLines, 0);
+
+            for (int e = 0; e < index.numEdges(); e++) {
+                int hi = index.hi(e);
+                int lo = index.lo(e);
+                int tHi = index.tierOf(hi);
+                int tLo = index.tierOf(lo);
                 if (tLo - tHi < 2) continue;
 
-                double xHi = x.get(hi);
-                double xLo = x.get(lo);
+                double xHi = xs[hi];
+                double xLo = xs[lo];
 
                 for (int t = tHi + 1; t < tLo; t++) {
                     // Where the straight edge crosses this layer's centerline.
                     double segX = xHi + (xLo - xHi) * (t - tHi) / (double) (tLo - tHi);
 
-                    for (Node v : tiers.get(t)) {
-                        if (v == hi || v == lo) continue;
-                        double clearance = size.width(v) / 2.0 + xGap / 2.0;
-                        forbidden.computeIfAbsent(v, k -> new ArrayList<>())
-                                .add(new double[]{segX - clearance, segX + clearance});
+                    if (lines[t] == null) {
+                        lines[t] = new double[16];
+                    } else if (numLines[t] == lines[t].length) {
+                        lines[t] = Arrays.copyOf(lines[t], 2 * lines[t].length);
                     }
+
+                    lines[t][numLines[t]++] = segX;
                 }
             }
 
             boolean moved = false;
 
-            for (int t = 0; t < tiers.size(); t++) {
-                for (Node v : tiers.get(t)) {
-                    List<double[]> intervals = forbidden.get(v);
-                    if (intervals == null) continue;
+            for (int t = 0; t < numTiers; t++) {
+                int k = numLines[t];
+                if (k == 0) continue;
 
-                    // Merge overlapping intervals, then find the component
+                double[] line = lines[t];
+                Arrays.sort(line, 0, k);
+
+                for (int v : tierIds[t]) {
+                    // Merge the overlapping intervals, then find the component
                     // containing the node, if any.
-                    intervals.sort(Comparator.comparingDouble(a -> a[0]));
-                    double xv = x.get(v);
+                    double clearance = width[v] / 2.0 + xGap / 2.0;
+                    double xv = xs[v];
                     double left = Double.NaN;
                     double right = Double.NaN;
-                    double curLo = intervals.get(0)[0];
-                    double curHi = intervals.get(0)[1];
+                    double curLo = line[0] - clearance;
+                    double curHi = line[0] + clearance;
 
-                    for (int i = 1; i <= intervals.size(); i++) {
-                        if (i < intervals.size() && intervals.get(i)[0] <= curHi) {
-                            curHi = Math.max(curHi, intervals.get(i)[1]);
+                    for (int i = 1; i <= k; i++) {
+                        if (i < k && line[i] - clearance <= curHi) {
+                            curHi = Math.max(curHi, line[i] + clearance);
                         } else {
                             if (xv > curLo && xv < curHi) {
                                 left = curLo;
@@ -1611,9 +1646,9 @@ public class LayoutUtil {
                                 break;
                             }
 
-                            if (i < intervals.size()) {
-                                curLo = intervals.get(i)[0];
-                                curHi = intervals.get(i)[1];
+                            if (i < k) {
+                                curLo = line[i] - clearance;
+                                curHi = line[i] + clearance;
                             }
                         }
                     }
@@ -1630,9 +1665,9 @@ public class LayoutUtil {
                     int crossLeft = -1;
                     int crossRight = -1;
 
-                    if (edgesAt != null && edgesAt.containsKey(v)) {
-                        crossLeft = crossingsAtX(v, left, crossEdges, edgesAt, tierOf, x);
-                        crossRight = crossingsAtX(v, right, crossEdges, edgesAt, tierOf, x);
+                    if (countCrossings && index.hasEdges(v) && !index.spent()) {
+                        crossLeft = index.crossingsAt(v, left, xs);
+                        crossRight = index.crossingsAt(v, right, xs);
                     }
 
                     if (crossLeft != crossRight) {
@@ -1643,44 +1678,46 @@ public class LayoutUtil {
                         target = moveLeft < moveRight ? left : right;
                     }
 
-                    x.put(v, target);
+                    xs[v] = target;
                     moved = true;
                 }
             }
 
-            if (!moved) return;
+            if (!moved) break;
 
             // Re-impose within-layer order and minimum separation, biased
             // as little as possible around the moved positions.
-            for (List<Node> tier : tiers) {
-                int m = tier.size();
+            for (int[] tier : tierIds) {
+                int m = tier.length;
                 if (m < 2) continue;
 
                 double[] desired = new double[m];
-                for (int i = 0; i < m; i++) desired[i] = x.get(tier.get(i));
+                for (int i = 0; i < m; i++) desired[i] = xs[tier[i]];
 
                 double[] right = new double[m];
                 double[] left = new double[m];
 
                 for (int i = 0; i < m; i++) {
                     double minX = (i == 0) ? Double.NEGATIVE_INFINITY
-                            : right[i - 1] + size.width(tier.get(i - 1)) / 2.0
-                              + xGap + size.width(tier.get(i)) / 2.0;
+                            : right[i - 1] + width[tier[i - 1]] / 2.0
+                              + xGap + width[tier[i]] / 2.0;
                     right[i] = Math.max(desired[i], minX);
                 }
 
                 for (int i = m - 1; i >= 0; i--) {
                     double maxX = (i == m - 1) ? Double.POSITIVE_INFINITY
-                            : left[i + 1] - size.width(tier.get(i + 1)) / 2.0
-                              - xGap - size.width(tier.get(i)) / 2.0;
+                            : left[i + 1] - width[tier[i + 1]] / 2.0
+                              - xGap - width[tier[i]] / 2.0;
                     left[i] = Math.min(desired[i], maxX);
                 }
 
                 for (int i = 0; i < m; i++) {
-                    x.put(tier.get(i), (right[i] + left[i]) / 2.0);
+                    xs[tier[i]] = (right[i] + left[i]) / 2.0;
                 }
             }
         }
+
+        index.store(tiers, xs, x);
     }
 
     /**
@@ -1778,42 +1815,6 @@ public class LayoutUtil {
     }
 
     /**
-     * The number of crossings the edges at v would have with the other cross-layer edges if v were at the given
-     * x, with the other nodes where they are: straight edges in (x, tier) space, pairs sharing an endpoint not
-     * counted. The position map is left as it was.
-     */
-    private static int crossingsAtX(Node v, double xv, List<Node[]> crossEdges, Map<Node, List<Integer>> edgesAt,
-                                    Map<Node, Integer> tierOf, Map<Node, Double> x) {
-        Double saved = x.get(v);
-        x.put(v, xv);
-        int count = 0;
-
-        try {
-            for (int i : edgesAt.get(v)) {
-                Node[] e1 = crossEdges.get(i);
-
-                for (int j = 0; j < crossEdges.size(); j++) {
-                    if (j == i) continue;
-                    Node[] e2 = crossEdges.get(j);
-
-                    if (e1[0] == e2[0] || e1[0] == e2[1] || e1[1] == e2[0] || e1[1] == e2[1]) {
-                        continue;
-                    }
-
-                    if (segmentsCross(x.get(e1[0]), tierOf.get(e1[0]), x.get(e1[1]), tierOf.get(e1[1]),
-                            x.get(e2[0]), tierOf.get(e2[0]), x.get(e2[1]), tierOf.get(e2[1]))) {
-                        count++;
-                    }
-                }
-            }
-        } finally {
-            x.put(v, saved);
-        }
-
-        return count;
-    }
-
-    /**
      * The transpose step: for each tier, walks the adjacent pairs and exchanges
      * the two nodes whenever that strictly reduces the number of crossings,
      * repeating over the tier until a full walk makes no exchange. Only the
@@ -1822,11 +1823,15 @@ public class LayoutUtil {
      * edges in (normalized position, tier) space as in countCrossings. The
      * tiers are modified in place.
      */
-    private static void transposeTiers(List<List<Node>> tiers, List<Node[]> crossEdges,
-                                       Map<Node, List<Integer>> edgesAt, Map<Node, Integer> tierOf) {
+    private static void transposeTiers(List<List<Node>> tiers, CrossIndex index) {
         // Walks over one tier are capped, so a pathological tier cannot run
         // away; in practice a tier settles in a few walks.
         final int maxWalksPerTier = 20;
+
+        // An exchange moves the two nodes into each other's places and leaves
+        // every other position as it was, so the positions are kept up to
+        // date here rather than worked out again from the tiers for each pair.
+        double[] pos = index.normalizedPositions(tiers);
 
         for (List<Node> tier : tiers) {
             if (tier.size() < 2) continue;
@@ -1835,24 +1840,30 @@ public class LayoutUtil {
                 boolean improved = false;
 
                 for (int i = 0; i + 1 < tier.size(); i++) {
-                    Node u = tier.get(i);
-                    Node v = tier.get(i + 1);
+                    int u = index.id(tier.get(i));
+                    int v = index.id(tier.get(i + 1));
 
                     // Nothing can change if neither node has a cross-tier edge.
-                    if (edgesAt.get(u).isEmpty() && edgesAt.get(v).isEmpty()) continue;
+                    if (!index.hasEdges(u) && !index.hasEdges(v)) continue;
 
-                    Map<Node, Double> pos = normalizedPositions(tiers);
-                    int before = crossingsInvolving(u, v, crossEdges, edgesAt, tierOf, pos);
+                    // See ORDERING_TESTS.
+                    if (index.spent()) return;
 
-                    double pu = pos.get(u);
-                    pos.put(u, pos.get(v));
-                    pos.put(v, pu);
-                    int after = crossingsInvolving(u, v, crossEdges, edgesAt, tierOf, pos);
+                    int before = index.crossingsInvolving(u, v, pos);
+
+                    double pu = pos[u];
+                    pos[u] = pos[v];
+                    pos[v] = pu;
+                    int after = index.crossingsInvolving(u, v, pos);
 
                     if (after < before) {
-                        tier.set(i, v);
-                        tier.set(i + 1, u);
+                        Node first = tier.get(i);
+                        tier.set(i, tier.get(i + 1));
+                        tier.set(i + 1, first);
                         improved = true;
+                    } else {
+                        pos[v] = pos[u];
+                        pos[u] = pu;
                     }
                 }
 
@@ -1874,116 +1885,287 @@ public class LayoutUtil {
      * over all tiers makes no exchange. The tiers and x are modified in
      * place.
      */
-    private static void transposeByCoordinates(List<List<Node>> tiers, List<Node[]> crossEdges,
-                                               Map<Node, List<Integer>> edgesAt, Map<Node, Integer> tierOf,
+    private static void transposeByCoordinates(List<List<Node>> tiers, CrossIndex index,
                                                Map<Node, Double> x, NodeSize size) {
         // Each exchange lowers the total count, so the rounds end on their
         // own; the cap is a guard.
         final int maxRounds = 20;
 
+        double[] xs = index.positions(tiers, x);
+        index.allow(COORDINATE_TESTS);
+
         for (int round = 0; round < maxRounds; round++) {
             boolean improved = false;
             boolean down = round % 2 == 0;
 
-            for (int ti = 0; ti < tiers.size(); ti++) {
+            for (int ti = 0; ti < tiers.size() && !index.spent(); ti++) {
                 List<Node> tier = tiers.get(down ? ti : tiers.size() - 1 - ti);
 
-                for (int i = 0; i + 1 < tier.size(); i++) {
-                    Node u = tier.get(i);
-                    Node v = tier.get(i + 1);
+                for (int i = 0; i + 1 < tier.size() && !index.spent(); i++) {
+                    Node nodeU = tier.get(i);
+                    Node nodeV = tier.get(i + 1);
+                    int u = index.id(nodeU);
+                    int v = index.id(nodeV);
 
-                    if (edgesAt.get(u).isEmpty() && edgesAt.get(v).isEmpty()) continue;
+                    if (!index.hasEdges(u) && !index.hasEdges(v)) continue;
 
-                    int before = crossingsInvolving(u, v, crossEdges, edgesAt, tierOf, x);
+                    int before = index.crossingsInvolving(u, v, xs);
 
-                    double xu = x.get(u);
-                    double xv = x.get(v);
-                    double left = xu - size.width(u) / 2.0;
-                    double right = xv + size.width(v) / 2.0;
+                    double xu = xs[u];
+                    double xv = xs[v];
+                    double left = xu - size.width(nodeU) / 2.0;
+                    double right = xv + size.width(nodeV) / 2.0;
 
-                    x.put(v, left + size.width(v) / 2.0);
-                    x.put(u, right - size.width(u) / 2.0);
+                    xs[v] = left + size.width(nodeV) / 2.0;
+                    xs[u] = right - size.width(nodeU) / 2.0;
 
-                    if (crossingsInvolving(u, v, crossEdges, edgesAt, tierOf, x) < before) {
-                        tier.set(i, v);
-                        tier.set(i + 1, u);
+                    if (index.crossingsInvolving(u, v, xs) < before) {
+                        tier.set(i, nodeV);
+                        tier.set(i + 1, nodeU);
                         improved = true;
                     } else {
-                        x.put(u, xu);
-                        x.put(v, xv);
+                        xs[u] = xu;
+                        xs[v] = xv;
                     }
                 }
             }
 
-            if (!improved) break;
+            if (!improved || index.spent()) break;
         }
+
+        index.store(tiers, xs, x);
     }
 
     /**
-     * Counts the crossings among pairs of cross-tier edges of which at least
-     * one has u or v as an endpoint, each pair once.
+     * The cross-tier edges of a layout in array form: the nodes are numbered, each edge is the numbers of its
+     * upper and lower nodes, and positions are arrays by node number. The crossing counts of the ordering, the
+     * transpose steps and the nudge are done here. They used to look every position and tier up in a map by
+     * node, for each of the two edges of each pair tested, and that took nearly all of the time of Richard's
+     * layout for a graph of a few hundred nodes (26 seconds for 300 nodes and 600 edges). The pairs tested, the
+     * arithmetic and so the counts are the same as before. Added 2026-12-8.
      */
-    private static int crossingsInvolving(Node u, Node v, List<Node[]> crossEdges,
-                                          Map<Node, List<Integer>> edgesAt, Map<Node, Integer> tierOf,
-                                          Map<Node, Double> pos) {
-        List<Integer> involved = new ArrayList<>(edgesAt.get(u));
-        for (int i : edgesAt.get(v)) if (!involved.contains(i)) involved.add(i);
+    private static final class CrossIndex {
+        private final Map<Node, Integer> ids = new HashMap<>();
+        private final int[] hi;
+        private final int[] lo;
+        private final int[] tier;
+        private final int[][] edgesAt;
+        private final int[] mark;
+        private int stamp = 0;
+        private long allowance = Long.MAX_VALUE;
 
-        Set<Integer> involvedSet = new HashSet<>(involved);
-        int count = 0;
+        /**
+         * @param allNodes   the nodes of the graph.
+         * @param tierOf     the tier of each node that is in a tier.
+         * @param crossEdges the cross-tier edges, each as its upper node and its lower node.
+         */
+        private CrossIndex(List<Node> allNodes, Map<Node, Integer> tierOf, List<Node[]> crossEdges) {
+            for (Node node : allNodes) this.ids.putIfAbsent(node, this.ids.size());
 
-        for (int i : involved) {
-            Node[] e1 = crossEdges.get(i);
+            int numNodes = this.ids.size();
+            int numEdges = crossEdges.size();
+            this.hi = new int[numEdges];
+            this.lo = new int[numEdges];
+            this.tier = new int[numNodes];
+            this.mark = new int[numEdges];
+            Arrays.fill(this.tier, -1);
 
-            for (int j = 0; j < crossEdges.size(); j++) {
+            for (Map.Entry<Node, Integer> entry : tierOf.entrySet()) {
+                Integer id = this.ids.get(entry.getKey());
+                if (id != null) this.tier[id] = entry.getValue();
+            }
+
+            int[] degree = new int[numNodes];
+
+            for (int e = 0; e < numEdges; e++) {
+                this.hi[e] = this.ids.get(crossEdges.get(e)[0]);
+                this.lo[e] = this.ids.get(crossEdges.get(e)[1]);
+                degree[this.hi[e]]++;
+                degree[this.lo[e]]++;
+            }
+
+            // The cross-tier edges at each node, in increasing order.
+            this.edgesAt = new int[numNodes][];
+            for (int v = 0; v < numNodes; v++) this.edgesAt[v] = new int[degree[v]];
+            Arrays.fill(degree, 0);
+
+            for (int e = 0; e < numEdges; e++) {
+                this.edgesAt[this.hi[e]][degree[this.hi[e]]++] = e;
+                this.edgesAt[this.lo[e]][degree[this.lo[e]]++] = e;
+            }
+        }
+
+        private int id(Node node) {
+            return this.ids.get(node);
+        }
+
+        private int numNodes() {
+            return this.tier.length;
+        }
+
+        private int numEdges() {
+            return this.hi.length;
+        }
+
+        private int hi(int edge) {
+            return this.hi[edge];
+        }
+
+        private int lo(int edge) {
+            return this.lo[edge];
+        }
+
+        private int tierOf(int node) {
+            return this.tier[node];
+        }
+
+        private boolean hasEdges(int node) {
+            return this.edgesAt[node].length > 0;
+        }
+
+        /**
+         * Sets how many tests of whether two edges cross may be made from now on, by the counts for a pair of
+         * nodes and for a node at a position, before {@link #spent()} is true. The count of all crossings is
+         * not charged.
+         */
+        private void allow(long tests) {
+            this.allowance = tests;
+        }
+
+        private boolean spent() {
+            return this.allowance <= 0;
+        }
+
+        /**
+         * The position of each node within its tier, normalized to (0, 1) so that tiers of different sizes are
+         * comparable, as an array by node number.
+         */
+        private double[] normalizedPositions(List<List<Node>> tiers) {
+            double[] pos = new double[numNodes()];
+
+            for (List<Node> tier : tiers) {
+                for (int i = 0; i < tier.size(); i++) {
+                    pos[id(tier.get(i))] = (i + 0.5) / tier.size();
+                }
+            }
+
+            return pos;
+        }
+
+        /**
+         * The given positions of the nodes in the tiers, as an array by node number.
+         */
+        private double[] positions(List<List<Node>> tiers, Map<Node, Double> x) {
+            double[] xs = new double[numNodes()];
+
+            for (List<Node> tier : tiers) {
+                for (Node node : tier) xs[id(node)] = x.get(node);
+            }
+
+            return xs;
+        }
+
+        /**
+         * Writes the positions of the nodes in the tiers back from the array.
+         */
+        private void store(List<List<Node>> tiers, double[] xs, Map<Node, Double> x) {
+            for (List<Node> tier : tiers) {
+                for (Node node : tier) x.put(node, xs[id(node)]);
+            }
+        }
+
+        /**
+         * The number of the other edges, from the given one on, that the given edge crosses: straight edges in
+         * (position, tier) space, edges sharing an endpoint not counted, and, if a stamp is given (not zero),
+         * edges with that stamp that come before the given edge not counted either.
+         */
+        private int crossingsOf(int i, int from, int stamp, double[] pos) {
+            int a = this.hi[i];
+            int b = this.lo[i];
+            double ax = pos[a];
+            double ay = this.tier[a];
+            double bx = pos[b];
+            double by = this.tier[b];
+            int count = 0;
+
+            for (int j = from; j < this.hi.length; j++) {
                 if (j == i) continue;
 
                 // A pair of involved edges is seen from both sides; count it from one.
-                if (involvedSet.contains(j) && j < i) continue;
+                if (stamp != 0 && this.mark[j] == stamp && j < i) continue;
 
-                Node[] e2 = crossEdges.get(j);
+                int c = this.hi[j];
+                int d = this.lo[j];
 
-                if (e1[0] == e2[0] || e1[0] == e2[1] || e1[1] == e2[0] || e1[1] == e2[1]) {
+                if (a == c || a == d || b == c || b == d) {
                     continue;
                 }
 
-                if (segmentsCross(pos.get(e1[0]), tierOf.get(e1[0]), pos.get(e1[1]), tierOf.get(e1[1]),
-                        pos.get(e2[0]), tierOf.get(e2[0]), pos.get(e2[1]), tierOf.get(e2[1]))) {
+                if (segmentsCross(ax, ay, bx, by, pos[c], this.tier[c], pos[d], this.tier[d])) {
                     count++;
                 }
             }
+
+            return count;
         }
 
-        return count;
-    }
+        /**
+         * Counts proper crossings between straight-line edges drawn in (position, tier) space. Edges sharing
+         * an endpoint do not cross. O(E^2), fine at presentation scale.
+         */
+        private int countCrossings(double[] pos) {
+            int count = 0;
 
-    /**
-     * Counts proper crossings between straight-line edges drawn in
-     * (normalized position, tier) space. Edges sharing an endpoint do not
-     * cross. O(E^2), fine at presentation scale.
-     */
-    private static int countCrossings(List<Node[]> crossEdges, Map<Node, Integer> tierOf,
-                                      Map<Node, Double> pos) {
-        int count = 0;
-
-        for (int i = 0; i < crossEdges.size(); i++) {
-            Node[] e1 = crossEdges.get(i);
-
-            for (int j = i + 1; j < crossEdges.size(); j++) {
-                Node[] e2 = crossEdges.get(j);
-
-                if (e1[0] == e2[0] || e1[0] == e2[1] || e1[1] == e2[0] || e1[1] == e2[1]) {
-                    continue;
-                }
-
-                if (segmentsCross(pos.get(e1[0]), tierOf.get(e1[0]), pos.get(e1[1]), tierOf.get(e1[1]),
-                        pos.get(e2[0]), tierOf.get(e2[0]), pos.get(e2[1]), tierOf.get(e2[1]))) {
-                    count++;
-                }
+            for (int i = 0; i < numEdges(); i++) {
+                count += crossingsOf(i, i + 1, 0, pos);
             }
+
+            return count;
         }
 
-        return count;
+        /**
+         * Counts the crossings among pairs of cross-tier edges of which at least one has u or v as an endpoint,
+         * each pair once.
+         */
+        private int crossingsInvolving(int u, int v, double[] pos) {
+            int stamp = ++this.stamp;
+            for (int i : this.edgesAt[u]) this.mark[i] = stamp;
+            for (int i : this.edgesAt[v]) this.mark[i] = stamp;
+            this.allowance -= (long) (this.edgesAt[u].length + this.edgesAt[v].length) * numEdges();
+
+            int count = 0;
+
+            for (int i : this.edgesAt[u]) {
+                count += crossingsOf(i, 0, stamp, pos);
+            }
+
+            for (int i : this.edgesAt[v]) {
+                // An edge joining u and v is among the edges at u.
+                if (this.hi[i] == u || this.lo[i] == u) continue;
+                count += crossingsOf(i, 0, stamp, pos);
+            }
+
+            return count;
+        }
+
+        /**
+         * The number of crossings the edges at v would have with the other cross-layer edges if v were at the
+         * given x, with the other nodes where they are: straight edges in (x, tier) space, pairs sharing an
+         * endpoint not counted. The positions are left as they were.
+         */
+        private int crossingsAt(int v, double xv, double[] x) {
+            double saved = x[v];
+            x[v] = xv;
+            this.allowance -= (long) this.edgesAt[v].length * numEdges();
+            int count = 0;
+
+            for (int i : this.edgesAt[v]) {
+                count += crossingsOf(i, 0, 0, x);
+            }
+
+            x[v] = saved;
+            return count;
+        }
     }
 
     private static boolean segmentsCross(double ax, double ay, double bx, double by,

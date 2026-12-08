@@ -317,12 +317,18 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
             }
         }
 
-        LayoutUtil.defaultLayoutConditional(graph);
-
-        // The display nodes were created by setGraph above, before the default layout assigned positions. If the
-        // default layout ran (Richard's layout), re-run it with the display nodes' real label sizes and place
-        // them; a graph that arrived with positions (e.g., from a saved session) is left as is.
+        // A graph that arrives with positions (e.g., from a saved session, or a search result shown before) is
+        // left as it is. One that arrives without them is laid out by the default layout with the display nodes'
+        // real label sizes; the display nodes were created by setGraph above. The default layout used to be run
+        // twice for such a graph, first with estimated sizes and then with the real ones. Richard's layout and
+        // the causal order layout work from the graph alone, so their first run was thrown away by the second,
+        // and for a large graph it took as long; it is now run only for the other default layouts, which start
+        // from, or can read, the positions the nodes have. Changed 2026-12-8.
         if (unpositioned) {
+            if (!LayoutUtil.defaultLayoutIgnoresPositions()) {
+                LayoutUtil.defaultLayoutConditional(graph);
+            }
+
             widenDefaultLayout();
         }
     }
