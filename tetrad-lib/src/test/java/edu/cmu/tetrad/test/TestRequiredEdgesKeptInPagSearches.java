@@ -30,6 +30,7 @@ import edu.cmu.tetrad.graph.GraphNode;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.graph.RandomGraph;
 import edu.cmu.tetrad.search.Bfci;
+import edu.cmu.tetrad.search.BossMagDescent;
 import edu.cmu.tetrad.search.Fci;
 import edu.cmu.tetrad.search.Fcit;
 import edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations;
@@ -138,6 +139,19 @@ public class TestRequiredEdgesKeptInPagSearches {
         searches.put("FCIT-SL", (data, knowledge) -> {
             FcitSlKeepKnowledgeOrientations search = new FcitSlKeepKnowledgeOrientations(
                     new IndTestFisherZ(data, 0.05), new SemBicScore(data, true));
+            search.setKnowledge(knowledge);
+            return search.search();
+        });
+        // BOSS-MAG Descent deletes edges from a BOSS start by score. As the wrapper runs it by default, on the
+        // imset MAG score; and on the exact Gaussian MAG score with changes of one mark allowed as moves.
+        searches.put("BOSS-MAG Descent", (data, knowledge) -> {
+            BossMagDescent search = new BossMagDescent(new SemBicScore(data, true));
+            search.setKnowledge(knowledge);
+            return search.search();
+        });
+        searches.put("BOSS-MAG Descent, exact score, mark changes", (data, knowledge) -> {
+            BossMagDescent search = new BossMagDescent(data);
+            search.setMarkChangeMargin(0.0);
             search.setKnowledge(knowledge);
             return search.search();
         });
