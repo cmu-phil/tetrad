@@ -117,7 +117,7 @@ package edu.cmu.tetrad.search.harness;
 
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
-import edu.cmu.tetrad.search.FcitSl;
+import edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations;
 import edu.cmu.tetrad.search.score.GraphScore;
 import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MagToPag;
@@ -751,7 +751,10 @@ public final class PhantomKernelEnumerator11 {
 
         Graph terminal;
         try {
-            FcitSl fcit = new FcitSl(test, scoreObj);
+            // 2026-12-08: the search class FcitSl was removed. This now runs FcitSlKeepKnowledgeOrientations,
+            // the class behind FCIT-SL, which differs from it in how knowledge is kept. Results on record from
+            // before this date are of FcitSl. Wherever this file says FcitSl, read the class named here.
+            FcitSlKeepKnowledgeOrientations fcit = new FcitSlKeepKnowledgeOrientations(test, scoreObj);
             fcit.setKnowledge(new Knowledge());
             fcit.setExcludeSelectionBias(EXCLUDE_SELECTION_BIAS);
             fcit.setCompleteRuleSetUsed(true);

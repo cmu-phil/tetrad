@@ -44,7 +44,8 @@ import static edu.cmu.tetrad.search.utils.SearchCancellation.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * FCIT-SL-SCORE-CHECK: {@link FcitSl} with a MAG SCORE CHECK on every candidate the search adjudicates.
+ * FCIT-SL-SCORE-CHECK: {@code FcitSl} (removed in Tetrad 8.0.1; see {@link FcitSlKeepKnowledgeOrientations}) with
+ * a MAG SCORE CHECK on every candidate the search adjudicates.
  * <p>
  * FCIT-SL searches within (and, in escape mode, beyond) the Markov equivalence class for a representative MAG that
  * can host a proposed deletion, and commits the first candidate that clears its structural gates. This class adds
@@ -66,11 +67,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * FAIL-SOFT. When the score cannot be computed (no covariance available, an undirected selection edge that RICF
  * cannot fit, a singular covariance, a non-finite likelihood), the candidate is judged by the structural gates
- * alone, exactly as in {@link FcitSl}. A missing score is never read as a rejection: doing so would silently
+ * alone, exactly as in {@code FcitSl}. A missing score is never read as a rejection: doing so would silently
  * disable all deletion on any dataset RICF cannot fit.
  *
  * @author josephramsey
- * @see FcitSl
+ * @see FcitSlKeepKnowledgeOrientations
  */
 public final class FcitSlScoreCheck implements IGraphSearch {
     /**
@@ -1143,7 +1144,7 @@ public final class FcitSlScoreCheck implements IGraphSearch {
     }
 
     /**
-     * Sets whether the MAG score check is applied. With this false the class reproduces {@link FcitSl} exactly.
+     * Sets whether the MAG score check is applied. With this false the class reproduces {@code FcitSl} exactly.
      *
      * @param useScoreCheck True to apply the check.
      */

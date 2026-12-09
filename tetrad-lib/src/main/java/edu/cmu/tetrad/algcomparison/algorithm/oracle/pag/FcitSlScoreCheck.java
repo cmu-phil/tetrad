@@ -54,8 +54,8 @@ import java.util.List;
  * adjudicates. A candidate that clears FCIT-SL's structural gates is committed only if the MAG it yields does not
  * decrease the RICF Gaussian BIC relative to the currently committed model.
  * <p>
- * NOTE that this wrapper runs {@link edu.cmu.tetrad.search.FcitSlScoreCheck}, which forks
- * {@link edu.cmu.tetrad.search.FcitSl}, whereas the FCIT-SL wrapper runs FcitSlKeepKnowledgeOrientations. Those two
+ * NOTE that this wrapper runs {@link edu.cmu.tetrad.search.FcitSlScoreCheck}, which forks the search class
+ * {@code FcitSl} (removed in Tetrad 8.0.1), whereas the FCIT-SL wrapper runs FcitSlKeepKnowledgeOrientations. Those two
  * differ only in the knowledge-certification stage and are identical when the knowledge is empty, so a comparison
  * of the two wrappers isolates the score check as long as no background knowledge is set.
  *

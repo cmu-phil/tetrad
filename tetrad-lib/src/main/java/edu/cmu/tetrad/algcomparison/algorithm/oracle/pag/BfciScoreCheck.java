@@ -26,19 +26,12 @@ import edu.cmu.tetrad.algcomparison.score.ScoreWrapper;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.algcomparison.utils.TakesIndependenceWrapper;
 import edu.cmu.tetrad.algcomparison.utils.TakesScoreWrapper;
-import edu.cmu.tetrad.annotation.AlgType;
-import edu.cmu.tetrad.annotation.Bootstrapping;
-import edu.cmu.tetrad.annotation.Experimental;
 import edu.cmu.tetrad.data.DataModel;
-import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.DataType;
-import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
-import edu.cmu.tetrad.search.utils.TsUtils;
 import edu.cmu.tetrad.util.Parameters;
-import edu.cmu.tetrad.util.Params;
 
 import java.io.Serial;
 import java.util.ArrayList;
@@ -46,24 +39,23 @@ import java.util.List;
 
 
 /**
- * EXPERIMENTAL: BFCI with a per-removal RICF-BIC score check ("tests propose, scores dispose"). Identical to
- * {@link Bfci} except that on the gated path every candidate edge removal (single or joint) must, in addition to
- * passing the PAG legality certificate, not decrease the BIC of the RICF-fitted Gaussian MAG implied by the
- * candidate graph. See {@link edu.cmu.tetrad.search.BfciScoreCheck} for the semantics, the fail-soft contract, and
- * the invariance argument for scoring the Zhang MAG.
+ * BFCI-Score-Check, an experimental BFCI with a score check on each removal; its search class was removed in Tetrad
+ * 8.0.1.
  * <p>
- * The score check's penalty discount is its own parameter, {@link Params#SCORE_CHECK_PENALTY_DISCOUNT} (default 1,
- * the classical BIC test), independent of {@link Params#PENALTY_DISCOUNT}, which the initializer score wrapper
- * (e.g., SEM BIC for BOSS) reads. The two can therefore be set separately from the interface and from
- * algcomparison.
+ * <b>Backward compatibility only, and not runnable.</b> This class was never listed in the algorithm chooser of a
+ * release. It is retained under its original name, with its fields and its serial version, so that a session that
+ * refers to it by this class name still loads: without it the whole session fails to open, not merely this box.
+ * <p>
+ * The search class it wrapped no longer exists, so running it throws {@link UnsupportedOperationException} with an
+ * explanation rather than returning a graph that was computed some other way. A restored session opens, shows
+ * whatever graph it had stored, and reports the removal if the search is re-run. BFCI ({@link Bfci}) with its
+ * correctness option set to 2, the score step, is the current form of this idea.
  *
  * @author josephramsey
  * @version $Id: $Id
  */
-//// Hidden from the interface on 2026-10-21 (no @Algorithm annotation): kept only so that saved sessions
-// that used it still load. The shipping BFCI is now this formulation; see edu.cmu.tetrad.search.StarFci.
-//@Bootstrapping
-//@Experimental
+// Off the interface (no @Algorithm annotation), and since Tetrad 8.0.1 a stub: kept only so that saved sessions
+// that refer to it still load.
 public class BfciScoreCheck extends AbstractBootstrapAlgorithm implements Algorithm, TakesScoreWrapper,
         TakesIndependenceWrapper, AcceptsKnowledge, ReturnsBootstrapGraphs,
         TakesCovarianceMatrix, LatentStructureAlgorithm {
@@ -110,61 +102,18 @@ public class BfciScoreCheck extends AbstractBootstrapAlgorithm implements Algori
     }
 
     /**
-     * Runs the search algorithm using the given dataset and parameters and returns the resulting graph.
+     * Always throws, because the search class this wrapper ran was removed in Tetrad 8.0.1.
      *
-     * @param dataModel  the data model to run the search on
-     * @param parameters the parameters used for the search algorithm
-     * @return the graph resulting from the search algorithm
+     * @param dataModel  ignored
+     * @param parameters ignored
+     * @return never returns
      */
     @Override
-    public Graph runSearch(DataModel dataModel, Parameters parameters) throws InterruptedException {
-        if (parameters.getInt(Params.TIME_LAG) > 0) {
-            if (!(dataModel instanceof DataSet dataSet)) {
-                throw new IllegalArgumentException("Expecting a data set for time lagging.");
-            }
-
-            DataSet timeSeries = TsUtils.createLagData(dataSet, parameters.getInt(Params.TIME_LAG), knowledge);
-            if (dataSet.getName() != null) {
-                timeSeries.setName(dataSet.getName());
-            }
-            dataModel = timeSeries;
-            knowledge = timeSeries.getKnowledge();
-        }
-
-        edu.cmu.tetrad.search.BfciScoreCheck search = new edu.cmu.tetrad.search.BfciScoreCheck(
-                this.test.getTest(dataModel, parameters), this.score.getScore(dataModel, parameters));
-
-        boolean parallelized = parameters.getBoolean(Params.PARALLELIZED);
-
-        search.setBossUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
-        search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
-        search.setMaxPossibleDsepPathLength(parameters.getInt(Params.MAX_POSSIBLE_SEP_PATH_LENGTH));
-        search.setCompleteRuleSetUsed(parameters.getBoolean(Params.COMPLETE_RULE_SET_USED));
-        search.setDepth(parameters.getInt(Params.DEPTH));
-        search.setParallelized(parallelized);
-        search.setNumThreads(parallelized ? 1 : Runtime.getRuntime().availableProcessors());
-        search.setDoLegalityGating(parameters.getBoolean(Params.DO_LEGALITY_GATING));
-        search.setUseMaxP(parameters.getBoolean(Params.USE_MAX_P_HEURISTIC));
-        search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
-        search.setLvHeuristicOnly(parameters.getBoolean(Params.LV_HEURISTIC_ONLY));
-        search.setUsePossibleDsep(parameters.getBoolean(Params.DO_POSSIBLE_DSEP));
-        search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-
-        // Score check configuration. The gate's penalty discount is its own parameter (default 1, the
-        // classical BIC test), decoupled from the initializer score's penaltyDiscount.
-        search.setScoreCheckPenaltyDiscount(parameters.getDouble(Params.SCORE_CHECK_PENALTY_DISCOUNT));
-
-        // Hand the score check its covariance directly when the data model provides one; otherwise the search
-        // class resolves it lazily from the test or its data.
-        if (dataModel instanceof ICovarianceMatrix icm) {
-            search.setCovarianceMatrix(icm);
-        }
-
-        search.setKnowledge(knowledge);
-
-        search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
-
-        return search.search();
+    public Graph runSearch(DataModel dataModel, Parameters parameters) {
+        throw new UnsupportedOperationException("BFCI-Score-Check was removed in Tetrad 8.0.1 and cannot be re-run. This "
+                                                + "class exists only so that sessions saved by earlier versions "
+                                                + "still open; the graph stored in the session is unaffected. "
+                                                + "Use BFCI with correctness option 2 (the score step).");
     }
 
     /**
@@ -186,8 +135,7 @@ public class BfciScoreCheck extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public String getDescription() {
-        return "BFCI-Score-Check (BFCI with per-removal RICF-BIC score check) using " + this.test.getDescription()
-                + " and " + this.score.getDescription();
+        return "BFCI-Score-Check (removed in Tetrad 8.0.1; retained so that older sessions load, not runnable)";
     }
 
     /**
@@ -197,7 +145,7 @@ public class BfciScoreCheck extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public DataType getDataType() {
-        return this.test.getDataType();
+        return DataType.Mixed;
     }
 
     /**
@@ -207,27 +155,7 @@ public class BfciScoreCheck extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public List<String> getParameters() {
-        List<String> params = new ArrayList<>();
-
-        params.add(Params.USE_BES_DEFAULT_TRUE);
-        params.add(Params.MAX_DISCRIMINATING_PATH_LENGTH);
-        params.add(Params.MAX_POSSIBLE_SEP_PATH_LENGTH);
-        params.add(Params.COMPLETE_RULE_SET_USED);
-        params.add(Params.DEPTH);
-        params.add(Params.TIME_LAG);
-        params.add(Params.DO_LEGALITY_GATING);
-        params.add(Params.USE_MAX_P_HEURISTIC);
-        params.add(Params.EXCLUDE_SELECTION_BIAS);
-        params.add(Params.LV_HEURISTIC_ONLY);
-        params.add(Params.DO_POSSIBLE_DSEP);
-        params.add(Params.SCORE_CHECK_PENALTY_DISCOUNT);
-        params.add(Params.PARALLELIZED);
-        params.add(Params.VERBOSE);
-
-        // Parameters
-        params.add(Params.NUM_STARTS);
-
-        return params;
+        return new ArrayList<>();
     }
 
 

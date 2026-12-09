@@ -23,7 +23,6 @@ package edu.cmu.tetrad.test;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.RandomGraph;
-import edu.cmu.tetrad.search.FcitSl;
 import edu.cmu.tetrad.search.FcitSl2;
 import edu.cmu.tetrad.search.score.GraphScore;
 import edu.cmu.tetrad.search.test.MsepTest;
@@ -33,7 +32,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 /**
- * Pins the guided witness construction generator in {@link FcitSl} to the class-walk
+ * Pins the guided witness construction generator in {@link FcitSl2} to the class-walk
  * default: on oracle problems with latents, the guided generator (with and without the
  * legacy fallback) must return exactly the same PAG as the default configuration.
  * Deterministic seeds; oracle tests, so any disagreement is a correctness regression

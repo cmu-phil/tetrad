@@ -41,8 +41,9 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * confounding leaves in such a CPDAG, by gated single removals with sepset RE-SELECTION, followed by a saturating
  * joint-removal step (on by default; see {@link #setUseSaturatingStep(boolean)}).
  * <p>
- * HISTORY. This formulation replaced the original *-FCI implementation on 2026-10-21; the original is preserved
- * verbatim as {@link StarFciOriginal} (off the interface). The original froze the FIRST test-confirmed separating
+ * HISTORY. This formulation replaced the original *-FCI implementation on 2026-10-21. The original was kept for a
+ * time as {@code StarFciOriginal} and removed in Tetrad 8.0.1; it is in the source of release 8.0.0. It froze
+ * the FIRST test-confirmed separating
  * set found for a pair and gated single removals on that one sepset; when the frozen sepset's induced
  * re-orientation is illegal, the pair deadlocks, and its saturating Pass 3 exists to clear such deadlocks by
  * joint removal. This class instead keeps scanning: when a candidate separating set is gate-rejected, the NEXT
@@ -64,9 +65,9 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * no other source of orientation. S is TOTAL on nonadjacencies throughout: it is seeded from the DAG
  * representative D of the BOSS CPDAG (for each nonadjacent pair, PA(a) or PA(b), whichever d-separates in D;
  * these entries reproduce exactly D's unshielded colliders), and every removal overwrites one entry. This is
- * the same seeding and projection as {@link StarFciC}; the two classes differ only in the removal schedule
- * (re-selection plus a final saturating step here; frozen sepsets plus a saturating step there), so StarFciC
- * stands to this class as an optimization.
+ * the same seeding and projection as the experimental {@code StarFciC} (removed in Tetrad 8.0.1); the two classes
+ * differed only in the removal schedule (re-selection plus a final saturating step here; frozen sepsets plus a
+ * saturating step there), so StarFciC stood to this class as an optimization.
  * <pre>
  * G0 &lt;- BOSS CPDAG;  D &lt;- DAG representative of G0
  * S &lt;- { (a,b) -&gt; PA_D(a) or PA_D(b), the one d-separating a,b in D : a,b nonadjacent in D }
@@ -108,7 +109,7 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * (-1), subsets of possible-D-SEP pools are capped at size {@value #DSEP_DEPTH_CLAMP}.
  * <p>
  * This class is configured to respect knowledge of forbidden and required edges, including knowledge of
- * temporal tiers, by the same modulo-knowledge certificate as {@link StarFciOriginal}.
+ * temporal tiers, by the modulo-knowledge certificate.
  * <p>
  * CORRECTNESS WARRANT (2026-11-08). Two further gates, developed in the {@code BfciBryan} and
  * {@code BfciBryanScore} forks of this class and merged back here, may be placed after the legality certificate
@@ -150,13 +151,12 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * @see Gfci
  * @see GraspFci
  * @see SpFci
- * @see StarFciOriginal
  */
 public abstract class StarFci implements IGraphSearch {
 
     /**
      * Cap on the subset size searched over possible-D-SEP pools in Pass 2 when the global {@code depth} is
-     * unlimited (-1), as in {@link StarFciOriginal}.
+     * unlimited (-1), as in the original *-FCI implementation.
      */
     private static final int DSEP_DEPTH_CLAMP = 4;
     /**
@@ -697,8 +697,7 @@ public abstract class StarFci implements IGraphSearch {
      * and did not survive a recheck without them.
      * <p>
      * Only tiers are consulted. A forbidden edge z --&gt; a outside the tiers does not make z a non-ancestor of a.
-     * A variable in no tier is never excluded. Static and package-private so that the reference forks
-     * {@link BfciBryan} and {@link BfciBryanScore} build the same pools.
+     * A variable in no tier is never excluded.
      */
     static boolean laterThanBoth(Knowledge knowledge, Node z, Node a, Node b) {
         return !knowledge.isEmpty()
@@ -707,7 +706,7 @@ public abstract class StarFci implements IGraphSearch {
     }
 
     /**
-     * The full from-scratch projection of the sepset map, verbatim from {@link StarFciC}: reorient everything to
+     * The full from-scratch projection of the sepset map: reorient everything to
      * circles, apply background knowledge, stamp a collider at every unshielded triple x-y-z with y not in
      * S(x,z) -- the map is total on nonadjacencies, and the CPDAG is NOT consulted -- then run the FCI
      * final-orientation rules with R4 reading S. ({@code cpdag} is retained in the signature for symmetry with

@@ -50,8 +50,8 @@ public final class FcitZmOracleSpotCheck {
             usable++;
 
             if (exact(runFcit(trueMag), truePag, observed)) fcitExact++;
-            if (exact(runZm(trueMag, FcitZm.COMMIT_ROUTE.PAG), truePag, observed)) zmPagExact++;
-            if (exact(runZm(trueMag, FcitZm.COMMIT_ROUTE.MAG), truePag, observed)) zmMagExact++;
+            if (exact(runZm(trueMag, FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE.PAG), truePag, observed)) zmPagExact++;
+            if (exact(runZm(trueMag, FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE.MAG), truePag, observed)) zmMagExact++;
         }
 
         System.out.println("models usable        : " + usable);
@@ -85,9 +85,12 @@ public final class FcitZmOracleSpotCheck {
         }
     }
 
-    private static Graph runZm(Graph trueMag, FcitZm.COMMIT_ROUTE route) {
+    private static Graph runZm(Graph trueMag, FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE route) {
         try {
-            FcitZm f = new FcitZm(new MsepTest(new EdgeListGraph(trueMag)),
+            // 2026-12-08: the search class FcitZm was removed. This now runs FcitZmKeepKnowledgeOrientations,
+            // the class behind FCIT-ZM, which differs from it in how knowledge is kept. Results on record from
+            // before this date are of FcitZm. Wherever this file says FcitZm, read the class named here.
+            FcitZmKeepKnowledgeOrientations f = new FcitZmKeepKnowledgeOrientations(new MsepTest(new EdgeListGraph(trueMag)),
                     new GraphScore(new EdgeListGraph(trueMag)));
             f.setKnowledge(new Knowledge());
             f.setCompleteRuleSetUsed(true);

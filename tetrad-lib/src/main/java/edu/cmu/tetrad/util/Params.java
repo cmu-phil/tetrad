@@ -2136,8 +2136,8 @@ public final class Params {
     public static final String USE_SATURATING_STEP = "useSaturatingStep";
     /**
      * Constant <code>REQUIRE_IMAP_STATES="requireImapStates"</code>. Experimental, BFCI-Bryan: require every
-     * state the legality gate accepts to also be an I-map of the independence test (see
-     * {@link edu.cmu.tetrad.search.BfciBryan#setRequireImapStates(boolean)}); also used by FCIT. Default true as a
+     * state the legality gate accepts to also be an I-map of the independence test (the search class
+     * {@code BfciBryan} that first had it was removed in Tetrad 8.0.1); also used by FCIT. Default true as a
      * parameter (the search classes' own field defaults are unchanged, for the harnesses). In both wrappers the
      * saturating step runs iff this is off.
      */

@@ -46,8 +46,8 @@ import java.util.List;
 /**
  * BFCI-Bryan: BOSS followed by the from-scratch, sepset-map-as-state formulation of the gated StarFCI
  * extra-edge-removal step, with sepset RE-SELECTION (a gate-rejected separating set does not retire the pair;
- * the next separating set is tried) and NO saturating step. Experimental arm for comparison against BFCI; see
- * {@link edu.cmu.tetrad.search.BfciBryan} for the algorithm and its disclosed costs.
+ * the next separating set is tried) and NO saturating step. Experimental arm for comparison against BFCI. The
+ * search class of the same name was removed in Tetrad 8.0.1; see {@link edu.cmu.tetrad.search.StarFci}.
  *
  * @author bryanandrews
  * @author josephramsey

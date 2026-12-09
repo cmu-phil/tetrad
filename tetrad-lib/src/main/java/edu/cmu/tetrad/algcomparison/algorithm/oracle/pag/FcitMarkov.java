@@ -26,23 +26,12 @@ import edu.cmu.tetrad.algcomparison.score.ScoreWrapper;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.algcomparison.utils.TakesIndependenceWrapper;
 import edu.cmu.tetrad.algcomparison.utils.TakesScoreWrapper;
-import edu.cmu.tetrad.annotation.AlgType;
-import edu.cmu.tetrad.annotation.Bootstrapping;
-import edu.cmu.tetrad.annotation.Experimental;
 import edu.cmu.tetrad.data.DataModel;
-import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.DataType;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
-import edu.cmu.tetrad.search.score.Score;
-import edu.cmu.tetrad.search.test.CachedIndependenceQueries;
-import edu.cmu.tetrad.search.test.IndependenceTest;
-import edu.cmu.tetrad.search.test.MsepTest;
-import edu.cmu.tetrad.search.utils.TsUtils;
 import edu.cmu.tetrad.util.Parameters;
-import edu.cmu.tetrad.util.Params;
-import edu.cmu.tetrad.util.TetradLogger;
 
 import java.io.Serial;
 import java.util.ArrayList;
@@ -50,19 +39,27 @@ import java.util.List;
 
 
 /**
- * This class represents the FCI Targeted Testing (FCIT) algorithm, which is variant of the *-FCI algorithm for learning
- * causal structures from observational data using the BOSS algorithm as an initial CPDAG and using all score-based
- * steps afterward.
+ * FCIT-Markov, an experimental FCIT with a Markov-preservation gate; its search class was removed in Tetrad 8.0.1.
+ * <p>
+ * <b>Backward compatibility only, and not runnable.</b> This class was never listed in the algorithm chooser of a
+ * release. It is retained under its original name, with its fields and its serial version, so that a session that
+ * refers to it by this class name still loads: without it the whole session fails to open, not merely this box.
+ * <p>
+ * The search class it wrapped no longer exists, so running it throws {@link UnsupportedOperationException} with an
+ * explanation rather than returning a graph that was computed some other way. A restored session opens, shows
+ * whatever graph it had stored, and reports the removal if the search is re-run. FCIT-MC
+ * ({@link FcitMarkovChecked}) is the current algorithm of this kind.
  *
  * @author josephramsey
+ * @version $Id: $Id
  */
+// Off the interface (no @Algorithm annotation), and since Tetrad 8.0.1 a stub: kept only so that saved sessions
+// that refer to it still load.
 //@edu.cmu.tetrad.annotation.Algorithm(
 //        name = "FCIT-Markov",
 //        command = "FCIT-Markov",
 //        algoType = AlgType.allow_latent_common_causes
 //)
-//@Bootstrapping
-//@Experimental
 public class FcitMarkov extends AbstractBootstrapAlgorithm implements Algorithm, TakesScoreWrapper, TakesIndependenceWrapper,
         AcceptsKnowledge, ReturnsBootstrapGraphs, TakesCovarianceMatrix, LatentStructureAlgorithm {
 
@@ -120,80 +117,18 @@ public class FcitMarkov extends AbstractBootstrapAlgorithm implements Algorithm,
     }
 
     /**
-     * Runs the search algorithm to find a graph structure based on a given data model and parameters.
+     * Always throws, because the search class this wrapper ran was removed in Tetrad 8.0.1.
      *
-     * @param dataModel  The data model to use for the search algorithm.
-     * @param parameters The parameters to configure the search algorithm.
-     * @return The resulting graph structure.
-     * @throws IllegalArgumentException if the time lag is greater than 0 and the data model is not an instance of
-     *                                  DataSet.
+     * @param dataModel  ignored
+     * @param parameters ignored
+     * @return never returns
      */
     @Override
-    public Graph runSearch(DataModel dataModel, Parameters parameters) throws InterruptedException {
-        if (parameters.getInt(Params.TIME_LAG) > 0) {
-            if (!(dataModel instanceof DataSet dataSet)) {
-                throw new IllegalArgumentException("Expecting a dataset for time lagging.");
-            }
-
-            DataSet timeSeries = TsUtils.createLagData(dataSet, parameters.getInt(Params.TIME_LAG), knowledge);
-            if (dataSet.getName() != null) {
-                timeSeries.setName(dataSet.getName());
-            }
-            dataModel = timeSeries;
-            knowledge = timeSeries.getKnowledge();
-        }
-
-        IndependenceTest test = this.test.getTest(dataModel, parameters);
-        Score score = this.score.getScore(dataModel, parameters);
-
-        // Oracle input with a BOSS start is supported since 2026-10-10 (Boss accepts a GraphScore and scores a
-        // permutation by the edge count of its grow-shrink DAG; see Boss and TestBossOracle). The one caveat is
-        // BOSS's own: with an m-separation oracle, the BES step is what guarantees that the CPDAG of the true DAG
-        // is returned, so warn if it has been turned off rather than refuse the run.
-        if (test instanceof MsepTest && parameters.getInt(Params.FCIT_STARTS_WITH) == 1
-            && !parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE)) {
-            TetradLogger.getInstance().log("FCIT with a d-separation oracle and a BOSS start: the BES step is off, "
-                                           + "so BOSS is not guaranteed to return the CPDAG of the true DAG; turn "
-                                           + "useBes on for an exact oracle run.");
-        }
-
-        test = new CachedIndependenceQueries(test);
-        edu.cmu.tetrad.search.FcitMarkov search = new edu.cmu.tetrad.search.FcitMarkov(test, score);
-
-        // BOSS
-        search.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
-        search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
-        search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
-
-        // FCIT
-        search.setCompleteRuleSetUsed(parameters.getBoolean(Params.COMPLETE_RULE_SET_USED));
-        search.setDepth(parameters.getInt(Params.DEPTH));
-        search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
-        search.setRbRadius(parameters.getInt(Params.RB_RADIUS));
-        search.setRecursiveDepth(parameters.getInt(Params.RECURSIVE_DEPTH));
-        search.setTimeout(parameters.getLong(Params.TEST_TIMEOUT));
-
-        search.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
-
-        search.setGraspUseRaskuttiUhler(parameters.getBoolean(Params.GRASP_USE_RASKUTTI_UHLER));
-
-        if (parameters.getInt(Params.FCIT_STARTS_WITH) == 1) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitMarkov.START_WITH.BOSS);
-        } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 2) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitMarkov.START_WITH.GRASP);
-        } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 3) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitMarkov.START_WITH.SP);
-        } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 4) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitMarkov.START_WITH.COMPLETE_GRAPH);
-        } else {
-            throw new IllegalArgumentException("Unknown start with option: " + parameters.getInt(Params.FCIT_STARTS_WITH));
-        }
-
-        // General
-        search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-        search.setKnowledge(this.knowledge);
-
-        return search.search();
+    public Graph runSearch(DataModel dataModel, Parameters parameters) {
+        throw new UnsupportedOperationException("FCIT-Markov was removed in Tetrad 8.0.1 and cannot be re-run. This "
+                                                + "class exists only so that sessions saved by earlier versions "
+                                                + "still open; the graph stored in the session is unaffected. "
+                                                + "Use FCIT-MC.");
     }
 
     /**
@@ -215,7 +150,7 @@ public class FcitMarkov extends AbstractBootstrapAlgorithm implements Algorithm,
      */
     @Override
     public String getDescription() {
-        return "FCIT-Markov (FCI Targeted Testing Markov) using "+ this.test.getDescription() + " and " + this.score.getDescription();
+        return "FCIT-Markov (removed in Tetrad 8.0.1; retained so that older sessions load, not runnable)";
     }
 
     /**
@@ -225,7 +160,7 @@ public class FcitMarkov extends AbstractBootstrapAlgorithm implements Algorithm,
      */
     @Override
     public DataType getDataType() {
-        return this.score.getDataType();
+        return DataType.Mixed;
     }
 
     /**
@@ -235,32 +170,7 @@ public class FcitMarkov extends AbstractBootstrapAlgorithm implements Algorithm,
      */
     @Override
     public List<String> getParameters() {
-        List<String> params = new ArrayList<>();
-
-        // BOSS
-        params.add(Params.USE_BES_DEFAULT_TRUE);
-        params.add(Params.USE_DATA_ORDER);
-        params.add(Params.NUM_STARTS);
-
-        // GRaSP (used only when starting with GRaSP)
-        params.add(Params.GRASP_USE_RASKUTTI_UHLER);
-
-        // FCIT
-        params.add(Params.FCIT_STARTS_WITH);
-        params.add(Params.COMPLETE_RULE_SET_USED);
-        params.add(Params.DEPTH);
-        params.add(Params.MAX_DISCRIMINATING_PATH_LENGTH);
-        params.add(Params.RB_RADIUS);
-        params.add(Params.RECURSIVE_DEPTH);
-        params.add(Params.TEST_TIMEOUT);
-
-        // General
-        params.add(Params.TIME_LAG);
-        params.add(Params.TIME_LAG_REPLICATING_GRAPH);
-
-        params.add(Params.VERBOSE);
-
-        return params;
+        return new ArrayList<>();
     }
 
     /**

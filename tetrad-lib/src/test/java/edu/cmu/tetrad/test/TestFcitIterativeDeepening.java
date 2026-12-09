@@ -8,7 +8,6 @@ import edu.cmu.tetrad.graph.GraphTransforms;
 import edu.cmu.tetrad.graph.RandomGraph;
 import edu.cmu.tetrad.search.Fcit;
 import edu.cmu.tetrad.search.Fcit2;
-import edu.cmu.tetrad.search.FcitZm;
 import edu.cmu.tetrad.search.FcitZm2;
 import edu.cmu.tetrad.search.score.SemBicScore;
 import edu.cmu.tetrad.search.test.IndTestFisherZ;
@@ -22,7 +21,8 @@ import java.util.Locale;
 
 /**
  * Empirical comparison of the single-pass main loop against the iterative-deepening
- * schedule, for {@link Fcit} and {@link FcitZm}.
+ * schedule, for FCIT and FCIT-ZM, in the experimental copies {@link Fcit2} and {@link FcitZm2} that carry the
+ * schedule.
  *
  * <p>Each replication generates a random DAG with latent confounders, simulates
  * linear-Gaussian data, restricts to the measured variables, and runs the same

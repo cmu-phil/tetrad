@@ -121,7 +121,7 @@ package edu.cmu.tetrad.search.harness;
 
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
-import edu.cmu.tetrad.search.FcitZm;
+import edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations;
 import edu.cmu.tetrad.search.score.GraphScore;
 import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MagToPag;
@@ -172,7 +172,7 @@ public final class PhantomKernelEnumerator14 {
      * directly. The legality gate is identical either way, so a route difference in the
      * verdict is a fact about the projection, not the gate -- run both.
      */
-    private static FcitZm.COMMIT_ROUTE COMMIT_ROUTE = FcitZm.COMMIT_ROUTE.MAG;
+    private static FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE COMMIT_ROUTE = FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE.MAG;
 
     /** Applied consistently to the enumeration projections AND FcitZm (see header). */
     private static final boolean EXCLUDE_SELECTION_BIAS = true;
@@ -243,7 +243,7 @@ public final class PhantomKernelEnumerator14 {
         if (args.length > 2) NUM_LATENT = Integer.parseInt(args[2]);
         if (args.length > 3) OBS        = Integer.parseInt(args[3]);
         String violationLogPath = (args.length > 4) ? args[4] : "pke14_violations.log";
-        if (args.length > 7) COMMIT_ROUTE = FcitZm.COMMIT_ROUTE.valueOf(args[7].toUpperCase());
+        if (args.length > 7) COMMIT_ROUTE = FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE.valueOf(args[7].toUpperCase());
 
         boolean dagSweep = MODE.startsWith("dag");
         if (dagSweep) OBS = N - NUM_LATENT;
@@ -782,7 +782,10 @@ public final class PhantomKernelEnumerator14 {
 
         Graph terminal;
         try {
-            FcitZm fcit = new FcitZm(test, scoreObj);
+            // 2026-12-08: the search class FcitZm was removed. This now runs FcitZmKeepKnowledgeOrientations,
+            // the class behind FCIT-ZM, which differs from it in how knowledge is kept. Results on record from
+            // before this date are of FcitZm. Wherever this file says FcitZm, read the class named here.
+            FcitZmKeepKnowledgeOrientations fcit = new FcitZmKeepKnowledgeOrientations(test, scoreObj);
             fcit.setKnowledge(new Knowledge());
             fcit.setExcludeSelectionBias(EXCLUDE_SELECTION_BIAS);
             fcit.setCompleteRuleSetUsed(true);

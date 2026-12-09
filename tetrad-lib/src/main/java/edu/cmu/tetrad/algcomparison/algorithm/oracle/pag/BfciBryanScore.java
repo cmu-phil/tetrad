@@ -46,8 +46,8 @@ import java.util.List;
  * BFCI-Bryan-Score: BFCI-Bryan (sepset re-selection under the legality gate) with a scoring step: a legal
  * candidate is committed only if the RICF Gaussian BIC of its MAG strictly improves on the committed model's,
  * following Bryan Andrews's "BFCI-Bryan with scoring" pseudocode. Continuous data only; the score must be
- * SEM BIC (the MAG score takes its penalty discount and covariance from it, so the two are on one scale). See
- * {@link edu.cmu.tetrad.search.BfciBryanScore} for the algorithm and what the score step does and does not buy.
+ * SEM BIC (the MAG score takes its penalty discount and covariance from it, so the two are on one scale). The
+ * search class of the same name was removed in Tetrad 8.0.1; see {@link edu.cmu.tetrad.search.StarFci}.
  *
  * @author bryanandrews
  * @author josephramsey
