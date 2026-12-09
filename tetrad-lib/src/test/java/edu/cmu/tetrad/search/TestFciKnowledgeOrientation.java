@@ -243,13 +243,13 @@ public class TestFciKnowledgeOrientation {
                 g = a.search();
             }
             case 1 -> {
-                FcitZmKeepKnowledgeOrientations a = new FcitZmKeepKnowledgeOrientations(test, score);
+                FcitZm a = new FcitZm(test, score);
                 a.setKnowledge(k);
                 a.setExcludeSelectionBias(flag);
                 g = a.search();
             }
             default -> {
-                FcitSlKeepKnowledgeOrientations a = new FcitSlKeepKnowledgeOrientations(test, score);
+                FcitSl a = new FcitSl(test, score);
                 a.setKnowledge(k);
                 a.setExcludeSelectionBias(flag);
                 g = a.search();

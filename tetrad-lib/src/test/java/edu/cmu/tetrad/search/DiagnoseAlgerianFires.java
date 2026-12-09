@@ -249,10 +249,10 @@ public final class DiagnoseAlgerianFires {
         IndTestFisherZ test = new IndTestFisherZ(data, 0.01);
         SemBicScore score = new SemBicScore(new CovarianceMatrix(data));
         score.setPenaltyDiscount(2);
-        // 2026-12-08: the search class FcitSl was removed. This now runs FcitSlKeepKnowledgeOrientations,
-        // the class behind FCIT-SL, which differs from it in how knowledge is kept. Results on record from
-        // before this date are of FcitSl. Wherever this file says FcitSl, read the class named here.
-        FcitSlKeepKnowledgeOrientations s = new FcitSlKeepKnowledgeOrientations(test, score);
+        // 2026-12-08 and 12-09: the class that was named FcitSl when this was written was removed, and
+        // FcitSlKeepKnowledgeOrientations, the class behind FCIT-SL, was given the name. The two differ in
+        // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
+        FcitSl s = new FcitSl(test, score);
         return s.search();
     }
 }

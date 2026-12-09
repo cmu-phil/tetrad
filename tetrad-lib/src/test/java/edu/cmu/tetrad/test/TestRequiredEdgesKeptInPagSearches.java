@@ -33,8 +33,8 @@ import edu.cmu.tetrad.search.Bfci;
 import edu.cmu.tetrad.search.BossMagDescent;
 import edu.cmu.tetrad.search.Fci;
 import edu.cmu.tetrad.search.Fcit;
-import edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations;
-import edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations;
+import edu.cmu.tetrad.search.FcitSl;
+import edu.cmu.tetrad.search.FcitZm;
 import edu.cmu.tetrad.search.Gfci;
 import edu.cmu.tetrad.search.GraspFci;
 import edu.cmu.tetrad.search.Rfci;
@@ -131,13 +131,13 @@ public class TestRequiredEdgesKeptInPagSearches {
             return search.search();
         });
         searches.put("FCIT-ZM", (data, knowledge) -> {
-            FcitZmKeepKnowledgeOrientations search = new FcitZmKeepKnowledgeOrientations(
+            FcitZm search = new FcitZm(
                     new IndTestFisherZ(data, 0.05), new SemBicScore(data, true));
             search.setKnowledge(knowledge);
             return search.search();
         });
         searches.put("FCIT-SL", (data, knowledge) -> {
-            FcitSlKeepKnowledgeOrientations search = new FcitSlKeepKnowledgeOrientations(
+            FcitSl search = new FcitSl(
                     new IndTestFisherZ(data, 0.05), new SemBicScore(data, true));
             search.setKnowledge(knowledge);
             return search.search();

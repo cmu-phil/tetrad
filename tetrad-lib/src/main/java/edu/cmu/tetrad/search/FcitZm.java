@@ -72,19 +72,23 @@ import java.util.concurrent.ConcurrentHashMap;
  * here therefore recalls that seed collider set rather than recomputing colliders from the
  * current graph, which could re-derive marks stamped unsoundly at an earlier step.
  *
+ * <p><b>NAME.</b> Until Tetrad 8.0.1 this class was named {@code FcitZmKeepKnowledgeOrientations}. Its
+ * present name then belonged to the class it was derived from, which kept no knowledge orientations
+ * and was removed in 8.0.1. Below, "the earlier class" means that removed class.
+ *
  * <p><b>KEEP-KNOWLEDGE VARIANT.</b> This is the knowledge-orientation-keeping variant of the
- * repaired FcitZm, parallel to StarFciKeepKnowledgeOrientations, FcitKeepKnowledgeOrientations
- * and FcitSlKeepKnowledgeOrientations. Two things differ from those, both consequences of this
+ * earlier class (as repaired), parallel to the knowledge-keeping variants once made of *-FCI, FCIT
+ * and FCIT-SL. Two things differ from those, both consequences of this
  * algorithm's MAG-side gate:
  * <ol>
  *   <li><b>No certificate change is needed.</b> The other variants had to weaken a strict
  *       PAG-legality certificate (whose final step is exact equality with the canonical PAG of
  *       the implied Zhang MAG) to equality MODULO knowledge, because knowledge marks beyond
- *       the invariant marks always failed that equality. FcitZm gates on
+ *       the invariant marks always failed that equality. FCIT-ZM gates on
  *       {@code PagLegalityCheck.isLegalMag} of the candidate Zhang MAG instead, and a
  *       knowledge-refined PAG still implies a legal MAG -- the MAG completion orients
  *       everything regardless. So the gate admits knowledge marks as it stands, and both
- *       commit gates here are left exactly as in the repaired FcitZm.</li>
+ *       commit gates here are left exactly as in the earlier class.</li>
  *   <li><b>The whole fix is orientation plumbing.</b> Knowledge entered only through the
  *       initial knowledge-aware {@code dagToPag} and was then dropped at every reorientation:
  *       the MAG-route commits converted through a knowledge-free {@code MagToPag}, and
@@ -98,7 +102,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * rendering is preferred when legal, with a loud log. As in the other variants, knowledge
  * therefore loses conservatively when it conflicts with data-derived structure -- a
  * deliberate, contestable modeling choice. With empty knowledge this class behaves exactly
- * like the repaired FcitZm.
+ * like the earlier class.
  *
  * <p><b>Reach repair (2026-8).</b> The separator search and the loop structure were narrower
  * than Fcit's, in four ways that an exhaustive enumeration over small observed sizes is
@@ -122,7 +126,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @author josephramsey
  */
-public final class FcitZmKeepKnowledgeOrientations implements IGraphSearch {
+public final class FcitZm implements IGraphSearch {
     /**
      * The independence test.
      */
@@ -337,7 +341,7 @@ public final class FcitZmKeepKnowledgeOrientations implements IGraphSearch {
      * @param score The Score object to be used for scoring DAGs.
      * @throws NullPointerException if the score is null.
      */
-    public FcitZmKeepKnowledgeOrientations(IndependenceTest test, Score score) {
+    public FcitZm(IndependenceTest test, Score score) {
         if (test == null) {
             throw new NullPointerException();
         }

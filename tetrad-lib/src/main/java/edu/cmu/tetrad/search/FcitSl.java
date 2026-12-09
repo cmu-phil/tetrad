@@ -41,17 +41,21 @@ import static edu.cmu.tetrad.search.utils.SearchCancellation.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>KEEP-KNOWLEDGE VARIANT.</b> This class is the knowledge-orientation-keeping variant of FcitSl,
- * parallel to StarFciKeepKnowledgeOrientations and FcitKeepKnowledgeOrientations. Unlike Fcit, FcitSl
- * already KEEPS background-knowledge orientations by construction: the final orientation stage's ruleR0
+ * <b>NAME.</b> Until Tetrad 8.0.1 this class was named {@code FcitSlKeepKnowledgeOrientations}. Its
+ * present name then belonged to the class it was derived from, which lacked the certificate described next
+ * and was removed in 8.0.1. Below, "the earlier class" means that removed class.
+ * <p>
+ * <b>KEEP-KNOWLEDGE VARIANT.</b> This class is the knowledge-orientation-keeping variant of the earlier
+ * class, parallel to the knowledge-keeping variants once made of *-FCI and FCIT. Unlike Fcit, the earlier class
+ * already KEPT background-knowledge orientations by construction: the final orientation stage's ruleR0
  * applies fciOrientbk internally (the FciOrient pulls knowledge from the strategy delegate) and nothing
- * after it re-canonicalizes the graph. Changes from FcitSl (2026-8) are therefore certification only:
+ * after it re-canonicalizes the graph. Changes from the earlier class (2026-8) are therefore certification only:
  * with nonempty knowledge, the final graph is checked against the modulo-knowledge legality certificate
  * (equality with the knowledge-refined canonical PAG of its implied Zhang MAG); on failure the final
  * stage is recomputed without knowledge, and if that knowledge-free rendering is a strictly legal PAG it
  * is returned instead with a loud log (knowledge never degrades legality); if neither certifies, the
- * knowledge-refined graph is kept, matching FcitSl's current uncertified behavior. With empty knowledge
- * this class behaves exactly like FcitSl. The interim MAG-level class machinery deliberately remains
+ * knowledge-refined graph is kept, matching the earlier class's uncertified behavior. With empty knowledge
+ * this class behaves exactly like the earlier class. The interim MAG-level class machinery deliberately remains
  * knowledge-neutral (class identity is canonical); knowledge enters only through the seed dagToPag and
  * the final stage. That scoping is a deliberate, contestable modeling choice.
  * <p>
@@ -59,7 +63,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @author josephramsey
  */
-public final class FcitSlKeepKnowledgeOrientations implements IGraphSearch {
+public final class FcitSl implements IGraphSearch {
     /**
      * The independence test.
      */
@@ -563,7 +567,7 @@ public final class FcitSlKeepKnowledgeOrientations implements IGraphSearch {
      * @param score The Score object to be used for scoring DAGs.
      * @throws NullPointerException if the score is null.
      */
-    public FcitSlKeepKnowledgeOrientations(IndependenceTest test, Score score) {
+    public FcitSl(IndependenceTest test, Score score) {
         if (test == null) {
             throw new NullPointerException();
         }
@@ -941,7 +945,7 @@ public final class FcitSlKeepKnowledgeOrientations implements IGraphSearch {
 
         // KEEP-KNOWLEDGE VARIANT: ruleR0 above applied fciOrientbk internally (the FciOrient
         // pulled the knowledge from the strategy delegate), so finalPag already carries the
-        // background-knowledge orientations -- FcitSl keeps them by construction. What this
+        // background-knowledge orientations -- FCIT-SL keeps them by construction. What this
         // variant ADDS is the certificate and the "knowledge never degrades legality"
         // fallback: with nonempty knowledge, finalPag is checked against the modulo-knowledge
         // certificate (equal to the canonical PAG of its implied Zhang MAG after that
@@ -949,11 +953,11 @@ public final class FcitSlKeepKnowledgeOrientations implements IGraphSearch {
         // stage is recomputed with EMPTY knowledge; if that canonical rendering passes the
         // STRICT certificate, it is returned instead, with a loud log -- the knowledge/data
         // conflict is resolved in favor of legality, exactly as in
-        // StarFciKeepKnowledgeOrientations. If neither certifies, finalPag is kept, which is
-        // FcitSl's current (uncertified) behavior; with empty knowledge nothing here runs and
-        // this class behaves exactly like FcitSl.
+        // StarFci. If neither certifies, finalPag is kept, which is
+        // the earlier class's (uncertified) behavior; with empty knowledge nothing here runs and
+        // this class behaves exactly like the earlier class.
         if (knowledge != null && !knowledge.isEmpty()) {
-            // FcitSl carries no selection-node field; collect them from the graph as Fcit does.
+            // This class carries no selection-node field; collect them from the graph as Fcit does.
             Set<Node> selectionNodes = new LinkedHashSet<>();
             for (Node node : finalPag.getNodes()) {
                 if (node.getNodeType() == NodeType.SELECTION) {
@@ -995,8 +999,8 @@ public final class FcitSlKeepKnowledgeOrientations implements IGraphSearch {
                     finalPag = canonicalPag;
                 } else {
                     TetradLogger.getInstance().log("Neither the knowledge-refined nor the knowledge-free "
-                            + "final graph certifies; keeping the knowledge-refined graph (FcitSl's "
-                            + "uncertified behavior).");
+                            + "final graph certifies; keeping the knowledge-refined graph "
+                            + "(uncertified).");
                 }
             } else {
                 TetradLogger.getInstance().log("Keep-knowledge certificate PASSED: the final graph is a "

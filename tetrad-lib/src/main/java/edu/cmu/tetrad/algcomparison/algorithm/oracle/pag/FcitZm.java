@@ -157,7 +157,7 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         }
 
         test = new CachedIndependenceQueries(test);
-        edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations search = new edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations(test, score);
+        edu.cmu.tetrad.search.FcitZm search = new edu.cmu.tetrad.search.FcitZm(test, score);
 
         // BOSS
         search.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
@@ -183,13 +183,13 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         search.setGraspUseRaskuttiUhler(parameters.getBoolean(Params.GRASP_USE_RASKUTTI_UHLER));
 
         if (parameters.getInt(Params.FCIT_STARTS_WITH) == 1) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.BOSS);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.BOSS);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 2) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.GRASP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.GRASP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 3) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.SP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.SP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 4) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.COMPLETE_GRAPH);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.COMPLETE_GRAPH);
         } else {
             throw new IllegalArgumentException("Unknown start with option: " + parameters.getInt(Params.FCIT_STARTS_WITH));
         }

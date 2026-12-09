@@ -362,8 +362,8 @@ public class TestFci {
         }
 
         {
-            FcitSlKeepKnowledgeOrientations fci = new FcitSlKeepKnowledgeOrientations(independence, score);
-            fci.setStartWith(FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+            FcitSl fci = new FcitSl(independence, score);
+            fci.setStartWith(FcitSl.START_WITH.GRASP);
             fci.setKnowledge(knowledge);
             fci.setVerbose(verbose);
 
@@ -549,8 +549,8 @@ public class TestFci {
             Graph estPag2 = graspFci.search();
             assertEquals(truePag_, estPag2);
 
-            FcitSlKeepKnowledgeOrientations FcitSl = new FcitSlKeepKnowledgeOrientations(new MsepTest(trueMag_), new GraphScore(trueMag_));
-            FcitSl.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+            FcitSl FcitSl = new FcitSl(new MsepTest(trueMag_), new GraphScore(trueMag_));
+            FcitSl.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.GRASP);
             FcitSl.setVerbose(true);
             Graph estPag3 = FcitSl.search();
 
@@ -674,8 +674,8 @@ public class TestFci {
             Graph estPag2 = graspFci.search();
             assertEquals(truePag_, estPag2);
 
-            FcitSlKeepKnowledgeOrientations FcitSl = new FcitSlKeepKnowledgeOrientations(new MsepTest(trueMag_), new GraphScore(trueMag_));
-            FcitSl.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+            FcitSl FcitSl = new FcitSl(new MsepTest(trueMag_), new GraphScore(trueMag_));
+            FcitSl.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.GRASP);
             FcitSl.setVerbose(true);
             Graph estPag3 = FcitSl.search();
 
@@ -763,7 +763,7 @@ public class TestFci {
 
             // Finally, make sure fcitSl is recovering this oracle graph, which is should if all of the
             // discriminating path rules fire correctly.
-            FcitSlKeepKnowledgeOrientations fcitSl = new FcitSlKeepKnowledgeOrientations(new MsepTest(_oracleGraph), new GraphScore(_oracleGraph));
+            FcitSl fcitSl = new FcitSl(new MsepTest(_oracleGraph), new GraphScore(_oracleGraph));
             fcitSl.setDepth(-1);
             fcitSl.setCompleteRuleSetUsed(true);
             fcitSl.setVerbose(true);
@@ -906,8 +906,8 @@ public class TestFci {
 //                Gfci alg = new Gfci(independence, score);
 //                GraspFci alg = new GraspFci(independence, score);
 
-                FcitSlKeepKnowledgeOrientations alg = new FcitSlKeepKnowledgeOrientations(independence, score);
-                alg.setStartWith(FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+                FcitSl alg = new FcitSl(independence, score);
+                alg.setStartWith(FcitSl.START_WITH.GRASP);
                 alg.setUseBes(true); // Guarantees correct CPDAG under Faithfulness.
 
                 alg.setCompleteRuleSetUsed(true);
@@ -975,7 +975,7 @@ public class TestFci {
             score.setPenaltyDiscount(2.0);
 
             try {
-                FcitSlKeepKnowledgeOrientations FcitSl = new FcitSlKeepKnowledgeOrientations(test, score);
+                FcitSl FcitSl = new FcitSl(test, score);
                 FcitSl.setVerbose(true);
                 FcitSl.setUseBes(true);
 //                FcitSl.setGuaranteeMag(true);
@@ -1109,8 +1109,8 @@ public class TestFci {
         IndependenceTest independence = new MsepTest(graph);
         Score score = new GraphScore(graph);
 
-        FcitSlKeepKnowledgeOrientations fci = new FcitSlKeepKnowledgeOrientations(independence, score);
-        fci.setStartWith(FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+        FcitSl fci = new FcitSl(independence, score);
+        fci.setStartWith(FcitSl.START_WITH.GRASP);
 //        fci.setDepth(-1);
 //        fci.setPreserveMarkov(false);
         fci.setVerbose(true);

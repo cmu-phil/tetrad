@@ -71,15 +71,15 @@ public final class ReproPke14Violation {
 
         // ---- Run FcitZm verbose and watch the V2/V5 decisions. ----
         System.out.println("\n-- FcitZm (MAG route), verbose --");
-        // 2026-12-08: the search class FcitZm was removed. This now runs FcitZmKeepKnowledgeOrientations,
-        // the class behind FCIT-ZM, which differs from it in how knowledge is kept. Results on record from
-        // before this date are of FcitZm. Wherever this file says FcitZm, read the class named here.
-        FcitZmKeepKnowledgeOrientations zm = new FcitZmKeepKnowledgeOrientations(new MsepTest(new EdgeListGraph(mag)),
+        // 2026-12-08 and 12-09: the class that was named FcitZm when this was written was removed, and
+        // FcitZmKeepKnowledgeOrientations, the class behind FCIT-ZM, was given the name. The two differ in
+        // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
+        FcitZm zm = new FcitZm(new MsepTest(new EdgeListGraph(mag)),
                 new GraphScore(new EdgeListGraph(mag)));
         zm.setKnowledge(new Knowledge());
         zm.setCompleteRuleSetUsed(true);
         zm.setExcludeSelectionBias(true);
-        zm.setCommitRoute(FcitZmKeepKnowledgeOrientations.COMMIT_ROUTE.MAG);
+        zm.setCommitRoute(FcitZm.COMMIT_ROUTE.MAG);
         zm.setVerbose(true);
         Graph terminal = zm.search();
         System.out.println("\nterminal:\n" + terminal);
