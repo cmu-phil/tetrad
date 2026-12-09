@@ -30,7 +30,7 @@ import java.io.PrintStream;
 import static org.junit.Assert.*;
 
 /**
- * BOSS-MAG Descent in the Search box, now that it takes a score: it is offered for mixed data with a score that
+ * BOSS-MD (BOSS-MAG Descent) in the Search box, now that it takes a score: it is offered for mixed data with a score that
  * takes mixed data, it runs there, it runs on continuous data and, as it did, from a graph with no data, and
  * a score of the wrong kind for the data is refused by name. Run without a display; the Swing interface itself
  * is not exercised.
@@ -62,7 +62,7 @@ public class TestBossMagDescentInSearchBox {
         for (AlgorithmModel m : AlgorithmModels.getInstance(true).getModels(DataType.Mixed, false)) {
             if (m.getAlgorithm().clazz() == BossMagDescent.class) listed = true;
         }
-        assertTrue("BOSS-MAG Descent should be listed for mixed data.", listed);
+        assertTrue("BOSS-MD should be listed for mixed data.", listed);
 
         boolean degenerateGaussian = false;
         for (ScoreModel s : ScoreModels.getInstance(true).getModels(DataType.Mixed)) {
@@ -124,7 +124,7 @@ public class TestBossMagDescentInSearchBox {
             run(new GeneralAlgorithmRunner(new DataWrapper(mixed), new Parameters()), algorithm);
             fail("SEM BIC should be refused for mixed data.");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage(), expected.getMessage().contains("BOSS-MAG Descent"));
+            assertTrue(expected.getMessage(), expected.getMessage().contains("BOSS-MD"));
             assertTrue(expected.getMessage(), expected.getMessage().contains("score"));
         }
     }

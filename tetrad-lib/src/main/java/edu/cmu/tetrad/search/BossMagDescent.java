@@ -358,7 +358,7 @@ public final class BossMagDescent {
             }
 
             if (this.startKnowledgeViolations > 0) {
-                TetradLogger.getInstance().log("BOSS-MAG descent: the start graph violates the knowledge in "
+                TetradLogger.getInstance().log("BOSS-MD: the start graph violates the knowledge in "
                                                + this.startKnowledgeViolations + " place(s). The backward step "
                                                + "adds no further violations but does not repair these.");
             }
@@ -389,7 +389,7 @@ public final class BossMagDescent {
                 if (statesThisPass >= this.maxStatesPerPass) {
                     this.passesCapped++;
                     if (this.verbose) {
-                        TetradLogger.getInstance().log("BOSS-MAG descent: pass stopped at the cap of "
+                        TetradLogger.getInstance().log("BOSS-MD: pass stopped at the cap of "
                                                        + this.maxStatesPerPass + " equivalent MAGs.");
                     }
                     break;
@@ -501,7 +501,7 @@ public final class BossMagDescent {
 
             String move = bestWhat + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
             this.moves.add(move);
-            if (this.verbose) TetradLogger.getInstance().log("BOSS-MAG descent: " + move);
+            if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
 
             cur = best;
             curScore = bestScore;

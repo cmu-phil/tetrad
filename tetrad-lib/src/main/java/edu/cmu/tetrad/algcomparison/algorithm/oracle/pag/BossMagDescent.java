@@ -50,7 +50,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Wrapper for BOSS-MAG Descent: BOSS, then a score-only backward step in MAG space, with no independence test
+ * Wrapper for BOSS-MD, short for BOSS-MAG Descent, which was its name in the interface in the first beta versions
+ * of 8.0.1: BOSS, then a score-only backward step in MAG space, with no independence test
  * anywhere. See {@link edu.cmu.tetrad.search.BossMagDescent} for the search and for what is and is
  * not established about it.
  *
@@ -78,7 +79,7 @@ import java.util.List;
  * @author Claude
  */
 @edu.cmu.tetrad.annotation.Algorithm(
-        name = "BOSS-MAG Descent",
+        name = "BOSS-MD",
         command = "boss-mag-descent",
         algoType = AlgType.allow_latent_common_causes
 )
@@ -139,7 +140,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         if (dataModel == null) {
             // No data: run from the m-separation oracle of the graph the runner supplied.
             if (this.trueGraph == null) {
-                throw new IllegalArgumentException("BOSS-MAG Descent needs data, or else a true graph to use as "
+                throw new IllegalArgumentException("BOSS-MD needs data, or else a true graph to use as "
                                                    + "an oracle.");
             }
             search = new edu.cmu.tetrad.search.BossMagDescent(this.trueGraph);
@@ -168,7 +169,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
         MagImsetBicScorer imset = search.getImsetScorer();
 
         if (imset != null && parameters.getBoolean(Params.VERBOSE)) {
-            TetradLogger.getInstance().log("BOSS-MAG Descent: imset MAG score over " + getScoreWrapper().getDescription()
+            TetradLogger.getInstance().log("BOSS-MD: imset MAG score over " + getScoreWrapper().getDescription()
                                            + ". Graphs scored: " + imset.getGraphsScored()
                                            + "; with a head of more than two variables, where the imset score is "
                                            + "not known to be exact: " + imset.getGraphsWithLargeHeads()
@@ -211,7 +212,7 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
      */
     @Override
     public String getDescription() {
-        return "BOSS-MAG Descent (BOSS, then score-only edge deletion in MAG space, no tests) using "
+        return "BOSS-MD (BOSS-MAG Descent: BOSS, then score-only edge deletion in MAG space, no tests) using "
                + getScoreWrapper().getDescription();
     }
 

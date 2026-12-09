@@ -1468,6 +1468,8 @@ public class GuidedAlgorithmCard extends JPanel implements AlgorithmChooser, Scr
 
     private static AlgorithmModel findAlgorithmByName(List<AlgorithmModel> list, String name) {
         if (name == null) return null;
+        // A session saved before an algorithm was renamed remembers it by its former name.
+        name = AlgorithmChooserLogic.currentName(name);
         for (AlgorithmModel m : list) {
             if (name.equals(m.toString()) || name.equals(m.getAlgorithm().annotation().name())) return m;
         }

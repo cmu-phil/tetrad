@@ -1545,7 +1545,8 @@ public class GridSearchEditor extends JPanel {
         populateAlgorithmDropdown();
 
         // restore last choice
-        String lastAlgorithmChoice = model.getLastAlgorithmChoice();
+        String lastAlgorithmChoice = edu.cmu.tetradapp.editor.search.AlgorithmChooserLogic.currentName(
+                model.getLastAlgorithmChoice());
         if (lastAlgorithmChoice != null) {
             for (int i = 0; i < algorithmDropdown.getItemCount(); i++) {
                 AlgorithmModel item = algorithmDropdown.getItemAt(i);

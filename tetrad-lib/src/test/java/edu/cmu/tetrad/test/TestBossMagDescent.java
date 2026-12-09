@@ -674,6 +674,63 @@ public class TestBossMagDescent {
         }
     }
 
+    /**
+     * The name in the interface is BOSS-MD; it was BOSS-MAG Descent until 2026-12-08. The command and the classes
+     * keep their names, so scripts and saved sessions are untouched. A Grid Search box saves, for each algorithm
+     * in its grid, the algorithm's class together with an instance of its annotation. The bytes here are that
+     * pair as Java serialized it at commit 117ce03, under the former name: it still loads, it still names the
+     * wrapper class, and it carries the name it was saved with.
+     */
+    @Test
+    public void renamedInTheInterfaceWithSavedEntriesStillLoading() throws Exception {
+        edu.cmu.tetrad.annotation.Algorithm now =
+                edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
+                        .getAnnotation(edu.cmu.tetrad.annotation.Algorithm.class);
+        assertEquals("BOSS-MD", now.name());
+        assertEquals("boss-mag-descent", now.command());
+        assertTrue(new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent().getDescription()
+                .startsWith("BOSS-MD (BOSS-MAG Descent"));
+
+        Object loaded;
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(
+                Base64.getDecoder().decode(ANNOTATED_CLASS_SAVED_AT_117CE03)))) {
+            loaded = in.readObject();
+        }
+
+        assertTrue(loaded instanceof edu.cmu.tetrad.annotation.AnnotatedClass);
+        edu.cmu.tetrad.annotation.AnnotatedClass<?> saved = (edu.cmu.tetrad.annotation.AnnotatedClass<?>) loaded;
+        assertEquals(edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class, saved.clazz());
+
+        edu.cmu.tetrad.annotation.Algorithm then = (edu.cmu.tetrad.annotation.Algorithm) saved.annotation();
+        assertEquals("BOSS-MAG Descent", then.name());
+        assertEquals(now.command(), then.command());
+        assertEquals(now.algoType(), then.algoType());
+        assertArrayEquals(now.dataType(), then.dataType());
+
+        // Comparing a saved entry with a current one must not fail, whatever the answer.
+        assertFalse(saved.equals(new edu.cmu.tetrad.annotation.AnnotatedClass<>(saved.clazz(), now)));
+        assertNotNull(saved.toString());
+        saved.hashCode();
+    }
+
+    private static final String ANNOTATED_CLASS_SAVED_AT_117CE03 =
+            "rO0ABXNyAChlZHUuY211LnRldHJhZC5hbm5vdGF0aW9uLkFubm90YXRlZENsYXNzRjuQ+5QfbqMCAAJMAAphbm5vdGF0aW9udAAh" +
+            "TGphdmEvbGFuZy9hbm5vdGF0aW9uL0Fubm90YXRpb247TAAFY2xhenp0ABFMamF2YS9sYW5nL0NsYXNzO3hwc30AAAABACNlZHUu" +
+            "Y211LnRldHJhZC5hbm5vdGF0aW9uLkFsZ29yaXRobXhyABdqYXZhLmxhbmcucmVmbGVjdC5Qcm94eeEn2iDMEEPLAgABTAABaHQA" +
+            "JUxqYXZhL2xhbmcvcmVmbGVjdC9JbnZvY2F0aW9uSGFuZGxlcjt4cHNyADJzdW4ucmVmbGVjdC5hbm5vdGF0aW9uLkFubm90YXRp" +
+            "b25JbnZvY2F0aW9uSGFuZGxlclXK9Q8Vy36lAgACTAAMbWVtYmVyVmFsdWVzdAAPTGphdmEvdXRpbC9NYXA7TAAEdHlwZXEAfgAC" +
+            "eHBzcgAXamF2YS51dGlsLkxpbmtlZEhhc2hNYXA0wE5cEGzA+wIAAVoAC2FjY2Vzc09yZGVyeHIAEWphdmEudXRpbC5IYXNoTWFw" +
+            "BQfawcMWYNEDAAJGAApsb2FkRmFjdG9ySQAJdGhyZXNob2xkeHA/QAAAAAAABncIAAAACAAAAAR0AAhkYXRhVHlwZXVyAB9bTGVk" +
+            "dS5jbXUudGV0cmFkLmRhdGEuRGF0YVR5cGU7kGammd79uWsCAAB4cAAAAAF+cgAcZWR1LmNtdS50ZXRyYWQuZGF0YS5EYXRhVHlw" +
+            "ZQAAAAAAAAAAEgAAeHIADmphdmEubGFuZy5FbnVtAAAAAAAAAAASAAB4cHQAA0FsbHQABG5hbWV0ABBCT1NTLU1BRyBEZXNjZW50" +
+            "dAAHY29tbWFuZHQAEGJvc3MtbWFnLWRlc2NlbnR0AAhhbGdvVHlwZX5yACFlZHUuY211LnRldHJhZC5hbm5vdGF0aW9uLkFsZ1R5" +
+            "cGUAAAAAAAAAABIAAHhxAH4AEnQAGmFsbG93X2xhdGVudF9jb21tb25fY2F1c2VzeAB2cgAjZWR1LmNtdS50ZXRyYWQuYW5ub3Rh" +
+            "dGlvbi5BbGdvcml0aG0AAAAAAAAAAAAAAHhwdnIAQGVkdS5jbXUudGV0cmFkLmFsZ2NvbXBhcmlzb24uYWxnb3JpdGhtLm9yYWNs" +
+            "ZS5wYWcuQm9zc01hZ0Rlc2NlbnQAAAAAAAAAFwIAAkwACWtub3dsZWRnZXQAH0xlZHUvY211L3RldHJhZC9kYXRhL0tub3dsZWRn" +
+            "ZTtMAAVzY29yZXQAMUxlZHUvY211L3RldHJhZC9hbGdjb21wYXJpc29uL3Njb3JlL1Njb3JlV3JhcHBlcjt4cgBBZWR1LmNtdS50" +
+            "ZXRyYWQuYWxnY29tcGFyaXNvbi5hbGdvcml0aG0uQWJzdHJhY3RCb290c3RyYXBBbGdvcml0aG30Iy8Np0EMSgIAAUkABWNvdW50" +
+            "eHA=";
+
     private static final String WRAPPER_SAVED_AT_450DF92 =
             "rO0ABXNyAEBlZHUuY211LnRldHJhZC5hbGdjb21wYXJpc29uLmFsZ29yaXRobS5vcmFjbGUucGFnLkJvc3NNYWdEZXNjZW50AAAA" +
             "AAAAABcCAAFMAAlrbm93bGVkZ2V0AB9MZWR1L2NtdS90ZXRyYWQvZGF0YS9Lbm93bGVkZ2U7eHIAQWVkdS5jbXUudGV0cmFkLmFs" +

@@ -399,6 +399,9 @@ public class AlgorithmCard extends JPanel implements AlgorithmChooser {
     private AlgorithmModel findAlgorithmByName(String name) {
         if (name == null) return null;
 
+        // A session saved before an algorithm was renamed remembers it by its former name.
+        name = AlgorithmChooserLogic.currentName(name);
+
         Enumeration<AlgorithmModel> e = this.algoModels.elements();
         while (e.hasMoreElements()) {
             AlgorithmModel m = e.nextElement();

@@ -271,4 +271,28 @@ public class TestAlgorithmChooserLogic {
         assertFalse(has(fromClusters, "RLCD"));
         assertFalse(has(fromClusters, "Factor Analysis"));
     }
+
+    /**
+     * An algorithm that has been renamed is still found by the name a saved session remembers it by. BOSS-MAG
+     * Descent became BOSS-MD on 2026-12-08; the command did not change.
+     */
+    @Test
+    public void formerNameLeadsToTheCurrentOne() {
+        edu.cmu.tetrad.annotation.Algorithm annotation =
+                edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
+                        .getAnnotation(edu.cmu.tetrad.annotation.Algorithm.class);
+
+        assertEquals("BOSS-MD", annotation.name());
+        assertEquals("boss-mag-descent", annotation.command());
+        assertEquals(annotation.name(), AlgorithmChooserLogic.currentName("BOSS-MAG Descent"));
+
+        // The current name is that of a listed algorithm, and the former name is not.
+        assertTrue(has(all(), annotation.name()));
+        assertFalse(has(all(), "BOSS-MAG Descent"));
+
+        // Any other name, and no name, come back as given.
+        assertEquals("BOSS-MD", AlgorithmChooserLogic.currentName("BOSS-MD"));
+        assertEquals("PC", AlgorithmChooserLogic.currentName("PC"));
+        assertNull(AlgorithmChooserLogic.currentName(null));
+    }
 }

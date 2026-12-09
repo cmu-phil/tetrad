@@ -238,4 +238,36 @@ public class TestGuidedAlgorithmCard {
         assertEquals("NO", runner.getUserAlgoSelections().get("guided.latent"));
         assertEquals("all", runner.getUserAlgoSelections().get("dataset_filter"));
     }
+
+    /**
+     * A Search box saved with an algorithm chosen under a name it no longer has reopens on that algorithm, not on
+     * the first one listed. BOSS-MAG Descent became BOSS-MD on 2026-12-08. Both places a session remembers the
+     * name are tried: the selections kept on the runner, and the parameter kept across boxes.
+     */
+    @Test
+    public void reopensOnAnAlgorithmSavedUnderItsFormerName() {
+        GeneralAlgorithmRunner runner = runner();
+        Map<String, Object> saved = runner.getUserAlgoSelections();
+        saved.put("algo", "BOSS-MAG Descent");
+        saved.put("guided.latent", "YES");
+        saved.put("guided.experimental", Boolean.TRUE);
+        saved.put("dataset_filter", "all");
+        saved.put("knowledge", Boolean.FALSE);
+
+        GuidedAlgorithmCard card = new GuidedAlgorithmCard(runner, null);
+        assertEquals(edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class,
+                card.getSelectedAlgorithm().getAlgorithm().clazz());
+        assertEquals("BOSS-MD", card.getSelectedAlgorithm().getName());
+        // The remembered name is brought up to date.
+        assertEquals("BOSS-MD", runner.getUserAlgoSelections().get("algo"));
+
+        GeneralAlgorithmRunner other = runner();
+        other.getUserAlgoSelections().put("guided.latent", "YES");
+        other.getUserAlgoSelections().put("guided.experimental", Boolean.TRUE);
+        other.getUserAlgoSelections().put("dataset_filter", "all");
+        other.getParameters().set("ui.search.algo", "BOSS-MAG Descent");
+
+        GuidedAlgorithmCard fromParameter = new GuidedAlgorithmCard(other, null);
+        assertEquals("BOSS-MD", fromParameter.getSelectedAlgorithm().getName());
+    }
 }
