@@ -74,4 +74,80 @@ public class TestEdgeSpecializationMarkup {
             }
         }
     }
+
+    /**
+     * X --&gt; Y with a second route X --&gt; M --&gt; Y. The edge X --&gt; Y is only possibly direct, since X may reach
+     * Y through M alone; the other two edges have no second route and are definitely direct.
+     */
+    @Test
+    public void testDefinitelyDirectMeansNoOtherRoute() {
+        Node x = new GraphNode("X");
+        Node m = new GraphNode("M");
+        Node y = new GraphNode("Y");
+
+        Graph graph = new EdgeListGraph(List.of(x, m, y));
+        graph.addDirectedEdge(x, y);
+        graph.addDirectedEdge(x, m);
+        graph.addDirectedEdge(m, y);
+
+        GraphUtils.addEdgeSpecializationMarkup(graph);
+
+        assertTrue(graph.getEdge(x, y).getProperties().contains(Edge.Property.pd));
+        assertTrue(graph.getEdge(x, m).getProperties().contains(Edge.Property.dd));
+        assertTrue(graph.getEdge(m, y).getProperties().contains(Edge.Property.dd));
+    }
+
+    /**
+     * In the true PAG of a DAG with latents, an edge X --&gt; Y marked definitely direct has a directed path from X to
+     * Y in the DAG whose interior is all latent: X is a direct cause of Y relative to the measured variables. Some
+     * edges marked possibly direct are not direct in that sense.
+     */
+    @Test
+    public void testDefinitelyDirectEdgesOfTruePagAreDirect() {
+        RandomUtil.getInstance().setSeed(20261210L);
+
+        int definitelyDirect = 0;
+        int possiblyDirectNotDirect = 0;
+
+        for (int rep = 0; rep < 100; rep++) {
+            Graph dag = RandomGraph.randomGraph(12, 3, 22, 100, 100, 100, false);
+            Graph pag = GraphTransforms.dagToPag(dag, true);
+            GraphUtils.addEdgeSpecializationMarkup(pag);
+
+            for (Edge edge : pag.getEdges()) {
+                if (!Edges.isDirectedEdge(edge)) continue;
+
+                Node x = dag.getNode(Edges.getDirectedEdgeTail(edge).getName());
+                Node y = dag.getNode(Edges.getDirectedEdgeHead(edge).getName());
+                boolean direct = existsDirectedPathThroughLatentsOnly(dag, x, y);
+
+                if (edge.getProperties().contains(Edge.Property.dd)) {
+                    definitelyDirect++;
+                    assertTrue(edge + " is marked definitely direct but is not direct in\n" + dag, direct);
+                } else if (!direct) {
+                    possiblyDirectNotDirect++;
+                }
+            }
+        }
+
+        assertTrue("Expected some definitely direct edges in the sample", definitelyDirect > 0);
+        assertTrue("Expected some possibly direct edges that are not direct", possiblyDirectNotDirect > 0);
+    }
+
+    private static boolean existsDirectedPathThroughLatentsOnly(Graph dag, Node x, Node y) {
+        List<Node> queue = new ArrayList<>(List.of(x));
+        Set<Node> seen = new HashSet<>(queue);
+
+        for (int i = 0; i < queue.size(); i++) {
+            for (Node child : dag.getChildren(queue.get(i))) {
+                if (child == y) return true;
+
+                if (child.getNodeType() == NodeType.LATENT && seen.add(child)) {
+                    queue.add(child);
+                }
+            }
+        }
+
+        return false;
+    }
 }

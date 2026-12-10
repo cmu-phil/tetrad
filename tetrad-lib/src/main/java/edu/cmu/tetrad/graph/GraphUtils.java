@@ -1351,10 +1351,15 @@ public final class GraphUtils {
 
             boolean existsPotentiallyDirected = scratch.existsPotentiallyDirectedPath(x, y);
 
+            // With the edge itself taken out, a potentially directed path from x to y means x may reach y through
+            // other measured variables, so the edge is only possibly direct. With no such path, every directed path
+            // from x to y in the true DAG runs through latents alone, so the edge is definitely direct. These two
+            // labels were the wrong way round from 2024-11-20 (commit 6c44af16c, which dropped the negation) until
+            // 2026-12-10.
             if (existsPotentiallyDirected) {
-                edge.addProperty(Property.dd); // green.
+                edge.addProperty(Property.pd);
             } else {
-                edge.addProperty(Property.pd); // blue
+                edge.addProperty(Property.dd);
             }
 
             scratch.addEdge(xyEdge);
