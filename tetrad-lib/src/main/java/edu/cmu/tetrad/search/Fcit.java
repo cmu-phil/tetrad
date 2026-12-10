@@ -1242,9 +1242,13 @@ public final class Fcit implements IGraphSearch {
 
         boolean sawIndeterminate = false;
 
-        // Seed blocking set with no forbidden nodes.
+        // Nodes the tiers place later than both x and y: withheld from traversal and from every tested set. Empty
+        // without tiers, in which case nothing below differs from the search without this filter.
+        final Set<Node> later = laterThanBoth(view, x, y);
+
+        // Seed blocking set with no forbidden nodes (other than the later-tier ones).
         RecursiveBlocking.BlockingResult b0 = RecursiveBlocking.blockPathsRecursively(
-                view, x, y, Set.of(), Set.of(), recursiveDepth, this.depth, rbRadius, 1, true,
+                view, x, y, Set.of(), later, recursiveDepth, this.depth, rbRadius, 1, true,
                 deadline);
         if (b0.indeterminate()) {
             sawIndeterminate = true;
@@ -1252,6 +1256,7 @@ public final class Fcit implements IGraphSearch {
 
         List<Node> common = new ArrayList<>(view.getAdjacentNodes(x));
         common.retainAll(view.getAdjacentNodes(y));
+        common.removeAll(later);
         common.sort(NODE_ORDER);
 
         // NF candidates: ambiguous nodes -- those with at least one circle
@@ -1293,9 +1298,18 @@ public final class Fcit implements IGraphSearch {
             Set<Node> notFollowed = GraphUtils.asSet(nfChoice, nfCand);
 
             RecursiveBlocking.BlockingResult result;
-            result = notFollowed.isEmpty() ? b0 : RecursiveBlocking.blockPathsRecursively(
-                    view, x, y, Set.of(), notFollowed, recursiveDepth, this.depth, rbRadius, 1, true,
-                    deadline);
+            if (notFollowed.isEmpty()) {
+                result = b0;
+            } else {
+                if (!later.isEmpty()) {
+                    notFollowed = new HashSet<>(notFollowed);
+                    notFollowed.addAll(later);
+                }
+
+                result = RecursiveBlocking.blockPathsRecursively(
+                        view, x, y, Set.of(), notFollowed, recursiveDepth, this.depth, rbRadius, 1, true,
+                        deadline);
+            }
 
             if (result.indeterminate()) {
                 sawIndeterminate = true;
@@ -1308,6 +1322,10 @@ public final class Fcit implements IGraphSearch {
             }
 
             Set<Node> base = new LinkedHashSet<>(B);
+
+            // The walk never visits a later-tier node, so it should never put one in B; this makes the guarantee
+            // that none is tested independent of the walk.
+            base.removeAll(later);
 
             // Exhausted-universe skip (see exhaustedUniverses). Exact only when the family for a blocking set is
             // the full power set of its universe (add and remove caps unlimited), when no test budget is counting
@@ -1398,6 +1416,31 @@ public final class Fcit implements IGraphSearch {
         return new SweepOutcome(null, sawIndeterminate);
     }
 
+    /**
+     * The nodes of the view that the tiers of the background knowledge place in a later tier than both x and y; see
+     * {@link StarFci#laterThanBoth(Knowledge, Node, Node, Node)}, whose rule this is. Empty when there is no
+     * knowledge. A variable in no tier is never included.
+     *
+     * <p>The separator search withholds these nodes both from the tested sets and from the recursive-blocking
+     * traversal. Argued, not machine-checked, assuming the tiers are true and no selection bias: such a node z is
+     * an ancestor of neither x nor y, so no descendant of z is one either. If x and y are not adjacent in the true
+     * MAG, a set S of ancestors of x or y separates them. On any path between x and y through z, either z is a
+     * collider, or the path leaves z by a directed edge and, since z causes neither end, meets a collider that is
+     * a descendant of z. Neither z nor any descendant of it is in S, so that path is blocked without help. The
+     * walk therefore loses nothing by not following z. Every returned set is still confirmed by the test.</p>
+     */
+    private Set<Node> laterThanBoth(Graph view, Node x, Node y) {
+        if (knowledge == null || knowledge.isEmpty()) return Set.of();
+
+        Set<Node> later = new HashSet<>();
+
+        for (Node z : view.getNodes()) {
+            if (z != x && z != y && StarFci.laterThanBoth(knowledge, z, x, y)) later.add(z);
+        }
+
+        return later;
+    }
+
     /** True iff a recorded exhausted universe for the pair contains the given one. */
     private boolean universeExhausted(Node x, Node y, Set<Node> universe) {
         List<Set<Node>> recorded = exhaustedUniverses.get(Set.of(x, y));
@@ -1427,6 +1470,7 @@ public final class Fcit implements IGraphSearch {
             throws InterruptedException {
         List<Node> common = new ArrayList<>(this.pag.getAdjacentNodes(x));
         common.retainAll(this.pag.getAdjacentNodes(y));
+        common.removeAll(laterThanBoth(this.pag, x, y));
         common.sort(NODE_ORDER);
 
         int max = Math.min(quickSubsetDepth, common.size());

@@ -33,6 +33,8 @@ import edu.cmu.tetrad.graph.GraphNode;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.graph.NodeType;
 import edu.cmu.tetrad.search.Bfci;
+import edu.cmu.tetrad.search.Fcit;
+import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.score.SemBicScore;
 import edu.cmu.tetrad.search.test.IndTestFisherZ;
 import edu.cmu.tetrad.search.test.IndependenceResult;
@@ -54,8 +56,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Tests for two of the problems Clark Glymour reported in December 2026: the *-FCI searches conditioning on
- * variables that the tiers place later than both variables under test, and the test-wise deletion caches growing
+ * Tests for two of the problems Clark Glymour reported in December 2026: the *-FCI searches and FCIT conditioning
+ * on variables that the tiers place later than both variables under test, and the test-wise deletion caches growing
  * without bound.
  */
 public class TestTierPoolsAndTestwiseCaches {
@@ -67,12 +69,36 @@ public class TestTierPoolsAndTestwiseCaches {
     }
 
     /**
-     * BFCI with tiers must not test a pair of variables given a variable in a later tier than both. Twelve measured
-     * variables and three latent ones, in causal order; the measured variables are put in four tiers of three in
-     * that order.
+     * BFCI with tiers must not test a pair of variables given a variable in a later tier than both.
      */
     @Test
     public void bfciDoesNotConditionOnVariablesLaterThanBoth() throws Exception {
+        assertNoTestOnALaterTier((test, score, knowledge) -> {
+            Bfci bfci = new Bfci(test, score);
+            bfci.setKnowledge(knowledge);
+            bfci.search();
+        });
+    }
+
+    /**
+     * FCIT with tiers must not test a pair of variables given a variable in a later tier than both: its search for
+     * a separating set withholds such variables from the recursive-blocking traversal and from every set it tests.
+     */
+    @Test
+    public void fcitDoesNotConditionOnVariablesLaterThanBoth() throws Exception {
+        assertNoTestOnALaterTier((test, score, knowledge) -> {
+            Fcit fcit = new Fcit(test, score);
+            fcit.setKnowledge(knowledge);
+            fcit.search();
+        });
+    }
+
+    /**
+     * Runs the search on simulated data with tiers and fails if it tested a pair of variables given a variable in
+     * a later tier than both. Twelve measured variables and three latent ones, in causal order; the measured
+     * variables are put in four tiers of three in that order.
+     */
+    private static void assertNoTestOnALaterTier(TieredSearch search) throws Exception {
         RandomUtil.getInstance().setSeed(4821L);
         Random r = new Random(4821L);
 
@@ -118,11 +144,14 @@ public class TestTierPoolsAndTestwiseCaches {
         IndependenceTest recording = new IndependenceTest() {
             @Override
             public IndependenceResult checkIndependence(Node x, Node y, Set<Node> z) throws InterruptedException {
-                calls[0]++;
                 int later = Math.max(tier.get(x.getName()), tier.get(y.getName()));
 
-                for (Node c : z) {
-                    if (tier.get(c.getName()) > later) laterThanBoth.add(x + " _||_ " + y + " | " + z);
+                synchronized (calls) {
+                    calls[0]++;
+
+                    for (Node c : z) {
+                        if (tier.get(c.getName()) > later) laterThanBoth.add(x + " _||_ " + y + " | " + z);
+                    }
                 }
 
                 return fisherZ.checkIndependence(x, y, z);
@@ -146,19 +175,29 @@ public class TestTierPoolsAndTestwiseCaches {
             @Override
             public void setVerbose(boolean verbose) {
             }
+
+            @Override
+            public double getAlpha() {
+                return fisherZ.getAlpha();
+            }
         };
 
         SemBicScore score = new SemBicScore(new CovarianceMatrix(data));
         score.setPenaltyDiscount(2.0);
 
-        Bfci bfci = new Bfci(recording, score);
-        bfci.setKnowledge(knowledge);
-        bfci.search();
+        search.run(recording, score, knowledge);
 
         assertTrue("The search made no tests.", calls[0] > 0);
         assertTrue(laterThanBoth.size() + " of " + calls[0] + " tests conditioned on a variable in a later tier "
                    + "than both variables tested, the first being " + (laterThanBoth.isEmpty() ? "" : laterThanBoth.get(0)),
                 laterThanBoth.isEmpty());
+    }
+
+    /**
+     * A search to be run with a test, a score and tiers.
+     */
+    private interface TieredSearch {
+        void run(IndependenceTest test, Score score, Knowledge knowledge) throws Exception;
     }
 
     /**
