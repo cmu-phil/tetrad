@@ -29,18 +29,20 @@ import edu.cmu.tetrad.util.Parameters;
 
 import java.io.Serial;
 
-import static edu.cmu.tetrad.algcomparison.statistic.LatentCommonAncestorTruePositiveBidirected.existsLatentCommonAncestor;
-
 /**
- * Counts the X&lt;-&gt;Y edges of the estimated graph for which some latent L is an ancestor of both X and Y in the
- * true DAG.
+ * Counts the X&lt;-&gt;Y edges of the estimated graph for which the true DAG has a trek X &lt;~~ L ~~&gt; Y whose
+ * source L is latent: a latent L with directed paths to X and to Y that share only L. The paths may pass through
+ * measured nodes.
  *
- * <p>Every bidirected edge of the true MAG or PAG (no selection bias) has such an L, so for a correct PAG this count
- * equals the number of bidirected edges. The condition is necessary, not sufficient: it also holds when the only
- * routes from L to X and to Y run through a common measured node, and it does not check that neither of X and Y is an
- * ancestor of the other (for that, see {@link NumBidirectedBothNonancestorAncestor}). Compare
- * {@link NumCorrectBidirected}, which asks for a direct latent common parent and is not implied by a correct
+ * <p>Every bidirected edge of the true MAG or PAG (no selection bias) has such a trek, so for a correct PAG this
+ * count equals the number of bidirected edges. The condition is necessary, not sufficient: it does not check that
+ * neither of X and Y is an ancestor of the other (for that, see {@link NumBidirectedBothNonancestorAncestor}).
+ * Compare {@link NumCorrectBidirected}, which asks for a direct latent common parent and is not implied by a correct
  * bidirected edge.
+ *
+ * <p>Until December 2026 this statistic asked only that some latent be an ancestor of both X and Y. That also holds
+ * when the latent reaches X and Y only through a common measured node, as in L -&gt; M -&gt; X, M -&gt; Y, where there
+ * is no latent confounding. {@link LatentCommonAncestorTruePositiveBidirected} still counts by that weaker condition.
  *
  * @author josephramsey
  * @version $Id: $Id
@@ -68,7 +70,7 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y in estimated where a latent L is an ancestor of both X and Y in true (every correct X<->Y has one)";
+        return "# X<->Y in estimated with a trek X<~~L~~>Y in true whose source L is latent (every correct X<->Y has one)";
     }
 
     /**
@@ -84,7 +86,7 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
 
         for (Edge edge : estGraph.getEdges()) {
             if (Edges.isBidirectedEdge(edge)) {
-                if (existsLatentCommonAncestor(dag, edge)) {
+                if (GraphUtils.bidirectedExistsLatentCommonCause(edge, dag)) {
                     tp++;
                 } else {
                     fp++;

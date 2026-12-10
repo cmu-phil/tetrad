@@ -21,6 +21,7 @@
 package edu.cmu.tetrad.test;
 
 import edu.cmu.tetrad.algcomparison.statistic.BidirectedLatentExistsLatentCommonCause;
+import edu.cmu.tetrad.algcomparison.statistic.LatentCommonAncestorTruePositiveBidirected;
 import edu.cmu.tetrad.algcomparison.statistic.NumBidirectedBothNonancestorAncestor;
 import edu.cmu.tetrad.algcomparison.statistic.NumCorrectBidirected;
 import edu.cmu.tetrad.algcomparison.statistic.NumLatentCommonAncestorBidirected;
@@ -100,6 +101,43 @@ public class TestBidirectedLatentStatistics {
         assertEquals(2.0, new NumLatentCommonAncestorBidirected().getValue(dag, mag, mag, null, parameters), 0.0);
         assertEquals(2.0, new NumBidirectedBothNonancestorAncestor().getValue(dag, mag, mag, null, parameters), 0.0);
         assertEquals(1.0, new BidirectedLatentExistsLatentCommonCause().getValue(dag, mag, mag, null, parameters), 0.0);
+    }
+
+    /**
+     * L -&gt; M -&gt; X, M -&gt; Y, with L latent and M measured. L is a latent ancestor of both X and Y, but the only
+     * trek between X and Y has the measured source M, so there is no latent confounding and M separates X from Y. An
+     * estimated X &lt;-&gt; Y is wrong here, and the latent-source trek count must not credit it; the weaker
+     * latent-common-ancestor count does.
+     */
+    @Test
+    public void latentAncestorThroughMeasuredForkIsNotLatentConfounding() {
+        Node x = new GraphNode("X");
+        Node y = new GraphNode("Y");
+        Node m = new GraphNode("M");
+        Node l = new GraphNode("L");
+        l.setNodeType(NodeType.LATENT);
+
+        Graph dag = new EdgeListGraph();
+        dag.addNode(x);
+        dag.addNode(y);
+        dag.addNode(m);
+        dag.addNode(l);
+        dag.addDirectedEdge(l, m);
+        dag.addDirectedEdge(m, x);
+        dag.addDirectedEdge(m, y);
+
+        Graph mag = GraphTransforms.dagToMag(dag);
+        assertFalse("X and Y should not be adjacent in the true MAG",
+                mag.isAdjacentTo(mag.getNode("X"), mag.getNode("Y")));
+
+        Graph est = new EdgeListGraph(mag.getNodes());
+        est.addBidirectedEdge(est.getNode("X"), est.getNode("Y"));
+
+        Parameters parameters = new Parameters();
+
+        assertEquals(0.0, new NumLatentCommonAncestorBidirected().getValue(dag, mag, est, null, parameters), 0.0);
+        assertEquals(1.0, new LatentCommonAncestorTruePositiveBidirected().getValue(dag, mag,
+                GraphUtils.replaceNodes(est, dag.getNodes()), null, parameters), 0.0);
     }
 
     /**
