@@ -32,7 +32,15 @@ import java.io.Serial;
 import static edu.cmu.tetrad.algcomparison.statistic.LatentCommonAncestorTruePositiveBidirected.existsLatentCommonAncestor;
 
 /**
- * The bidirected true positives.
+ * Counts the X&lt;-&gt;Y edges of the estimated graph for which some latent L is an ancestor of both X and Y in the
+ * true DAG.
+ *
+ * <p>Every bidirected edge of the true MAG or PAG (no selection bias) has such an L, so for a correct PAG this count
+ * equals the number of bidirected edges. The condition is necessary, not sufficient: it also holds when the only
+ * routes from L to X and to Y run through a common measured node, and it does not check that neither of X and Y is an
+ * ancestor of the other (for that, see {@link NumBidirectedBothNonancestorAncestor}). Compare
+ * {@link NumCorrectBidirected}, which asks for a direct latent common parent and is not implied by a correct
+ * bidirected edge.
  *
  * @author josephramsey
  * @version $Id: $Id
@@ -60,7 +68,7 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y in estimated where X<~~L~~>Y in true";
+        return "# X<->Y in estimated where a latent L is an ancestor of both X and Y in true (every correct X<->Y has one)";
     }
 
     /**
@@ -94,15 +102,6 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
     @Override
     public double getNormValue(double value) {
         return value;
-    }
-
-    /**
-     * This method does not use the truth so is suitable for analyzing empirical data.
-     *
-     * @return True if this statistic uses the true graph, false otherwise.
-     */
-    public boolean usesTruth() {
-        return false;
     }
 }
 

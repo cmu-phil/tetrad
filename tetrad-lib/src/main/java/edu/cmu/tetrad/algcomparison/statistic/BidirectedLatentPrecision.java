@@ -63,7 +63,7 @@ public class BidirectedLatentPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Percent of bidirected edges for which a latent confounder exists (a latent L such that X <- (L) -> Y).";
+        return "Percent of bidirected edges with a trek X <~~ (L) ~~> Y in true, source L latent, not covered by estimated adjacencies (can be below 1 for a correct PAG).";
     }
 
     /**

@@ -39,6 +39,15 @@ import java.io.Serial;
  * here when X and Y share a latent parent even if X also causes Y; and the count is zero when the true graph
  * supplied has no latent nodes. For agreement with the true PAG use {@link BidirectedTP}.
  *
+ * <p>So this count is expected to fall short of the number of bidirected edges even when the estimated PAG is the
+ * true PAG. What a bidirected edge of the true MAG or PAG does guarantee (no selection bias) is that neither node is
+ * an ancestor of the other and that there is a trek X &lt;~~ L ~~&gt; Y in the true DAG whose source L is latent; the
+ * directed paths from L may pass through measured nodes. The smallest case with no direct latent common parent is
+ * X &lt;- L1 -&gt; A &lt;- L2 -&gt; Y with A -&gt; Y, where A is measured: conditioning on A opens the path through L2,
+ * and not conditioning on A leaves X &lt;- L1 -&gt; A -&gt; Y open. The counts that equal the number of bidirected edges
+ * for a correct PAG are {@link NumLatentCommonAncestorBidirected} and {@link NumBidirectedBothNonancestorAncestor},
+ * and the fraction that equals 1 is {@link BidirectedLatentExistsLatentCommonCause}.
+ *
  * @author josephramsey
  * @version $Id: $Id
  */
@@ -69,7 +78,7 @@ public class NumCorrectBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y in estimated where X<-L->Y in true for a latent L (direct latent common parent)";
+        return "# X<->Y in estimated where X<-L->Y in true for a latent L (direct latent common parent; a correct X<->Y need not have one)";
     }
 
     /**
