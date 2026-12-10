@@ -70,6 +70,11 @@ public class NumCorrectVisibleEdges implements Statistic {
     @Override
     public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel, Parameters parameters) {
         Graph dag = Statistic.trueDagOrGraph(trueDag, trueGraph);
+
+        // The visible mark is read below, so compute it here; it used to be there only if another statistic had
+        // already marked up this graph.
+        GraphUtils.addEdgeSpecializationMarkup(estGraph);
+
         int tp = 0;
 
         for (Edge edge : estGraph.getEdges()) {

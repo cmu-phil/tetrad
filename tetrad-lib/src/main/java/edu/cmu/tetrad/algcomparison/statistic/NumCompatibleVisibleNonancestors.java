@@ -71,6 +71,10 @@ public class NumCompatibleVisibleNonancestors implements Statistic {
         Graph dag = Statistic.trueDagOrGraph(trueDag, trueGraph);
         Graph pag = GraphTransforms.dagToPag(dag, parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
 
+        // The visible mark is read below, so compute it here; it used to be there only if another statistic had
+        // already marked up this graph.
+        GraphUtils.addEdgeSpecializationMarkup(estGraph);
+
         int tp = 0;
         int fp = 0;
 

@@ -70,17 +70,16 @@ public class ImpliesLegalMag implements Statistic {
     @Override
     public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel, Parameters parameters) {
         Graph dag = Statistic.trueDagOrGraph(trueDag, trueGraph);
-        List<Node> latent = dag.getNodes().stream()
-                .filter(node -> node.getNodeType() == NodeType.LATENT).toList();
 
-        List<Node> measured = dag.getNodes().stream()
-                .filter(node -> node.getNodeType() == NodeType.MEASURED).toList();
-
-        List<Node> selection = dag.getNodes().stream()
+        // The truth is consulted only for its selection variables. With no truth, as for empirical data, there
+        // are none.
+        List<Node> selection = dag == null ? List.of() : dag.getNodes().stream()
                 .filter(node -> node.getNodeType() == NodeType.SELECTION).toList();
 
+        // Check the MAG that the estimated PAG implies. The estimated graph itself used to be checked here, and
+        // that fails for any PAG with a circle endpoint, since a MAG has none.
         Graph mag = GraphTransforms.zhangMagFromPag(estGraph);
-        PagLegalityCheck.LegalMagRet legalPag = PagLegalityCheck.isLegalMag(estGraph, new HashSet<>(selection));
+        PagLegalityCheck.LegalMagRet legalPag = PagLegalityCheck.isLegalMag(mag, new HashSet<>(selection));
 
         if (legalPag.isLegalMag()) {
             return 1.0;

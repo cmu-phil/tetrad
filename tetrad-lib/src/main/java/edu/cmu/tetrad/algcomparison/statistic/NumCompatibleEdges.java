@@ -62,8 +62,8 @@ public class NumCompatibleEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of edges of the estimated PAG compatible with the true PAG: each endpoint equal, or a circle"
-               + " in either graph; an edge absent from the true PAG also counts";
+        return "Number of edges of the estimated PAG that are in the true PAG with compatible endpoints: each endpoint"
+               + " equal, or a circle in either graph (all of them for a correct PAG)";
     }
 
     /**
@@ -81,7 +81,9 @@ public class NumCompatibleEdges implements Statistic {
         for (Edge edge : estGraph.getEdges()) {
             Edge trueEdge = pag.getEdge(edge.getNode1(), edge.getNode2());
 
-            if (compatible(edge, trueEdge)) {
+            // An edge that the true PAG lacks is not compatible with it. (The compatibility test itself passes a
+            // missing edge, which the statistics using it as a filter rely on.)
+            if (trueEdge != null && compatible(edge, trueEdge)) {
                 tp++;
             } else {
                 fp++;

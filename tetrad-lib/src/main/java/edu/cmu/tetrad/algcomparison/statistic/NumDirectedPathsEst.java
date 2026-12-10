@@ -65,7 +65,7 @@ public class NumDirectedPathsEst implements Statistic {
      */
     @Override
     public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel, Parameters parameters) {
-        List<Node> nodes = trueGraph.getNodes();
+        List<Node> nodes = estGraph.getNodes();
         int count = 0;
 
         for (Node x : nodes) {

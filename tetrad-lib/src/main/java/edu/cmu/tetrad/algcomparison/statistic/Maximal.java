@@ -62,13 +62,9 @@ public class Maximal implements Statistic {
      */
     @Override
     public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel, Parameters parameters) {
-        boolean maximal = estGraph.paths().isMaximal();
-
-        if (!maximal) {
-            throw new IllegalArgumentException("Maximality condition fails in Maximal statistic.");
-        }
-
-        return maximal ? 1.0 : 0.0;
+        // Used to throw when the graph was not maximal; the Stats List drops a statistic that throws, so the row
+        // disappeared just when it had something to report.
+        return estGraph.paths().isMaximal() ? 1.0 : 0.0;
     }
 
     /**
