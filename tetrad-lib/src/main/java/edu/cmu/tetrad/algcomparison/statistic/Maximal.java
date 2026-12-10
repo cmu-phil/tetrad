@@ -44,7 +44,7 @@ public class Maximal implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "Maximal";
+        return "PAG-Maximal";
     }
 
     /**
@@ -54,7 +54,7 @@ public class Maximal implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the estimated graph is maximal, 0 if not";
+        return "1 if the estimated PAG or MAG is maximal (no inducing path between non-adjacent nodes), 0 if not";
     }
 
     /**

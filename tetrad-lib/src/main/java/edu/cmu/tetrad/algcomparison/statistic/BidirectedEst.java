@@ -51,7 +51,7 @@ public class BidirectedEst implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y (E)";
+        return "Bidir-N";
     }
 
     /**
@@ -59,7 +59,7 @@ public class BidirectedEst implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of bidirected edges in estimated PAG";
+        return "Number of bidirected edges X<->Y in the estimated PAG or MAG";
     }
 
     /**

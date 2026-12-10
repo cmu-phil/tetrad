@@ -72,7 +72,7 @@ public class CommonAncestorTruePositiveBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "CATPB";
+        return "Bidir-CommonAncestor-N";
     }
 
     /**
@@ -82,7 +82,8 @@ public class CommonAncestorTruePositiveBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Common Ancestor True Positive Bidirected";
+        return "Number of bidirected edges X<->Y in the estimated PAG where X and Y have a common ancestor, latent "
+               + "or measured, in the true DAG (X or Y itself counts)";
     }
 
     /**

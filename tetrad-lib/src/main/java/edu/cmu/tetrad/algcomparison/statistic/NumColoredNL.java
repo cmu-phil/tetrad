@@ -51,7 +51,7 @@ public class NumColoredNL implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Colored-NL";
+        return "Visible-N";
     }
 
     /**
@@ -59,7 +59,7 @@ public class NumColoredNL implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y in est where colored NL in Est";
+        return "Number of visible directed edges X-->Y in the estimated PAG (marked as having no latent confounder)";
     }
 
     /**

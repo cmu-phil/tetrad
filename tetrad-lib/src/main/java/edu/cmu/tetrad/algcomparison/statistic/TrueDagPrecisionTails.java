@@ -52,7 +52,7 @@ public class TrueDagPrecisionTails implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "-->-Prec";
+        return "Tail-Prec-DAG";
     }
 
     /**
@@ -62,7 +62,8 @@ public class TrueDagPrecisionTails implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X-->Y in the estimated graph for which there is a path X~~>Y in the true graph";
+        return "Fraction of directed edges X-->Y in the estimated PAG for which X is an ancestor of Y in the true "
+               + "DAG (1 for a correct PAG)";
     }
 
     /**

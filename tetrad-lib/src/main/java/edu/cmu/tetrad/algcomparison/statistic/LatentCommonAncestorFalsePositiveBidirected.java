@@ -52,7 +52,7 @@ public class LatentCommonAncestorFalsePositiveBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "LCAFPB";
+        return "Bidir-NoLatentAncestor-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class LatentCommonAncestorFalsePositiveBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Latent Common Ancestor False Positive Bidirected";
+        return "Number of bidirected edges X<->Y in the estimated PAG where no latent is an ancestor of both X and "
+               + "Y in the true DAG (0 for a correct PAG)";
     }
 
     /**

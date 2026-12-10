@@ -51,7 +51,7 @@ public class NumCoveringAdjacenciesInPag implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CoveringAdj";
+        return "Adj-Covering-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumCoveringAdjacenciesInPag implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of Covering Adjacencies in PAG (adjacencies in estimated graph that are not in true graph and are covering colliders or noncolliders)";
+        return "Number of covering adjacencies in the estimated PAG: adjacencies not in the true PAG that cover a "
+               + "collider or noncollider";
     }
 
     /**

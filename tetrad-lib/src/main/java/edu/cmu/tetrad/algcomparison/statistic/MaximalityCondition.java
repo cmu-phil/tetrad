@@ -53,7 +53,7 @@ public class MaximalityCondition implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "MaximalMag";
+        return "MAG-Maximal";
     }
 
     /**
@@ -61,7 +61,7 @@ public class MaximalityCondition implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the maximality condition passes in the MAG, 0 if not";
+        return "1 if the Zhang MAG of the estimated PAG is maximal, 0 if not";
     }
 
     /**

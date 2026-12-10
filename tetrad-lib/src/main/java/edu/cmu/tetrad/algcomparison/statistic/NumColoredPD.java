@@ -51,7 +51,7 @@ public class NumColoredPD implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Colored-PD";
+        return "PossDirect-N";
     }
 
     /**
@@ -59,7 +59,7 @@ public class NumColoredPD implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y in est where colored PD in Est";
+        return "Number of directed edges X-->Y in the estimated PAG marked possibly direct";
     }
 
     /**

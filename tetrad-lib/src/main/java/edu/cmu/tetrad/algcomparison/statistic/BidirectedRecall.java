@@ -52,7 +52,7 @@ public class BidirectedRecall implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "PBR";
+        return "Bidir-Rec-PAG";
     }
 
     /**
@@ -60,7 +60,7 @@ public class BidirectedRecall implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Recall of bidirected edges compared to the true PAG";
+        return "Fraction of bidirected edges X<->Y in the true PAG that are bidirected in the estimated graph";
     }
 
     /**

@@ -68,7 +68,7 @@ public class NumCorrectBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y,X<-L->Y";
+        return "Bidir-LatentParent-N";
     }
 
     /**
@@ -78,7 +78,8 @@ public class NumCorrectBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y in estimated where X<-L->Y in true for a latent L (direct latent common parent; a correct X<->Y need not have one)";
+        return "Number of bidirected edges X<->Y in the estimated PAG where X and Y have a direct latent common "
+               + "parent X<-L->Y in the true DAG (a correct X<->Y need not have one)";
     }
 
     /**

@@ -52,7 +52,7 @@ public class AncestralRecall implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "AncR";
+        return "AncProper-Rec";
     }
 
     /**
@@ -62,7 +62,8 @@ public class AncestralRecall implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X~~>Y in true for which X~~>Y in est";
+        return "Anc-Rec over pairs of distinct nodes: fraction of ancestor pairs of the true DAG with a directed "
+               + "path X~~>Y in the estimated graph (PAG, MAG, CPDAG or DAG)";
     }
 
     /**

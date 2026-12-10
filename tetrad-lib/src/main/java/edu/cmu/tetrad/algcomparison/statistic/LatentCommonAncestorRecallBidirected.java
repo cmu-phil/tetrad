@@ -54,7 +54,7 @@ public class LatentCommonAncestorRecallBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<~~L~~>Y,adj(X,Y),X<->Y";
+        return "Bidir-LatentAncestor-N";
     }
 
     /**
@@ -62,7 +62,8 @@ public class LatentCommonAncestorRecallBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# of X<~~L~~>Y with latent Z for X*-*Y in estimated that are marked as bidirected";
+        return "Number of bidirected edges X<->Y in the estimated PAG where some latent is an ancestor of both X "
+               + "and Y in the true DAG (looser than Bidir-LatentTrek-N)";
     }
 
     /**

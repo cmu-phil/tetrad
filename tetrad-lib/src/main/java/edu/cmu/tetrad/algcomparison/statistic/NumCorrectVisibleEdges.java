@@ -52,7 +52,7 @@ public class NumCorrectVisibleEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CorrectVis";
+        return "Visible-NoLatentParent-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class NumCorrectVisibleEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Returns the number of visible edges X->Y in the estimated graph where X and Y have no latent confounder in the true graph.";
+        return "Number of visible edges X-->Y in the estimated PAG where X and Y have no direct latent common "
+               + "parent X<-L->Y in the true DAG (all of them for a correct PAG)";
     }
 
     /**

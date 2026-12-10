@@ -53,7 +53,7 @@ public class ImpliesLegalMag implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "ImpliesMag";
+        return "MAG-Legal";
     }
 
     /**
@@ -61,7 +61,7 @@ public class ImpliesLegalMag implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the estimated graph implies a legal MAG, 0 if not";
+        return "1 if the estimated PAG implies a legal MAG, 0 if not";
     }
 
     /**

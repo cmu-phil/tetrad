@@ -62,7 +62,8 @@ public class AncestorRecall implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X~~>Y in the true graph for which also X~~>Y in estimated graph";
+        return "Fraction of pairs with X an ancestor of Y in the true DAG for which there is a directed path X~~>Y "
+               + "in the estimated graph (PAG, MAG, CPDAG or DAG); each node counts as its own ancestor";
     }
 
     /**

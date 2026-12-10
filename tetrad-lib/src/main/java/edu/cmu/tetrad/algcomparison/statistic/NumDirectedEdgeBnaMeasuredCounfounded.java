@@ -54,7 +54,7 @@ public class NumDirectedEdgeBnaMeasuredCounfounded implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Shouldbe-<->";
+        return "Directed-NeitherAncestor-Measured-N";
     }
 
     /**
@@ -62,7 +62,8 @@ public class NumDirectedEdgeBnaMeasuredCounfounded implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which both not X~~>Y and not Y~~>X but X<-M->Y (should be X<->Y) ";
+        return "Number of directed edges X-->Y in the estimated PAG where neither is an ancestor of the other and "
+               + "they have a common ancestor but no latent one in the true DAG (0 for a correct PAG)";
     }
 
     /**

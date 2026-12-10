@@ -51,7 +51,7 @@ public class NumBidirectedBothNonancestorAncestor implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#<->,!Anc!Rev";
+        return "Bidir-NeitherAncestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumBidirectedBothNonancestorAncestor implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y for which both not X~~>Y and not Y~~>X";
+        return "Number of bidirected edges X<->Y in the estimated PAG where neither X nor Y is an ancestor of the "
+               + "other in the true DAG (all of them for a correct PAG)";
     }
 
     /**

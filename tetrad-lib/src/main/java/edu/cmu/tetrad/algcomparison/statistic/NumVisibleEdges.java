@@ -48,7 +48,7 @@ public class NumVisibleEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#Vis";
+        return "Visible-N";
     }
 
     /**
@@ -56,7 +56,7 @@ public class NumVisibleEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Returns the number of visible edges X->Y in the estimated graph";
+        return "Number of visible directed edges X-->Y in the estimated PAG (marked as having no latent confounder)";
     }
 
     /**

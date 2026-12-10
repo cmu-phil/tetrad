@@ -52,7 +52,7 @@ public class NumGenuineAdjacenciesInPag implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "NumGenuineAdj";
+        return "Adj-Genuine-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class NumGenuineAdjacenciesInPag implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of Genuine Adjacencies in PAG (not induced adjacencies and not covering colliders or non-colliders)";
+        return "Number of genuine adjacencies in the estimated PAG: neither induced nor covering a collider or "
+               + "noncollider, judged against the true PAG";
     }
 
     /**

@@ -51,7 +51,7 @@ public class NumDirectedEdgeReversed implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Rev";
+        return "Directed-Reversed-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumDirectedEdgeReversed implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which Y~~>X in true";
+        return "Number of directed edges X-->Y in the estimated PAG where Y is an ancestor of X in the true DAG (0 "
+               + "for a correct PAG)";
     }
 
     /**

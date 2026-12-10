@@ -48,7 +48,7 @@ public class CirclePrecision implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "CP";
+        return "Circle-Prec";
     }
 
     /**
@@ -58,7 +58,8 @@ public class CirclePrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Circle precision";
+        return "Precision of circle endpoints in the estimated PAG against the reference graph (the true PAG when "
+               + "comparing to one)";
     }
 
     /**

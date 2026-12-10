@@ -49,7 +49,7 @@ public class NoCyclicPathsCondition implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "NoCyclicPaths";
+        return "PAG-NoCycles";
     }
 
     /**
@@ -57,7 +57,7 @@ public class NoCyclicPathsCondition implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the no cyclic paths condition passes, 0 if not";
+        return "1 if the estimated PAG or MAG has no directed cycle, 0 if not";
     }
 
     /**

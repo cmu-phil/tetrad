@@ -49,7 +49,7 @@ public class TrueDagFalsePositiveArrow implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "DFPA";
+        return "Arrow-FP-DAG";
     }
 
     /**
@@ -59,7 +59,8 @@ public class TrueDagFalsePositiveArrow implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "False Positives for Arrows compared to true DAG";
+        return "Number of arrowheads X*->Y in the estimated PAG for which Y is an ancestor of X in the true DAG (0 "
+               + "for a correct PAG)";
     }
 
     /**

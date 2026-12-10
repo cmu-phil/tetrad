@@ -50,7 +50,7 @@ public class NumPartiallyOrientedEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#Xo->Y";
+        return "PartOriented-N";
     }
 
     /**
@@ -58,7 +58,7 @@ public class NumPartiallyOrientedEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of Xo->Y in est";
+        return "Number of partially oriented edges Xo->Y in the estimated PAG";
     }
 
     /**

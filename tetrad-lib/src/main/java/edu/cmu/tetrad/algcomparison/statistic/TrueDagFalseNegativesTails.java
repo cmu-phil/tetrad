@@ -51,7 +51,7 @@ public class TrueDagFalseNegativesTails implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "DFNT";
+        return "Tail-FN-DAG";
     }
 
     /**
@@ -61,7 +61,8 @@ public class TrueDagFalseNegativesTails implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "False Negatives for Tails compared to true DAG";
+        return "Number of adjacent pairs of the estimated PAG where X is an ancestor of Y in the true DAG but there"
+               + " is no tail at X";
     }
 
     /**

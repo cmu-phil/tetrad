@@ -48,7 +48,7 @@ public class NumIncorrectVisibleAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#IVA";
+        return "Visible-NotAncestor-N";
     }
 
     /**
@@ -56,7 +56,8 @@ public class NumIncorrectVisibleAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number visible X-->Y where not X~~>Y in true";
+        return "Number of visible edges X-->Y in the estimated PAG where X is not an ancestor of Y in the true DAG "
+               + "(0 for a correct PAG)";
     }
 
     /**

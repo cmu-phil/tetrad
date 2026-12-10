@@ -54,7 +54,7 @@ public class NumCompatibleEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CE";
+        return "Compatible-N";
     }
 
     /**
@@ -62,7 +62,8 @@ public class NumCompatibleEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number compatible X*-*Y";
+        return "Number of edges of the estimated PAG compatible with the true PAG: each endpoint equal, or a circle"
+               + " in either graph; an edge absent from the true PAG also counts";
     }
 
     /**

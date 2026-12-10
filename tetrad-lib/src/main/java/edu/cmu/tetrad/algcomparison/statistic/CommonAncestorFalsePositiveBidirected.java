@@ -52,7 +52,7 @@ public class CommonAncestorFalsePositiveBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "CAFPB";
+        return "Bidir-NoCommonAncestor-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class CommonAncestorFalsePositiveBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Common Ancestor False Positive Bidirected";
+        return "Number of bidirected edges X<->Y in the estimated PAG where X and Y have no common ancestor in the "
+               + "true DAG (0 for a correct PAG)";
     }
 
     /**

@@ -51,7 +51,7 @@ public class NumCompatibleDefiniteDirectedEdgeAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CDDEA";
+        return "DefDirect-Ancestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumCompatibleDefiniteDirectedEdgeAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number compatible DD X-->Y for which X is an ancestor of Y in true";
+        return "Number of definitely direct edges X-->Y in the estimated PAG where X is an ancestor of Y in the "
+               + "true DAG (all of them for a correct PAG)";
     }
 
     /**

@@ -51,7 +51,7 @@ public class PagAdjacencyPrecision implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "PAP";
+        return "Adj-Prec-PAG";
     }
 
     /**
@@ -61,7 +61,7 @@ public class PagAdjacencyPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Adjacency Precision compared to true PAG";
+        return "Adjacency precision of the estimated graph against the true PAG";
     }
 
     /**

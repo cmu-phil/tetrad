@@ -52,7 +52,7 @@ public class BidirectedPrecision implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "BP";
+        return "Bidir-Prec-PAG";
     }
 
     /**
@@ -60,7 +60,7 @@ public class BidirectedPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Precision of bidirected edges compared to true PAG";
+        return "Fraction of bidirected edges X<->Y in the estimated graph that are bidirected in the true PAG";
     }
 
     /**

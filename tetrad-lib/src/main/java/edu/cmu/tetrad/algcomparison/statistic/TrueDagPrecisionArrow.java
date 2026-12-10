@@ -53,7 +53,7 @@ public class TrueDagPrecisionArrow implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "*->-Prec";
+        return "Arrow-Prec-DAG";
     }
 
     /**
@@ -63,7 +63,8 @@ public class TrueDagPrecisionArrow implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X*->Y in the estimated graph for which there is no path Y~~>X in the true graph";
+        return "Fraction of arrowheads X*->Y in the estimated PAG for which Y is not an ancestor of X in the true "
+               + "DAG (1 for a correct PAG)";
     }
 
     /**

@@ -48,7 +48,7 @@ public class CircleRecall implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "CR";
+        return "Circle-Rec";
     }
 
     /**
@@ -58,7 +58,8 @@ public class CircleRecall implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Circle recall";
+        return "Recall of circle endpoints in the estimated PAG against the reference graph (the true PAG when "
+               + "comparing to one)";
     }
 
     /**

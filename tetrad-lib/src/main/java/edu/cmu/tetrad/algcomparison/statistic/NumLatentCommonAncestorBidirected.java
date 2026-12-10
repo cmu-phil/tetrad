@@ -62,7 +62,7 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y,X<~~L~~>Y";
+        return "Bidir-LatentTrek-N";
     }
 
     /**
@@ -70,7 +70,8 @@ public class NumLatentCommonAncestorBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y in estimated with a trek X<~~L~~>Y in true whose source L is latent (every correct X<->Y has one)";
+        return "Number of bidirected edges X<->Y in the estimated PAG with a trek X<~~L~~>Y in the true DAG whose "
+               + "source L is latent (all of them for a correct PAG)";
     }
 
     /**

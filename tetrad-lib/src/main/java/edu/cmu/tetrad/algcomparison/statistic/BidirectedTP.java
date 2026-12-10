@@ -51,7 +51,7 @@ public class BidirectedTP implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "BTP";
+        return "Bidir-TP-PAG";
     }
 
     /**
@@ -59,7 +59,7 @@ public class BidirectedTP implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of true positive bidirected edges";
+        return "Number of bidirected edges X<->Y in the estimated graph that are bidirected in the true PAG";
     }
 
     /**

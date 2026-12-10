@@ -50,7 +50,7 @@ public class NumDirectedEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X-->Y";
+        return "Directed-N";
     }
 
     /**
@@ -58,7 +58,7 @@ public class NumDirectedEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y in est";
+        return "Number of directed edges X-->Y in the estimated graph (PAG, MAG, CPDAG or DAG)";
     }
 
     /**

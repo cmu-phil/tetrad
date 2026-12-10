@@ -54,7 +54,7 @@ public class MagSemScore implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "MagSemScore";
+        return "MAG-Score-SEM";
     }
 
     /**
@@ -62,7 +62,7 @@ public class MagSemScore implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "MAG SEM BIC score for the Zhang MAG in the given PAG.";
+        return "SEM BIC score of the Zhang MAG of the estimated PAG";
     }
 
     /**

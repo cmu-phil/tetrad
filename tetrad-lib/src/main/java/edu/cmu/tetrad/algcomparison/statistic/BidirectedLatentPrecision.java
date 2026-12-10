@@ -46,13 +46,13 @@ public class BidirectedLatentPrecision implements Statistic {
 
     /**
      * Returns the abbreviation for the statistic. The abbreviation is a short string that represents the statistic. For
-     * this statistic, the abbreviation is "&lt;-&gt;-Lat-Prec".
+     * this statistic, the abbreviation is "Bidir-LatentTrekUncovered-Frac".
      *
      * @return The abbreviation for the statistic.
      */
     @Override
     public String getAbbreviation() {
-        return "<->-LatPrec";
+        return "Bidir-LatentTrekUncovered-Frac";
     }
 
     /**
@@ -63,7 +63,8 @@ public class BidirectedLatentPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Percent of bidirected edges with a trek X <~~ (L) ~~> Y in true, source L latent, not covered by estimated adjacencies (can be below 1 for a correct PAG).";
+        return "Fraction of bidirected edges X<->Y in the estimated PAG with a latent-source trek X<~~L~~>Y in the "
+               + "true DAG not covered by estimated adjacencies (can be below 1 for a correct PAG)";
     }
 
     /**

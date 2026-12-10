@@ -51,7 +51,7 @@ public class TrueDagTruePositiveDirectedPathNonancestor implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "DTPA";
+        return "Anc-NotReversed-N";
     }
 
     /**
@@ -61,7 +61,8 @@ public class TrueDagTruePositiveDirectedPathNonancestor implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "True Positives for Arrows compared to true DAG";
+        return "Number of ordered pairs with a directed path X~~>Y in the estimated PAG where Y is not an ancestor "
+               + "of X in the true DAG";
     }
 
     /**

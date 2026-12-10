@@ -50,7 +50,7 @@ public class TrueDagFalseNegativesArrows implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "DFNA";
+        return "Arrow-FN-DAG";
     }
 
     /**
@@ -60,7 +60,8 @@ public class TrueDagFalseNegativesArrows implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "False Negatives for Arrows compared to true DAG";
+        return "Number of adjacent pairs of the estimated PAG where Y is not an ancestor of X in the true DAG but "
+               + "there is no arrowhead at Y";
     }
 
     /**

@@ -51,7 +51,7 @@ public class BidirectedTrue implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y (T)";
+        return "Bidir-N-True";
     }
 
     /**
@@ -59,7 +59,7 @@ public class BidirectedTrue implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of bidirected edges in true PAG";
+        return "Number of bidirected edges X<->Y in the true PAG";
     }
 
     /**

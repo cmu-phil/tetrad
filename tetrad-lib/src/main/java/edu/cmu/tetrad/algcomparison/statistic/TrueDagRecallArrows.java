@@ -51,7 +51,7 @@ public class TrueDagRecallArrows implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "*->-Rec";
+        return "Arrow-Rec-DAG";
     }
 
     /**
@@ -59,7 +59,8 @@ public class TrueDagRecallArrows implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of <X, Y> where Y is not an ancestor of X in the true graph where there is an arrow X *-> Y";
+        return "Of the adjacent pairs of the estimated PAG where Y is not an ancestor of X in the true DAG, the "
+               + "fraction with an arrowhead at Y";
     }
 
     /**

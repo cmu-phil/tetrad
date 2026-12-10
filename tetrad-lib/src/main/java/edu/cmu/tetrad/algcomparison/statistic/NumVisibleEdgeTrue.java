@@ -48,13 +48,13 @@ public class NumVisibleEdgeTrue implements Statistic {
 
     /**
      * Retrieves the abbreviation for the statistic. This will be printed at the top of each column. The abbreviation
-     * format is "#X->Y visible (T)".
+     * format is "Visible-N-True".
      *
      * @return The abbreviation string.
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y visible (T)";
+        return "Visible-N-True";
     }
 
     /**
@@ -65,7 +65,7 @@ public class NumVisibleEdgeTrue implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y for which X-->Y visible in true PAG";
+        return "Number of visible directed edges X-->Y in the true PAG";
     }
 
     /**

@@ -22,6 +22,7 @@ package edu.cmu.tetradapp.editor;
 
 import edu.cmu.tetrad.algcomparison.CompareTwoGraphs;
 import edu.cmu.tetrad.algcomparison.statistic.Statistic;
+import edu.cmu.tetrad.algcomparison.statistic.utils.StatisticRenames;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.TetradLogger;
 import org.reflections.Reflections;
@@ -62,9 +63,9 @@ public final class StatsListStatisticsChooser {
     /**
      * Old abbreviation to current abbreviation, for statistics renamed after sessions may have stored a choice of
      * them. Choices are stored by abbreviation, so without this a renamed statistic would silently drop out of a
-     * saved session's table.
+     * saved session's table. The table itself is kept with the statistics, in {@link StatisticRenames}.
      */
-    private static final Map<String, String> RENAMED = Map.of("<-> Correct", "#X<->Y,X<-L->Y");
+    private static final Map<String, String> RENAMED = StatisticRenames.RENAMED;
 
     /**
      * The statistic catalog, built once on first use.

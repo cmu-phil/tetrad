@@ -51,7 +51,7 @@ public class NumColoredPL implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Colored-PL";
+        return "Invisible-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumColoredPL implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y in est where colored PL in Est";
+        return "Number of directed edges X-->Y in the estimated PAG that are not visible (marked as possibly latent"
+               + " confounded)";
     }
 
     /**

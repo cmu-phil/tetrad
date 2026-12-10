@@ -51,7 +51,7 @@ public class NoAlmostCyclicPathsCondition implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "NoAlmostCyclic";
+        return "PAG-NoAlmostCycles";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NoAlmostCyclicPathsCondition implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the no almost cyclic paths condition passes, 0 if not";
+        return "1 if no bidirected edge X<->Y of the estimated PAG or MAG has a directed path between X and Y (no "
+               + "almost directed cycle), 0 if not";
     }
 
     /**

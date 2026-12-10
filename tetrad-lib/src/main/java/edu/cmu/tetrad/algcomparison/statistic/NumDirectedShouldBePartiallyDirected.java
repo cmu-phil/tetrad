@@ -52,7 +52,7 @@ public class NumDirectedShouldBePartiallyDirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Shouldbe-o->";
+        return "Directed-NeitherAncestor-Latent-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class NumDirectedShouldBePartiallyDirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which both not X~~>Y and not Y~~>X but X<~~L~~>Y (should be Xo->Y) ";
+        return "Number of directed edges X-->Y in the estimated PAG where neither is an ancestor of the other and "
+               + "some latent is an ancestor of both in the true DAG (0 for a correct PAG)";
     }
 
     /**
