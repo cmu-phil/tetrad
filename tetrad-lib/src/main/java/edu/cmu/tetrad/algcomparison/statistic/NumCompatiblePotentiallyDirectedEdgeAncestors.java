@@ -51,7 +51,7 @@ public class NumCompatiblePotentiallyDirectedEdgeAncestors implements Statistic 
      */
     @Override
     public String getAbbreviation() {
-        return "PossDirect-Ancestor-N";
+        return "PossDirect-Compatible-Ancestor-N";
     }
 
     /**
@@ -59,8 +59,8 @@ public class NumCompatiblePotentiallyDirectedEdgeAncestors implements Statistic 
      */
     @Override
     public String getDescription() {
-        return "Number of possibly direct edges X-->Y in the estimated PAG where X is an ancestor of Y in the true "
-               + "DAG (all of them for a correct PAG)";
+        return "Number of possibly direct edges X-->Y in the estimated PAG, compatible with the true PAG, where X is "
+               + "an ancestor of Y in the true DAG (all of them for a correct PAG)";
     }
 
     /**

@@ -23,16 +23,20 @@ package edu.cmu.tetrad.test;
 import edu.cmu.tetrad.algcomparison.statistic.ImpliesLegalMag;
 import edu.cmu.tetrad.algcomparison.statistic.Maximal;
 import edu.cmu.tetrad.algcomparison.statistic.MaximalityCondition;
+import edu.cmu.tetrad.algcomparison.statistic.NumCompatibleDefiniteDirectedEdgeAncestors;
 import edu.cmu.tetrad.algcomparison.statistic.NumCompatibleEdges;
 import edu.cmu.tetrad.algcomparison.statistic.NumCompatibleVisibleNonancestors;
+import edu.cmu.tetrad.algcomparison.statistic.NumCorrectDDAncestors;
 import edu.cmu.tetrad.algcomparison.statistic.NumCorrectVisibleEdges;
 import edu.cmu.tetrad.algcomparison.statistic.NumDefinitelyDirected;
 import edu.cmu.tetrad.algcomparison.statistic.NumDefinitelyNotDirectedPaths;
 import edu.cmu.tetrad.algcomparison.statistic.NumDirectedPathsEst;
+import edu.cmu.tetrad.algcomparison.statistic.NumIncorrectVisibleAncestors;
 import edu.cmu.tetrad.algcomparison.statistic.NumPotentiallyDirected;
 import edu.cmu.tetrad.algcomparison.statistic.NumVisibleEdges;
 import edu.cmu.tetrad.graph.Edge;
 import edu.cmu.tetrad.graph.EdgeListGraph;
+import edu.cmu.tetrad.graph.Edges;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphNode;
 import edu.cmu.tetrad.graph.GraphTransforms;
@@ -75,6 +79,20 @@ public class TestPagMagStatisticCorrections {
             dag.addDirectedEdge(x, y);
         }
 
+        return dag;
+    }
+
+    /**
+     * The same four nodes with Y --&gt; X as the only edge. The true PAG is X o-o Y.
+     */
+    private static Graph reversedEdgeOnly() {
+        Node w = new GraphNode("W");
+        Node v = new GraphNode("V");
+        Node x = new GraphNode("X");
+        Node y = new GraphNode("Y");
+
+        Graph dag = new EdgeListGraph(List.of(w, v, x, y));
+        dag.addDirectedEdge(y, x);
         return dag;
     }
 
@@ -128,12 +146,11 @@ public class TestPagMagStatisticCorrections {
         // The one directed edge, X --> Y, is visible and has no latent common parent.
         assertEquals(1.0, new NumCorrectVisibleEdges().getValue(dag, pag, unmarked(pag), null, parameters), 0.0);
 
-        // Same estimated graph, but in the truth Y is not a child of X and not adjacent to it. The estimated
-        // X --> Y is visible and X is not an ancestor of Y. The compatibility filter passes an edge the true PAG
-        // lacks, so the edge is counted.
-        Graph dagWithoutEdge = colliderWithChild(false);
-        Graph truePag = GraphTransforms.dagToPag(dagWithoutEdge, true);
-        assertEquals(1.0, new NumCompatibleVisibleNonancestors().getValue(dagWithoutEdge, truePag,
+        // Same estimated graph, but the truth is Y --> X alone, so the true PAG has X o-o Y. The estimated X --> Y
+        // is visible, is compatible with X o-o Y, and X is not an ancestor of Y.
+        Graph reversed = reversedEdgeOnly();
+        Graph truePag = GraphTransforms.dagToPag(reversed, true);
+        assertEquals(1.0, new NumCompatibleVisibleNonancestors().getValue(reversed, truePag,
                 GraphUtils.replaceNodes(unmarked(pag), truePag.getNodes()), null, parameters), 0.0);
 
         // And the same answers after another statistic has marked up the graph.
@@ -176,6 +193,52 @@ public class TestPagMagStatisticCorrections {
         assertEquals(2.0, new NumCompatibleEdges().getValue(dagWithoutEdge, truePag, est, null, parameters), 0.0);
         assertEquals(2.0, new NumCompatibleEdges().getValue(dagWithoutEdge, truePag, unmarked(truePag), null,
                 parameters), 0.0);
+    }
+
+    /**
+     * One definition of "compatible" serves every statistic that uses it: an estimated edge is compatible with the
+     * true PAG only if the true PAG has an edge there and neither endpoint is contradicted. An edge that the true
+     * PAG lacks does not pass the filter.
+     */
+    @Test
+    public void compatibilityFilterRequiresTheEdgeInTheTruePag() {
+        Node a = new GraphNode("A");
+        Node b = new GraphNode("B");
+        assertFalse(GraphUtils.compatible(Edges.directedEdge(a, b), null));
+        assertFalse(GraphUtils.compatible(null, Edges.directedEdge(a, b)));
+        assertTrue(GraphUtils.compatible(null, null));
+        assertTrue(GraphUtils.compatible(Edges.directedEdge(a, b), Edges.nondirectedEdge(a, b)));
+        assertFalse(GraphUtils.compatible(Edges.directedEdge(a, b), Edges.directedEdge(b, a)));
+
+        // Truth X --> M --> Y, so the true PAG is X o-o M o-o Y and has no edge between X and Y. The estimated graph
+        // is the single edge X --> Y. It is definitely direct and X is an ancestor of Y, but it is not an edge of
+        // the true PAG.
+        Node x = new GraphNode("X");
+        Node m = new GraphNode("M");
+        Node y = new GraphNode("Y");
+        Graph dag = new EdgeListGraph(List.of(x, m, y));
+        dag.addDirectedEdge(x, m);
+        dag.addDirectedEdge(m, y);
+        Graph truePag = GraphTransforms.dagToPag(dag, true);
+        assertFalse(truePag.isAdjacentTo(x, y));
+
+        Graph est = new EdgeListGraph(List.of(x, m, y));
+        est.addDirectedEdge(x, y);
+
+        assertEquals(1.0, new NumCorrectDDAncestors().getValue(dag, truePag, est, null, parameters), 0.0);
+        assertEquals(0.0, new NumCompatibleDefiniteDirectedEdgeAncestors().getValue(dag, truePag, est, null,
+                parameters), 0.0);
+        assertEquals(0.0, new NumCompatibleEdges().getValue(dag, truePag, est, null, parameters), 0.0);
+
+        // An estimated visible edge that the true PAG lacks is not counted by the compatible-visible statistic.
+        Graph dagWithoutEdge = colliderWithChild(false);
+        Graph pagWithoutEdge = GraphTransforms.dagToPag(dagWithoutEdge, true);
+        Graph estWithEdge = GraphUtils.replaceNodes(unmarked(GraphTransforms.dagToPag(colliderWithChild(true), true)),
+                pagWithoutEdge.getNodes());
+        assertEquals(0.0, new NumCompatibleVisibleNonancestors().getValue(dagWithoutEdge, pagWithoutEdge,
+                estWithEdge, null, parameters), 0.0);
+        assertEquals(1.0, new NumIncorrectVisibleAncestors().getValue(dagWithoutEdge, pagWithoutEdge,
+                estWithEdge, null, parameters), 0.0);
     }
 
     /**

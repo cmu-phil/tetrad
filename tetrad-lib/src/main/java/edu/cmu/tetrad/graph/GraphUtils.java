@@ -2021,14 +2021,20 @@ public final class GraphUtils {
     }
 
     /**
-     * Determines if two edges are compatible.
+     * Determines if two edges between the same pair of nodes are compatible: at each node the two endpoints are
+     * equal, or one of them is a circle. This is how an edge of an estimated PAG is judged against the edge of the
+     * true PAG.
+     * <p>
+     * An edge is not compatible with a missing edge. Until December 2026 a missing edge counted as compatible with
+     * anything, so a statistic that filtered estimated edges by compatibility with the true PAG let through every
+     * edge that the true PAG does not have. Two missing edges are compatible.
      *
-     * @param edge1 The first edge to compare.
-     * @param edge2 The second edge to compare.
+     * @param edge1 The first edge to compare, or null if there is none.
+     * @param edge2 The second edge to compare, or null if there is none.
      * @return true if the edges are compatible, false otherwise.
      */
     public static boolean compatible(Edge edge1, Edge edge2) {
-        if (edge1 == null || edge2 == null) return true;
+        if (edge1 == null || edge2 == null) return edge1 == null && edge2 == null;
 
         Node x = edge1.getNode1();
         Node y = edge1.getNode2();

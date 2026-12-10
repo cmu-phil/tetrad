@@ -156,9 +156,7 @@ public class TestPagMagStatisticNames {
                 Set.of("BidirectedEst", "NumBidirectedEdgesEst"),
                 Set.of("NumVisibleEdges", "NumColoredNL"),
                 Set.of("LatentCommonAncestorTruePositiveBidirected", "LatentCommonAncestorRecallBidirected"),
-                Set.of("NumCommonMeasuredAncestorBidirected", "CommonMeasuredAncestorRecallBidirected"),
-                Set.of("NumCorrectDDAncestors", "NumCompatibleDefiniteDirectedEdgeAncestors"),
-                Set.of("NumCorrectPDAncestors", "NumCompatiblePotentiallyDirectedEdgeAncestors")
+                Set.of("NumCommonMeasuredAncestorBidirected", "CommonMeasuredAncestorRecallBidirected")
         );
     }
 

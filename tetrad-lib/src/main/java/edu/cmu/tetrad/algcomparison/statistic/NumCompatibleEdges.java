@@ -81,9 +81,8 @@ public class NumCompatibleEdges implements Statistic {
         for (Edge edge : estGraph.getEdges()) {
             Edge trueEdge = pag.getEdge(edge.getNode1(), edge.getNode2());
 
-            // An edge that the true PAG lacks is not compatible with it. (The compatibility test itself passes a
-            // missing edge, which the statistics using it as a filter rely on.)
-            if (trueEdge != null && compatible(edge, trueEdge)) {
+            // An edge that the true PAG lacks is not compatible with it.
+            if (compatible(edge, trueEdge)) {
                 tp++;
             } else {
                 fp++;
