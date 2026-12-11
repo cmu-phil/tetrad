@@ -246,6 +246,10 @@ public class TestGuidedAlgorithmCard {
      */
     @Test
     public void reopensOnAnAlgorithmSavedUnderItsFormerName() {
+        org.junit.Assume.assumeTrue("BOSS-MD is not listed in the interface for now.",
+                edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
+                        .isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class));
+
         GeneralAlgorithmRunner runner = runner();
         Map<String, Object> saved = runner.getUserAlgoSelections();
         saved.put("algo", "BOSS-MAG Descent");

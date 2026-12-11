@@ -58,6 +58,9 @@ public class TestBossMagDescentInSearchBox {
 
     @Test
     public void offeredForMixedDataWithAScore() {
+        org.junit.Assume.assumeTrue("BOSS-MD is not listed in the interface for now.",
+                BossMagDescent.class.isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class));
+
         boolean listed = false;
         for (AlgorithmModel m : AlgorithmModels.getInstance(true).getModels(DataType.Mixed, false)) {
             if (m.getAlgorithm().clazz() == BossMagDescent.class) listed = true;
@@ -124,7 +127,9 @@ public class TestBossMagDescentInSearchBox {
             run(new GeneralAlgorithmRunner(new DataWrapper(mixed), new Parameters()), algorithm);
             fail("SEM BIC should be refused for mixed data.");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage(), expected.getMessage().contains("BOSS-MD"));
+            // The message names the search by its listed name, or by its class while it is not listed.
+            assertTrue(expected.getMessage(), expected.getMessage().contains("BOSS-MD")
+                                              || expected.getMessage().contains("BossMagDescent"));
             assertTrue(expected.getMessage(), expected.getMessage().contains("score"));
         }
     }

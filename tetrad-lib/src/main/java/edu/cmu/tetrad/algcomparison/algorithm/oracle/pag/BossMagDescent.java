@@ -78,13 +78,17 @@ import java.util.List;
  *
  * @author Claude
  */
-@edu.cmu.tetrad.annotation.Algorithm(
-        name = "BOSS-MD",
-        command = "boss-mag-descent",
-        algoType = AlgType.allow_latent_common_causes
-)
+// Not listed in the interface since 2026-12-10 (no @Algorithm annotation). The class is kept, and works when
+// built directly, and sessions saved with it still load. To list it again, restore the three commented lines of
+// annotation below and the manual entry.
+
+//@edu.cmu.tetrad.annotation.Algorithm(
+//        name = "BOSS-MD",
+//        command = "boss-mag-descent",
+//        algoType = AlgType.allow_latent_common_causes
+//)
 @Bootstrapping
-@Experimental
+//@Experimental
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
         TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph, TakesScoreWrapper {
 
