@@ -50,6 +50,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
+ * Deprecating this for performqnce issues. jdramsey 2026-12-10
+ *
  * Wrapper for BOSS-MD, short for BOSS-MAG Descent, which was its name in the interface in the first beta versions
  * of 8.0.1: BOSS, then a score-only backward step in MAG space, with no independence test
  * anywhere. See {@link edu.cmu.tetrad.search.BossMagDescent} for the search and for what is and is
@@ -82,13 +84,14 @@ import java.util.List;
 // built directly, and sessions saved with it still load. To list it again, restore the three commented lines of
 // annotation below and the manual entry.
 
-//@edu.cmu.tetrad.annotation.Algorithm(
-//        name = "BOSS-MD",
-//        command = "boss-mag-descent",
-//        algoType = AlgType.allow_latent_common_causes
-//)
+@edu.cmu.tetrad.annotation.Algorithm(
+        name = "BOSS-MD",
+        command = "boss-mag-descent",
+        algoType = AlgType.allow_latent_common_causes
+)
 @Bootstrapping
-//@Experimental
+@Experimental
+//@Deprecated(since = "2026-12-10", forRemoval = false)
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
         TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph, TakesScoreWrapper {
 

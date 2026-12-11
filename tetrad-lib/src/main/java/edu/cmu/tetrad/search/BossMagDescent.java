@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////
+/// ////////////////////////////////////////////////////////////////////////////
 // For information as to what this class does, see the Javadoc, below.       //
 //                                                                           //
 // Copyright (C) 2026 by Joseph Ramsey, Peter Spirtes, Clark Glymour,        //
@@ -16,7 +16,7 @@
 //                                                                           //
 // You should have received a copy of the GNU General Public License         //
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.    //
-///////////////////////////////////////////////////////////////////////////////
+/// ////////////////////////////////////////////////////////////////////////////
 
 package edu.cmu.tetrad.search;
 
@@ -26,11 +26,7 @@ import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
-import edu.cmu.tetrad.search.score.GraphScore;
-import edu.cmu.tetrad.search.score.MagImsetBicScorer;
-import edu.cmu.tetrad.search.score.MagRicfBicScorer;
-import edu.cmu.tetrad.search.score.Score;
-import edu.cmu.tetrad.search.score.SemBicScore;
+import edu.cmu.tetrad.search.score.*;
 import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MagToPag;
 import edu.cmu.tetrad.util.TetradLogger;
@@ -38,6 +34,8 @@ import edu.cmu.tetrad.util.TetradLogger;
 import java.util.*;
 
 /**
+ * Deprecating this due to performance issues. jdramsey 2026-12-10
+ *
  * BOSS followed by a score-only backward step in MAG space. A latent-variable search with no
  * independence test anywhere: the edge removals and the orientations that hybrid searches (GFCI,
  * BFCI, FCIT) get from tests and separating sets are here decided by one whole-model score
@@ -161,6 +159,7 @@ import java.util.*;
  * @see MagImsetBicScorer
  */
 @Experimental
+@Deprecated(since = "2026-12-10", forRemoval = false)
 public final class BossMagDescent {
 
     private static final byte NONE = 0, TO = 1, FROM = 2, BI = 3;
@@ -177,7 +176,7 @@ public final class BossMagDescent {
     private final Graph trueGraph;
     private final MsepTest oracle;
     private final Map<OracleQuery, Boolean> oracleAnswers = new HashMap<>();
-
+    private final List<String> moves = new ArrayList<>();
     private double penaltyDiscount = 2.0;
     private int maxMarkChanges = 2;
     private int maxStatesPerPass = 1000;
@@ -187,7 +186,6 @@ public final class BossMagDescent {
     private boolean useBes = true;
     private boolean verbose = false;
     private Knowledge knowledge = new Knowledge();
-
     private Graph startDag;
     private Graph finalMag;
     private double startScore = Double.NaN;
@@ -199,7 +197,6 @@ public final class BossMagDescent {
     private int startKnowledgeViolations;
     private int classChangingMarkChanges;
     private long candidatesRefused;
-    private final List<String> moves = new ArrayList<>();
 
     /**
      * Constructs the search for a covariance matrix.
@@ -247,7 +244,7 @@ public final class BossMagDescent {
         for (Edge edge : trueGraph.getEdges()) {
             if (!Edges.isDirectedEdge(edge) && !Edges.isBidirectedEdge(edge)) {
                 throw new IllegalArgumentException("To serve as an oracle the graph must be a DAG or a MAG, with "
-                                                   + "directed and bidirected edges only; found " + edge + ".");
+                        + "directed and bidirected edges only; found " + edge + ".");
             }
         }
 
@@ -272,6 +269,84 @@ public final class BossMagDescent {
     // ------------------------------------------------------------------------------------------
     // Search
     // ------------------------------------------------------------------------------------------
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 1, for {@code a -> b}: whether changing it to {@code a <-> b}
+     * gives a Markov equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a -> b}.
+     * @param a   the tail node.
+     * @param b   the head node.
+     * @return true iff the change is legitimate.
+     */
+    public static boolean legitimateToBidirected(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateToBidirected(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 1, read backward for {@code a <-> b}: whether changing it to
+     * {@code a -> b} gives a Markov equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a <-> b}.
+     * @param a   the node that gets the tail.
+     * @param b   the node that keeps the arrowhead.
+     * @return true iff the change is legitimate.
+     */
+    public static boolean legitimateToDirected(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateToDirected(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Zhang and Spirtes (2005), Lemma 2, for {@code a -> b}: whether reversing it gives a Markov
+     * equivalent MAG.
+     *
+     * @param mag a directed MAG containing {@code a -> b}.
+     * @param a   the tail node.
+     * @param b   the head node.
+     * @return true iff the reversal is legitimate.
+     */
+    public static boolean legitimateReversal(Graph mag, Node a, Node b) {
+        List<Node> nodes = mag.getNodes();
+        return Mag.of(mag, nodes).legitimateReversal(nodes.indexOf(a), nodes.indexOf(b));
+    }
+
+    /**
+     * Whether a directed MAG is an I-map of a true graph, by the check the oracle mode uses: the pairwise
+     * Markov property, each statement answered by m-separation in the truth. Exposed so that it can be
+     * tested against a brute-force comparison of the two separation models, and for use in harnesses.
+     *
+     * @param mag   a legal MAG with directed and bidirected edges only, over the measured variables of the
+     *              truth (matched by name).
+     * @param truth the true graph: a DAG, possibly with latent variables, or a MAG.
+     * @return true iff every separation the MAG asserts holds in the truth.
+     */
+    public static boolean isImap(Graph mag, Graph truth) {
+        List<Node> measured = new ArrayList<>(truth.getNodes());
+        measured.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        MsepTest test = new MsepTest(truth);
+        Mag m = Mag.of(mag, measured);
+
+        return m.pairwiseMarkov((i, j, given) -> {
+            Set<Node> z = new HashSet<>();
+            for (int k = given.nextSetBit(0); k >= 0; k = given.nextSetBit(k + 1)) z.add(measured.get(k));
+            return test.isMSeparated(measured.get(i), measured.get(j), z);
+        });
+    }
+
+    /**
+     * Whether a graph with directed and bidirected edges only is a legal MAG, by this class's own checks
+     * (ancestral, then maximal). Exposed so that the checks can be tested against
+     * {@code graph.paths().isLegalMag()}.
+     *
+     * @param graph a graph with directed and bidirected edges only.
+     * @return true iff it is ancestral and maximal.
+     */
+    public static boolean isLegalDirectedMag(Graph graph) {
+        Mag m = Mag.of(graph, graph.getNodes());
+        return m.isAncestral() && m.isMaximal();
+    }
 
     /**
      * Runs BOSS, then the backward step, and returns the PAG of the final MAG.
@@ -351,7 +426,7 @@ public final class BossMagDescent {
                     forbidden[i][j] = this.knowledge.isForbidden(name(i), name(j));
                     required[i][j] = this.knowledge.isRequired(name(i), name(j));
                     keepDirected[i][j] = tieredBackgroundKnowledge
-                                         && this.knowledge.isForbiddenByTiers(name(j), name(i));
+                            && this.knowledge.isForbiddenByTiers(name(j), name(i));
                     if (forbidden[i][j] && cur.t[i][j] == TO) this.startKnowledgeViolations++;
                     if (required[i][j] && cur.t[i][j] != TO) this.startKnowledgeViolations++;
                 }
@@ -359,8 +434,8 @@ public final class BossMagDescent {
 
             if (this.startKnowledgeViolations > 0) {
                 TetradLogger.getInstance().log("BOSS-MD: the start graph violates the knowledge in "
-                                               + this.startKnowledgeViolations + " place(s). The backward step "
-                                               + "adds no further violations but does not repair these.");
+                        + this.startKnowledgeViolations + " place(s). The backward step "
+                        + "adds no further violations but does not repair these.");
             }
         }
 
@@ -390,7 +465,7 @@ public final class BossMagDescent {
                     this.passesCapped++;
                     if (this.verbose) {
                         TetradLogger.getInstance().log("BOSS-MD: pass stopped at the cap of "
-                                                       + this.maxStatesPerPass + " equivalent MAGs.");
+                                + this.maxStatesPerPass + " equivalent MAGs.");
                     }
                     break;
                 }
@@ -411,7 +486,7 @@ public final class BossMagDescent {
                         c.set(i, j, NONE);
 
                         if (!required[i][j] && !required[j][i] && !c.inducingPath(i, j)
-                            && seenCandidates.add(c.key())) {
+                                && seenCandidates.add(c.key())) {
                             double sc = score(c);
                             this.candidatesScored++;
 
@@ -546,6 +621,10 @@ public final class BossMagDescent {
         return this.oracle != null;
     }
 
+    // ------------------------------------------------------------------------------------------
+    // The Zhang-Spirtes conditions, exposed for testing
+    // ------------------------------------------------------------------------------------------
+
     /**
      * The pairwise Markov property against the oracle: for each nonadjacent pair, the truth must separate
      * the two given their ancestors in m.
@@ -566,7 +645,258 @@ public final class BossMagDescent {
         });
     }
 
-    private record OracleQuery(int i, int j, BitSet given) {
+    private String name(int i) {
+        return this.variables.get(i).getName();
+    }
+
+    /**
+     * Sets the penalty discount, used by the BOSS step and the backward step alike. Default 2. No effect
+     * when the search was constructed from a score, whose own penalty is used.
+     *
+     * @param penaltyDiscount the multiplier on the BIC penalty.
+     */
+    public void setPenaltyDiscount(double penaltyDiscount) {
+        this.penaltyDiscount = penaltyDiscount;
+    }
+
+    /**
+     * Sets the largest number of class-preserving changes tried before a deletion. Zero means plain
+     * single-edge deletions only. Default 2. No equivalent MAG is visited twice in a pass, so the work is
+     * bounded by the part of the equivalence class that connected local changes can reach, and by
+     * {@link #setMaxStatesPerPass(int)}; where the class is large, cost grows quickly with this number up to
+     * that cap.
+     *
+     * @param maxMarkChanges zero or more.
+     */
+    public void setMaxMarkChanges(int maxMarkChanges) {
+        if (maxMarkChanges < 0) throw new IllegalArgumentException("maxMarkChanges must be at least 0.");
+        this.maxMarkChanges = maxMarkChanges;
+    }
+
+    /**
+     * Sets the largest number of equivalent MAGs visited in one pass, the current one included. Default 1000.
+     * This is what keeps a large {@code maxMarkChanges} safe on a graph whose equivalence class is large (a
+     * clique of six alone has 720 DAG members). The visit is breadth-first, so a pass that reaches the cap has
+     * seen the MAGs nearest the current one and skipped the farthest. With 1, only plain single-edge deletions
+     * are tried.
+     *
+     * @param maxStatesPerPass one or more.
+     */
+    public void setMaxStatesPerPass(int maxStatesPerPass) {
+        if (maxStatesPerPass < 1) throw new IllegalArgumentException("maxStatesPerPass must be at least 1.");
+        this.maxStatesPerPass = maxStatesPerPass;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // A directed MAG as a matrix of edge types
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * Sets how much a deletion must raise the score to be accepted. Default 1e-4, which is above the
+     * numerical noise of the RICF fits and far below a BIC penalty.
+     *
+     * @param minImprovement a nonnegative amount.
+     */
+    public void setMinImprovement(double minImprovement) {
+        if (!(minImprovement >= 0.0)) throw new IllegalArgumentException("minImprovement must be nonnegative.");
+        this.minImprovement = minImprovement;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Settings and results
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * Sets how much a mark change that leaves the equivalence class must raise the score to be accepted.
+     * Such a change keeps the adjacencies and the number of parameters, so the score difference is twice
+     * the difference in log likelihood. Default -1, which turns this kind of move off and leaves deletions
+     * only. A margin of zero or more turns it on; a larger margin asks for more evidence before a mark is
+     * changed. See the class description for why it is off by default.
+     *
+     * @param markChangeMargin the margin, or a negative number for none of these moves.
+     */
+    public void setMarkChangeMargin(double markChangeMargin) {
+        this.markChangeMargin = markChangeMargin;
+    }
+
+    /**
+     * The number of accepted moves of the last run that were mark changes leaving the equivalence class,
+     * as against deletions.
+     *
+     * @return the count.
+     */
+    public int getClassChangingMarkChanges() {
+        return this.classChangingMarkChanges;
+    }
+
+    /**
+     * Sets the number of BOSS starts. Default 1.
+     *
+     * @param numStarts one or more.
+     */
+    public void setNumStarts(int numStarts) {
+        this.numStarts = numStarts;
+    }
+
+    /**
+     * Sets whether BOSS finishes with BES. Default true, as for the hybrid searches.
+     *
+     * @param useBes true to use BES.
+     */
+    public void setUseBes(boolean useBes) {
+        this.useBes = useBes;
+    }
+
+    /**
+     * Sets the background knowledge: forbidden and required directed edges, and tiers. See the class
+     * description for how each move respects it. Default: none.
+     *
+     * @param knowledge the knowledge; null means none.
+     */
+    public void setKnowledge(Knowledge knowledge) {
+        this.knowledge = knowledge == null ? new Knowledge() : new Knowledge(knowledge);
+    }
+
+    /**
+     * The number of places where the start graph of the last backward step violated the knowledge: a
+     * forbidden directed edge present, or a required one absent. Zero when BOSS could satisfy the
+     * knowledge, which is the usual case.
+     *
+     * @return the count.
+     */
+    public int getStartKnowledgeViolations() {
+        return this.startKnowledgeViolations;
+    }
+
+    /**
+     * Sets whether accepted moves are logged.
+     *
+     * @param verbose true to log.
+     */
+    public void setVerbose(boolean verbose) {
+        this.verbose = verbose;
+    }
+
+    /**
+     * The graph the last backward step started from, over this search's variables.
+     *
+     * @return the start graph, or null before a run.
+     */
+    public Graph getStartGraph() {
+        return this.startDag;
+    }
+
+    /**
+     * The MAG the last backward step ended at.
+     *
+     * @return the final MAG, or null before a run.
+     */
+    public Graph getFinalMag() {
+        return this.finalMag;
+    }
+
+    /**
+     * The MAG BIC of the start graph of the last run.
+     *
+     * @return the score.
+     */
+    public double getStartScore() {
+        return this.startScore;
+    }
+
+    /**
+     * The MAG BIC of the final MAG of the last run.
+     *
+     * @return the score.
+     */
+    public double getFinalScore() {
+        return this.finalScore;
+    }
+
+    /**
+     * The accepted moves of the last run, in order, each with its mark changes, its deletion and its
+     * score gain.
+     *
+     * @return the moves.
+     */
+    public List<String> getMoves() {
+        return Collections.unmodifiableList(this.moves);
+    }
+
+    /**
+     * The number of deletion candidates scored in the last run.
+     *
+     * @return the count.
+     */
+    public long getCandidatesScored() {
+        return this.candidatesScored;
+    }
+
+    /**
+     * The number of equivalent MAGs visited in the last run, the current one included, summed over
+     * passes.
+     *
+     * @return the count.
+     */
+    public long getStatesVisited() {
+        return this.statesVisited;
+    }
+
+    /**
+     * The largest number of equivalent MAGs visited in any one pass of the last run.
+     *
+     * @return the count.
+     */
+    public int getMaxStatesInAPass() {
+        return this.maxStatesInAPass;
+    }
+
+    /**
+     * The number of passes of the last run that stopped at the cap on equivalent MAGs visited.
+     *
+     * @return the count.
+     */
+    public int getPassesCapped() {
+        return this.passesCapped;
+    }
+
+    /**
+     * Whether this search was constructed from a true graph and runs from its m-separation oracle.
+     *
+     * @return true for oracle mode.
+     */
+    public boolean isOracleMode() {
+        return isOracle();
+    }
+
+    /**
+     * The scorer, for callers that want to score other graphs against the same covariance matrix.
+     *
+     * @return the scorer, or null in oracle mode or when the search was constructed from a score.
+     */
+    public MagRicfBicScorer getScorer() {
+        return this.scorer;
+    }
+
+    /**
+     * The imset MAG scorer, when the search was constructed from a score. It reports how many of the graphs
+     * it scored had a head of more than two variables, the case in which the imset score is not known to be
+     * exact.
+     *
+     * @return the scorer, or null if the search was not constructed from a score.
+     */
+    public MagImsetBicScorer getImsetScorer() {
+        return this.imsetScorer;
+    }
+
+    /**
+     * The number of candidate graphs in the last run that the imset MAG score refused, for a head or a
+     * district too large to score, and that were passed over for that reason.
+     *
+     * @return the count; zero unless the search was constructed from a score.
+     */
+    public long getCandidatesRefused() {
+        return this.candidatesRefused;
     }
 
     /**
@@ -576,98 +906,11 @@ public final class BossMagDescent {
         boolean holds(int i, int j, BitSet given);
     }
 
-    private String name(int i) {
-        return this.variables.get(i).getName();
+    private record OracleQuery(int i, int j, BitSet given) {
     }
 
     private record State(Mag m, boolean[] touched, int depth, String what) {
     }
-
-    // ------------------------------------------------------------------------------------------
-    // The Zhang-Spirtes conditions, exposed for testing
-    // ------------------------------------------------------------------------------------------
-
-    /**
-     * Zhang and Spirtes (2005), Lemma 1, for {@code a -> b}: whether changing it to {@code a <-> b}
-     * gives a Markov equivalent MAG.
-     *
-     * @param mag a directed MAG containing {@code a -> b}.
-     * @param a   the tail node.
-     * @param b   the head node.
-     * @return true iff the change is legitimate.
-     */
-    public static boolean legitimateToBidirected(Graph mag, Node a, Node b) {
-        List<Node> nodes = mag.getNodes();
-        return Mag.of(mag, nodes).legitimateToBidirected(nodes.indexOf(a), nodes.indexOf(b));
-    }
-
-    /**
-     * Zhang and Spirtes (2005), Lemma 1, read backward for {@code a <-> b}: whether changing it to
-     * {@code a -> b} gives a Markov equivalent MAG.
-     *
-     * @param mag a directed MAG containing {@code a <-> b}.
-     * @param a   the node that gets the tail.
-     * @param b   the node that keeps the arrowhead.
-     * @return true iff the change is legitimate.
-     */
-    public static boolean legitimateToDirected(Graph mag, Node a, Node b) {
-        List<Node> nodes = mag.getNodes();
-        return Mag.of(mag, nodes).legitimateToDirected(nodes.indexOf(a), nodes.indexOf(b));
-    }
-
-    /**
-     * Zhang and Spirtes (2005), Lemma 2, for {@code a -> b}: whether reversing it gives a Markov
-     * equivalent MAG.
-     *
-     * @param mag a directed MAG containing {@code a -> b}.
-     * @param a   the tail node.
-     * @param b   the head node.
-     * @return true iff the reversal is legitimate.
-     */
-    public static boolean legitimateReversal(Graph mag, Node a, Node b) {
-        List<Node> nodes = mag.getNodes();
-        return Mag.of(mag, nodes).legitimateReversal(nodes.indexOf(a), nodes.indexOf(b));
-    }
-
-    /**
-     * Whether a directed MAG is an I-map of a true graph, by the check the oracle mode uses: the pairwise
-     * Markov property, each statement answered by m-separation in the truth. Exposed so that it can be
-     * tested against a brute-force comparison of the two separation models, and for use in harnesses.
-     *
-     * @param mag   a legal MAG with directed and bidirected edges only, over the measured variables of the
-     *              truth (matched by name).
-     * @param truth the true graph: a DAG, possibly with latent variables, or a MAG.
-     * @return true iff every separation the MAG asserts holds in the truth.
-     */
-    public static boolean isImap(Graph mag, Graph truth) {
-        List<Node> measured = new ArrayList<>(truth.getNodes());
-        measured.removeIf(node -> node.getNodeType() == NodeType.LATENT);
-        MsepTest test = new MsepTest(truth);
-        Mag m = Mag.of(mag, measured);
-
-        return m.pairwiseMarkov((i, j, given) -> {
-            Set<Node> z = new HashSet<>();
-            for (int k = given.nextSetBit(0); k >= 0; k = given.nextSetBit(k + 1)) z.add(measured.get(k));
-            return test.isMSeparated(measured.get(i), measured.get(j), z);
-        });
-    }
-
-    /**
-     * Whether a graph with directed and bidirected edges only is a legal MAG, by this class's own checks
-     * (ancestral, then maximal). Exposed so that the checks can be tested against
-     * {@code graph.paths().isLegalMag()}.
-     *
-     * @param graph a graph with directed and bidirected edges only.
-     * @return true iff it is ancestral and maximal.
-     */
-    public static boolean isLegalDirectedMag(Graph graph) {
-        Mag m = Mag.of(graph, graph.getNodes());
-        return m.isAncestral() && m.isMaximal();
-    }
-
-    // ------------------------------------------------------------------------------------------
-    // A directed MAG as a matrix of edge types
-    // ------------------------------------------------------------------------------------------
 
     /**
      * {@code t[i][j]} is NONE, TO (i -> j), FROM (i <- j) or BI (i <-> j); {@code t[j][i]} mirrors it.
@@ -989,251 +1232,5 @@ public final class BossMagDescent {
 
             return false;
         }
-    }
-
-    // ------------------------------------------------------------------------------------------
-    // Settings and results
-    // ------------------------------------------------------------------------------------------
-
-    /**
-     * Sets the penalty discount, used by the BOSS step and the backward step alike. Default 2. No effect
-     * when the search was constructed from a score, whose own penalty is used.
-     *
-     * @param penaltyDiscount the multiplier on the BIC penalty.
-     */
-    public void setPenaltyDiscount(double penaltyDiscount) {
-        this.penaltyDiscount = penaltyDiscount;
-    }
-
-    /**
-     * Sets the largest number of class-preserving changes tried before a deletion. Zero means plain
-     * single-edge deletions only. Default 2. No equivalent MAG is visited twice in a pass, so the work is
-     * bounded by the part of the equivalence class that connected local changes can reach, and by
-     * {@link #setMaxStatesPerPass(int)}; where the class is large, cost grows quickly with this number up to
-     * that cap.
-     *
-     * @param maxMarkChanges zero or more.
-     */
-    public void setMaxMarkChanges(int maxMarkChanges) {
-        if (maxMarkChanges < 0) throw new IllegalArgumentException("maxMarkChanges must be at least 0.");
-        this.maxMarkChanges = maxMarkChanges;
-    }
-
-    /**
-     * Sets the largest number of equivalent MAGs visited in one pass, the current one included. Default 1000.
-     * This is what keeps a large {@code maxMarkChanges} safe on a graph whose equivalence class is large (a
-     * clique of six alone has 720 DAG members). The visit is breadth-first, so a pass that reaches the cap has
-     * seen the MAGs nearest the current one and skipped the farthest. With 1, only plain single-edge deletions
-     * are tried.
-     *
-     * @param maxStatesPerPass one or more.
-     */
-    public void setMaxStatesPerPass(int maxStatesPerPass) {
-        if (maxStatesPerPass < 1) throw new IllegalArgumentException("maxStatesPerPass must be at least 1.");
-        this.maxStatesPerPass = maxStatesPerPass;
-    }
-
-    /**
-     * Sets how much a deletion must raise the score to be accepted. Default 1e-4, which is above the
-     * numerical noise of the RICF fits and far below a BIC penalty.
-     *
-     * @param minImprovement a nonnegative amount.
-     */
-    public void setMinImprovement(double minImprovement) {
-        if (!(minImprovement >= 0.0)) throw new IllegalArgumentException("minImprovement must be nonnegative.");
-        this.minImprovement = minImprovement;
-    }
-
-    /**
-     * Sets how much a mark change that leaves the equivalence class must raise the score to be accepted.
-     * Such a change keeps the adjacencies and the number of parameters, so the score difference is twice
-     * the difference in log likelihood. Default -1, which turns this kind of move off and leaves deletions
-     * only. A margin of zero or more turns it on; a larger margin asks for more evidence before a mark is
-     * changed. See the class description for why it is off by default.
-     *
-     * @param markChangeMargin the margin, or a negative number for none of these moves.
-     */
-    public void setMarkChangeMargin(double markChangeMargin) {
-        this.markChangeMargin = markChangeMargin;
-    }
-
-    /**
-     * The number of accepted moves of the last run that were mark changes leaving the equivalence class,
-     * as against deletions.
-     *
-     * @return the count.
-     */
-    public int getClassChangingMarkChanges() {
-        return this.classChangingMarkChanges;
-    }
-
-    /**
-     * Sets the number of BOSS starts. Default 1.
-     *
-     * @param numStarts one or more.
-     */
-    public void setNumStarts(int numStarts) {
-        this.numStarts = numStarts;
-    }
-
-    /**
-     * Sets whether BOSS finishes with BES. Default true, as for the hybrid searches.
-     *
-     * @param useBes true to use BES.
-     */
-    public void setUseBes(boolean useBes) {
-        this.useBes = useBes;
-    }
-
-    /**
-     * Sets the background knowledge: forbidden and required directed edges, and tiers. See the class
-     * description for how each move respects it. Default: none.
-     *
-     * @param knowledge the knowledge; null means none.
-     */
-    public void setKnowledge(Knowledge knowledge) {
-        this.knowledge = knowledge == null ? new Knowledge() : new Knowledge(knowledge);
-    }
-
-    /**
-     * The number of places where the start graph of the last backward step violated the knowledge: a
-     * forbidden directed edge present, or a required one absent. Zero when BOSS could satisfy the
-     * knowledge, which is the usual case.
-     *
-     * @return the count.
-     */
-    public int getStartKnowledgeViolations() {
-        return this.startKnowledgeViolations;
-    }
-
-    /**
-     * Sets whether accepted moves are logged.
-     *
-     * @param verbose true to log.
-     */
-    public void setVerbose(boolean verbose) {
-        this.verbose = verbose;
-    }
-
-    /**
-     * The graph the last backward step started from, over this search's variables.
-     *
-     * @return the start graph, or null before a run.
-     */
-    public Graph getStartGraph() {
-        return this.startDag;
-    }
-
-    /**
-     * The MAG the last backward step ended at.
-     *
-     * @return the final MAG, or null before a run.
-     */
-    public Graph getFinalMag() {
-        return this.finalMag;
-    }
-
-    /**
-     * The MAG BIC of the start graph of the last run.
-     *
-     * @return the score.
-     */
-    public double getStartScore() {
-        return this.startScore;
-    }
-
-    /**
-     * The MAG BIC of the final MAG of the last run.
-     *
-     * @return the score.
-     */
-    public double getFinalScore() {
-        return this.finalScore;
-    }
-
-    /**
-     * The accepted moves of the last run, in order, each with its mark changes, its deletion and its
-     * score gain.
-     *
-     * @return the moves.
-     */
-    public List<String> getMoves() {
-        return Collections.unmodifiableList(this.moves);
-    }
-
-    /**
-     * The number of deletion candidates scored in the last run.
-     *
-     * @return the count.
-     */
-    public long getCandidatesScored() {
-        return this.candidatesScored;
-    }
-
-    /**
-     * The number of equivalent MAGs visited in the last run, the current one included, summed over
-     * passes.
-     *
-     * @return the count.
-     */
-    public long getStatesVisited() {
-        return this.statesVisited;
-    }
-
-    /**
-     * The largest number of equivalent MAGs visited in any one pass of the last run.
-     *
-     * @return the count.
-     */
-    public int getMaxStatesInAPass() {
-        return this.maxStatesInAPass;
-    }
-
-    /**
-     * The number of passes of the last run that stopped at the cap on equivalent MAGs visited.
-     *
-     * @return the count.
-     */
-    public int getPassesCapped() {
-        return this.passesCapped;
-    }
-
-    /**
-     * Whether this search was constructed from a true graph and runs from its m-separation oracle.
-     *
-     * @return true for oracle mode.
-     */
-    public boolean isOracleMode() {
-        return isOracle();
-    }
-
-    /**
-     * The scorer, for callers that want to score other graphs against the same covariance matrix.
-     *
-     * @return the scorer, or null in oracle mode or when the search was constructed from a score.
-     */
-    public MagRicfBicScorer getScorer() {
-        return this.scorer;
-    }
-
-    /**
-     * The imset MAG scorer, when the search was constructed from a score. It reports how many of the graphs
-     * it scored had a head of more than two variables, the case in which the imset score is not known to be
-     * exact.
-     *
-     * @return the scorer, or null if the search was not constructed from a score.
-     */
-    public MagImsetBicScorer getImsetScorer() {
-        return this.imsetScorer;
-    }
-
-    /**
-     * The number of candidate graphs in the last run that the imset MAG score refused, for a head or a
-     * district too large to score, and that were passed over for that reason.
-     *
-     * @return the count; zero unless the search was constructed from a score.
-     */
-    public long getCandidatesRefused() {
-        return this.candidatesRefused;
     }
 }
