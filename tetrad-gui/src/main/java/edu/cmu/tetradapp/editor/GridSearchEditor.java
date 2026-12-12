@@ -2850,8 +2850,9 @@ public class GridSearchEditor extends JPanel {
 
             this.setLayout(new BorderLayout());
 
-            // Add the table to the left
-            JTable table = new JTable(columnSelectionTableModel);
+            // Add the table to the left. The column name and the description wrap onto as many lines as they need, so
+            // that neither is cut off.
+            WrappingTable table = new WrappingTable(columnSelectionTableModel, 1, 2);
             NumberFormat numberFormat = NumberFormatUtil.getInstance().getNumberFormat();
             IdaEditor.NumberFormatRenderer numberRenderer = new IdaEditor.NumberFormatRenderer(numberFormat);
             table.setDefaultRenderer(Double.class, numberRenderer);
@@ -2864,6 +2865,14 @@ public class GridSearchEditor extends JPanel {
 
             TableColumnModel columnModel = table.getColumnModel();
             columnModel.getColumn(0).setCellRenderer(centerRenderer);
+
+            // The index and "Selected" columns are just as wide as they need to be; the rest of the width goes to the
+            // column name and the description.
+            int indexWidth = table.fitColumnToWidestCell(0);
+            int selectedWidth = table.fitColumnToWidestCell(3);
+            int nameWidth = Math.min(table.widestCell(1), 320);
+            columnModel.getColumn(1).setPreferredWidth(nameWidth);
+            columnModel.getColumn(2).setPreferredWidth(480);
 
             this.add(new JScrollPane(table));
 
@@ -3016,7 +3025,7 @@ public class GridSearchEditor extends JPanel {
             JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this), "Add Table Column", Dialog.ModalityType.APPLICATION_MODAL);
             dialog.setLayout(new BorderLayout());
             dialog.add(panel, BorderLayout.CENTER);
-            dialog.setPreferredSize(new Dimension(500, 500));
+            dialog.setPreferredSize(new Dimension(indexWidth + nameWidth + 480 + selectedWidth + 40, 500));
 
             // Create a panel for the buttons
             JPanel buttonPanel = getButtonPanel(columnSelectionTableModel, dialog, tabbedPane);
@@ -3039,10 +3048,11 @@ public class GridSearchEditor extends JPanel {
 
         // Add action listeners for the buttons
         addButton.addActionListener(e1 -> {
+            // Read the selection while the model can still see the table.
+            List<GridSearchModel.MyTableColumn> selectedTableColumns = new ArrayList<>(columnSelectionTableModel.getSelectedTableColumns());
+
             columnSelectionTableModel.setTableRef(null);
             SwingUtilities.invokeLater(dialog::dispose);
-
-            List<GridSearchModel.MyTableColumn> selectedTableColumns = new ArrayList<>(columnSelectionTableModel.getSelectedTableColumns());
 
             for (GridSearchModel.MyTableColumn column : selectedTableColumns) {
                 model.addTableColumn(column);
@@ -3828,7 +3838,8 @@ public class GridSearchEditor extends JPanel {
 
         TableColumnManageTableModel tableModel = new TableColumnManageTableModel(cols);
 
-        JTable table = new JTable(tableModel);
+        // The column name and the description wrap onto as many lines as they need, so that neither is cut off.
+        WrappingTable table = new WrappingTable(tableModel, 2, 4);
         table.setFillsViewportHeight(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
@@ -3837,8 +3848,16 @@ public class GridSearchEditor extends JPanel {
         removeCol.setMaxWidth(80);
         removeCol.setPreferredWidth(70);
 
+        // The "#" and "Type" columns are just as wide as they need to be; the rest of the width goes to the column
+        // name and the description.
+        int numberWidth = table.fitColumnToWidestCell(1);
+        int typeWidth = table.fitColumnToWidestCell(3);
+        int nameWidth = Math.min(table.widestCell(2), 320);
+        table.getColumnModel().getColumn(2).setPreferredWidth(nameWidth);
+        table.getColumnModel().getColumn(4).setPreferredWidth(480);
+
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(900, 300));
+        scroll.setPreferredSize(new Dimension(70 + numberWidth + nameWidth + typeWidth + 480 + 20, 300));
 
         JPanel buttons = getJPanel(table, tableModel);
 
@@ -4214,6 +4233,14 @@ public class GridSearchEditor extends JPanel {
         }
 
         public Set<GridSearchModel.MyTableColumn> getSelectedTableColumns() {
+            // The set is otherwise brought up to date only for rows as they are painted, which would leave out
+            // selected rows that have not been scrolled into view.
+            if (tableRef != null) {
+                for (int viewRow : tableRef.getSelectedRows()) {
+                    selectedTableColumns.add(allTableColumns.get(tableRef.convertRowIndexToModel(viewRow)));
+                }
+            }
+
             return selectedTableColumns;
         }
 

@@ -84,14 +84,14 @@ import java.util.List;
 // built directly, and sessions saved with it still load. To list it again, restore the three commented lines of
 // annotation below and the manual entry.
 
-//@edu.cmu.tetrad.annotation.Algorithm(
-//        name = "BOSS-MD",
-//        command = "boss-mag-descent",
-//        algoType = AlgType.allow_latent_common_causes
-//)
-//@Bootstrapping
-//@Experimental
-@Deprecated(since = "2026-12-10", forRemoval = false)
+@edu.cmu.tetrad.annotation.Algorithm(
+        name = "BOSS-MD",
+        command = "boss-mag-descent",
+        algoType = AlgType.allow_latent_common_causes
+)
+@Bootstrapping
+@Experimental
+//@Deprecated(since = "2026-12-10", forRemoval = false)
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
         TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph, TakesScoreWrapper {
 
