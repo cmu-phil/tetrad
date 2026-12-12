@@ -2975,12 +2975,14 @@ public class GridSearchEditor extends JPanel {
 
             vert1.add(horiz3);
 
+            // These buttons select among the rows that are showing. A row's position on screen is not its position in
+            // the full list once the table is sorted or filtered, so each row is looked up through the table.
             selectUsedParameters.addActionListener(e1 -> {
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(table.convertRowIndexToModel(viewRow));
 
                     if (myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.PARAMETER && myTableColumn.isSetByUser()) {
-                        columnSelectionTableModel.selectRow(i);
+                        columnSelectionTableModel.selectRow(viewRow);
                     }
                 }
             });
@@ -2988,32 +2990,39 @@ public class GridSearchEditor extends JPanel {
             selectLastStatisticsUsed.addActionListener(e1 -> {
                 List<String> lastStatisticsUsed = model.getLastStatisticsUsed();
 
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(table.convertRowIndexToModel(viewRow));
 
                     if (myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.STATISTIC && lastStatisticsUsed.contains(myTableColumn.getColumnName())) {
-                        columnSelectionTableModel.selectRow(i);
+                        columnSelectionTableModel.selectRow(viewRow);
                     }
                 }
             });
 
             selectDefaultMarkovChecker.addActionListener(e1 -> {
+                // Parameters are matched by parameter name, not by column name. A parameter's column name is its short
+                // description, which carries its bounds ("Penalty discount (default = 2.0; min = 0.0)") and so changes.
                 List<String> defaultMcParams = new ArrayList<>();
-                defaultMcParams.add("Cutoff for p values (alpha)");
-                defaultMcParams.add("Penalty discount");
-                defaultMcParams.add("#EdgesEst");
-                defaultMcParams.add("MC-KSP");
-                defaultMcParams.add("MC-KSPass");
+                defaultMcParams.add("alpha");
+                defaultMcParams.add("penaltyDiscount");
+
+                List<String> defaultMcStatistics = new ArrayList<>();
+                defaultMcStatistics.add("#EdgesEst");
+                defaultMcStatistics.add("MC-KSP");
+                defaultMcStatistics.add("MC-KSPass");
 
                 ParamDescriptions.getInstance().put("algcomparison." + "MC-KSPass", new ParamDescription("algcomparison." + "MC-KSPass", "Utility for " + "MC-KSPass" + " in [0, 1]", "Utility for " + "MC-KSPass", 1.0, 0.0, 1.0));
                 ParamDescriptions.getInstance().put("algcomparison." + "#EdgesEst", new ParamDescription("algcomparison." + "#EdgesEst", "Utility for " + "#EdgesEst" + " in [0, 1]", "Utility for " + "#EdgesEst", 0.5, 0.0, 1.0));
 
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(table.convertRowIndexToModel(viewRow));
 
-                    String columnName = myTableColumn.getColumnName();
-                    if (defaultMcParams.contains(columnName)) {
-                        columnSelectionTableModel.selectRow(i);
+                    boolean wanted = myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.PARAMETER
+                            ? defaultMcParams.contains(myTableColumn.getParameter())
+                            : defaultMcStatistics.contains(myTableColumn.getColumnName());
+
+                    if (wanted) {
+                        columnSelectionTableModel.selectRow(viewRow);
                     }
                 }
             });
@@ -4252,9 +4261,15 @@ public class GridSearchEditor extends JPanel {
             return allTableColumns.get(row);
         }
 
-        public void selectRow(int row) {
-            tableRef.getSelectionModel().addSelectionInterval(row, row);
-            selectedTableColumns.add(allTableColumns.get(row));
+        /**
+         * Selects a row of the table.
+         *
+         * @param viewRow the row's position in the table as shown, which differs from its position in the full list
+         *                when the table is sorted or filtered.
+         */
+        public void selectRow(int viewRow) {
+            tableRef.getSelectionModel().addSelectionInterval(viewRow, viewRow);
+            selectedTableColumns.add(allTableColumns.get(tableRef.convertRowIndexToModel(viewRow)));
         }
     }
 
