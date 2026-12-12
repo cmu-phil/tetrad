@@ -21,9 +21,11 @@
 package edu.cmu.tetradapp.util;
 
 import javax.swing.*;
+import javax.swing.border.Border;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.RowSorterEvent;
 import javax.swing.event.TableModelEvent;
+import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableModel;
 import java.awt.*;
@@ -31,8 +33,9 @@ import java.util.Arrays;
 
 /**
  * A table in which chosen columns wrap their text onto as many lines as it needs, with each row made tall enough to
- * show all of it. It is for tables that hold long text, such as descriptions, so that the whole of the text can be read
- * at any width instead of being cut off at the edge of the cell.
+ * show all of it, and with the contents of every cell starting at the top of its row. It is for tables that hold long
+ * text, such as descriptions, so that the whole of the text can be read at any width instead of being cut off at the
+ * edge of the cell.
  * <p>
  * Row heights depend on the widths of the wrapping columns and on which rows are showing, so they are set again
  * whenever a column is resized (resizing the window the table is in does this), the rows are sorted or filtered, or
@@ -118,6 +121,22 @@ public final class WrappingTable extends JTable {
      * {@inheritDoc}
      */
     @Override
+    public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
+        return alignedToTop(super.prepareRenderer(renderer, row, column));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Component prepareEditor(TableCellEditor editor, int row, int column) {
+        return alignedToTop(super.prepareEditor(editor, row, column));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public void columnMarginChanged(ChangeEvent e) {
         super.columnMarginChanged(e);
         fitRowsLater();
@@ -149,7 +168,30 @@ public final class WrappingTable extends JTable {
             this.changingData = false;
         }
 
-        fitRowHeights();
+        // A change to cells in a column that does not wrap, such as a checkbox being clicked, leaves the heights as
+        // they are.
+        boolean heightsUnaffected = e != null && e.getType() == TableModelEvent.UPDATE
+                                    && e.getFirstRow() != TableModelEvent.HEADER_ROW
+                                    && e.getColumn() != TableModelEvent.ALL_COLUMNS && !wraps(e.getColumn());
+
+        if (!heightsUnaffected) {
+            fitRowHeights();
+        }
+    }
+
+    /**
+     * Puts the contents of a cell at the top of the cell. In a row made tall by wrapped text, the short cells (a
+     * number, a name, a checkbox) then line up with the first line of the wrapped ones instead of floating half way
+     * down the row.
+     */
+    private static Component alignedToTop(Component cell) {
+        if (cell instanceof JLabel label) {
+            label.setVerticalAlignment(SwingConstants.TOP);
+        } else if (cell instanceof AbstractButton button) {
+            button.setVerticalAlignment(SwingConstants.TOP);
+        }
+
+        return cell;
     }
 
     private boolean wraps(int modelColumn) {
@@ -224,7 +266,13 @@ public final class WrappingTable extends JTable {
             setLineWrap(true);
             setWrapStyleWord(true);
             setOpaque(true);
-            setBorder(BorderFactory.createEmptyBorder(1, 3, 1, 3));
+
+            // The text starts as far from the top and the sides of the cell as the text of an ordinary cell does, so
+            // that the first lines line up across a row.
+            Border ordinary = UIManager.getBorder("Table.cellNoFocusBorder");
+            Insets insets = ordinary == null ? new Insets(1, 1, 1, 1) : ordinary.getBorderInsets(this);
+            setBorder(BorderFactory.createEmptyBorder(insets.top, insets.left, Math.max(0, 2 - insets.top),
+                    insets.right));
         }
 
         @Override
