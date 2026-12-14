@@ -154,6 +154,19 @@ import java.util.*;
  * more than two variables and can be wrong for some with larger heads; see that class for what is and is
  * not established. Candidates it refuses for size are passed over.</p>
  *
+ * <p><b>Staged.</b> With {@link #setStaged(boolean)} on, the backward step is run once per variable instead of
+ * once for the whole graph. The variables are taken in a causal order of the BOSS DAG. Each in turn enters with
+ * arrows from its parents in that DAG, and the backward step is then run on the variables entered so far,
+ * with mark changes anywhere among them and with deletions tried only at the new variable or between two of
+ * its parents. Those are the only deletions that can succeed at that point if the graph on the earlier
+ * variables is right, so the restriction is a saving and not a change in what is found. What is established:
+ * for an order consistent with a MAG of the true class, with that MAG in place on the earlier variables, a
+ * stage can always be finished by deletions at the new variable. NOT established: that a stage can never
+ * stall for other orders, or when the earlier graph is only equivalent to the true one; no case of a stall is
+ * known from an oracle with every equivalent MAG visited. The bound on mark changes, the cap on MAGs visited
+ * and the locality rule apply in each stage as they do above, and they can stop a stage short. From sample
+ * nothing is established, and an error made at an early variable is not revisited.</p>
+ *
  * @author Claude
  * @see MagRicfBicScorer
  * @see MagImsetBicScorer
@@ -197,6 +210,11 @@ public final class BossMagDescent {
     private int startKnowledgeViolations;
     private int classChangingMarkChanges;
     private long candidatesRefused;
+
+    // Staged mode: whether it is on, the stage being run (null outside a stage), and the order last used.
+    private boolean staged = false;
+    private Stage stage;
+    private List<Node> stageOrder = new ArrayList<>();
 
     /**
      * Constructs the search for a covariance matrix.
@@ -328,7 +346,7 @@ public final class BossMagDescent {
         MsepTest test = new MsepTest(truth);
         Mag m = Mag.of(mag, measured);
 
-        return m.pairwiseMarkov((i, j, given) -> {
+        return m.pairwiseMarkov(null, (i, j, given) -> {
             Set<Node> z = new HashSet<>();
             for (int k = given.nextSetBit(0); k >= 0; k = given.nextSetBit(k + 1)) z.add(measured.get(k));
             return test.isMSeparated(measured.get(i), measured.get(j), z);
@@ -377,7 +395,7 @@ public final class BossMagDescent {
         permutationSearch.setKnowledge(this.knowledge);
 
         Graph dag = permutationSearch.search(false);
-        Graph mag = descend(dag);
+        Graph mag = this.staged ? descendStaged(dag, permutationSearch.getOrder()) : descend(dag);
 
         MagToPag magToPag = new MagToPag(mag);
         magToPag.setKnowledge(this.knowledge);
@@ -395,6 +413,28 @@ public final class BossMagDescent {
      * @throws InterruptedException if the thread is interrupted.
      */
     public Graph descend(Graph start) throws InterruptedException {
+        return descend(start, false, null);
+    }
+
+    /**
+     * Runs the backward step in stages from a given DAG and returns the final MAG, over this search's
+     * variables. See the class description. The order of the stages is a causal order of the DAG: at each
+     * step, of the variables whose parents have all entered, the one that comes first in the preferred order.
+     * So a preferred order that is itself a causal order of the DAG is used as it stands. The order used is
+     * available afterwards from {@link #getStageOrder()}.
+     *
+     * @param dag            a DAG over variables named as this search's are.
+     * @param preferredOrder an order of the variables, or null for the order of this search's variable list.
+     * @return the final MAG.
+     * @throws InterruptedException if the thread is interrupted.
+     */
+    public Graph descendStaged(Graph dag, List<Node> preferredOrder) throws InterruptedException {
+        return descend(dag, true, preferredOrder);
+    }
+
+    private Graph descend(Graph start, boolean inStages, List<Node> preferredOrder) throws InterruptedException {
+        this.stage = null;
+        this.stageOrder = new ArrayList<>();
         if (this.scorer != null) this.scorer.setPenaltyDiscount(this.penaltyDiscount);
         this.moves.clear();
         this.candidatesRefused = 0;
@@ -441,7 +481,97 @@ public final class BossMagDescent {
 
         double curScore = score(cur);
         this.startScore = curScore;
+        this.finalScore = curScore;
 
+        if (inStages) {
+            cur = descendInStages(cur, preferredOrder, forbidden, required, keepDirected);
+        } else {
+            cur = descendFrom(cur, curScore, forbidden, required, keepDirected);
+        }
+
+        this.finalMag = cur.toGraph(this.variables);
+        return this.finalMag;
+    }
+
+    /**
+     * The staged backward step. The graph is built up over a causal order of the DAG; each variable enters
+     * with arrows from its parents in the DAG, and the backward step is run on the variables entered so far.
+     */
+    private Mag descendInStages(Mag dag, List<Node> preferredOrder, boolean[][] forbidden, boolean[][] required,
+                                boolean[][] keepDirected) throws InterruptedException {
+        int n = dag.n;
+
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                if (dag.t[i][j] == BI) {
+                    throw new IllegalArgumentException("The staged search starts from a DAG; found "
+                            + dag.edgeString(i, j, this.variables) + ".");
+                }
+            }
+        }
+
+        // Rank by the preferred order; a variable it does not list comes after those it does.
+        int[] rank = new int[n];
+        for (int i = 0; i < n; i++) rank[i] = n + i;
+
+        if (preferredOrder != null) {
+            Map<String, Integer> position = new HashMap<>();
+            for (Node node : preferredOrder) position.putIfAbsent(node.getName(), position.size());
+            for (int i = 0; i < n; i++) {
+                Integer at = position.get(name(i));
+                if (at != null) rank[i] = at;
+            }
+        }
+
+        int[] order = dag.causalOrder(rank);
+        if (order == null) throw new IllegalArgumentException("The staged search starts from a DAG; found a cycle.");
+        for (int v : order) this.stageOrder.add(this.variables.get(v));
+
+        Mag cur = new Mag(n);
+        boolean[] entered = new boolean[n];
+
+        try {
+            for (int v : order) {
+                entered[v] = true;
+                boolean[] boundary = new boolean[n];
+                boolean any = false;
+
+                for (int u = 0; u < n; u++) {
+                    if (dag.t[u][v] == TO) {
+                        cur.set(u, v, TO);
+                        boundary[u] = true;
+                        any = true;
+                    }
+                }
+
+                // A variable with no parents adds no edge: the graph is as the last stage left it.
+                if (!any) continue;
+
+                this.stage = new Stage(v, boundary, entered);
+                cur = descendFrom(cur, score(cur), forbidden, required, keepDirected);
+            }
+        } finally {
+            this.stage = null;
+        }
+
+        return cur;
+    }
+
+    /**
+     * Whether an edge may be deleted: any edge outside a stage; in a stage, one at the new variable or between
+     * two of the parents it entered with.
+     */
+    private boolean mayDelete(int i, int j) {
+        Stage s = this.stage;
+        return s == null || i == s.v || j == s.v || (s.boundary[i] && s.boundary[j]);
+    }
+
+    /**
+     * The backward step from a MAG with a given score: passes of class-preserving changes and one accepted
+     * move each, until no move is accepted. In a stage, over the variables entered so far.
+     */
+    private Mag descendFrom(Mag cur, double curScore, boolean[][] forbidden, boolean[][] required,
+                            boolean[][] keepDirected) throws InterruptedException {
         while (true) {
             Mag best = null;
             String bestWhat = null;
@@ -485,7 +615,7 @@ public final class BossMagDescent {
                         Mag c = m.copy();
                         c.set(i, j, NONE);
 
-                        if (!required[i][j] && !required[j][i] && !c.inducingPath(i, j)
+                        if (!required[i][j] && !required[j][i] && mayDelete(i, j) && !c.inducingPath(i, j)
                                 && seenCandidates.add(c.key())) {
                             double sc = score(c);
                             this.candidatesScored++;
@@ -574,7 +704,8 @@ public final class BossMagDescent {
             if (best == null) break;
             if (bestIsMarkChange) this.classChangingMarkChanges++;
 
-            String move = bestWhat + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
+            String move = (this.stage == null ? "" : "stage " + name(this.stage.v) + ": ")
+                    + bestWhat + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
             this.moves.add(move);
             if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
 
@@ -583,8 +714,7 @@ public final class BossMagDescent {
         }
 
         this.finalScore = curScore;
-        this.finalMag = cur.toGraph(this.variables);
-        return this.finalMag;
+        return cur;
     }
 
     private void enqueue(Deque<State> queue, Set<String> seenStates, State from, Mag next, int a, int b,
@@ -627,10 +757,11 @@ public final class BossMagDescent {
 
     /**
      * The pairwise Markov property against the oracle: for each nonadjacent pair, the truth must separate
-     * the two given their ancestors in m.
+     * the two given their ancestors in m. In a stage, for pairs of variables entered so far: the graph on
+     * those is then compared with the truth's marginal over them, which the oracle answers directly.
      */
     private boolean isImapOfTruth(Mag m) {
-        return m.pairwiseMarkov((i, j, given) -> {
+        return m.pairwiseMarkov(this.stage == null ? null : this.stage.entered, (i, j, given) -> {
             OracleQuery query = new OracleQuery(i, j, given);
             Boolean answer = this.oracleAnswers.get(query);
 
@@ -745,6 +876,25 @@ public final class BossMagDescent {
      */
     public void setUseBes(boolean useBes) {
         this.useBes = useBes;
+    }
+
+    /**
+     * Sets whether the backward step is run in stages, one variable of a causal order of the BOSS DAG at a
+     * time. Default false. See the class description for what is and is not established about it.
+     *
+     * @param staged true for the staged backward step.
+     */
+    public void setStaged(boolean staged) {
+        this.staged = staged;
+    }
+
+    /**
+     * The order in which the variables entered in the last staged run.
+     *
+     * @return the order; empty if the last run was not staged.
+     */
+    public List<Node> getStageOrder() {
+        return Collections.unmodifiableList(this.stageOrder);
     }
 
     /**
@@ -910,6 +1060,13 @@ public final class BossMagDescent {
     }
 
     private record State(Mag m, boolean[] touched, int depth, String what) {
+    }
+
+    /**
+     * A stage of the staged backward step: the variable that has just entered, the parents it entered with,
+     * and the variables entered so far, itself included.
+     */
+    private record Stage(int v, boolean[] boundary, boolean[] entered) {
     }
 
     /**
@@ -1097,6 +1254,34 @@ public final class BossMagDescent {
             return false;
         }
 
+        /**
+         * A causal order of a DAG: at each step, of the nodes whose parents have all been placed, the one of
+         * lowest rank. Null if there is a directed cycle.
+         */
+        int[] causalOrder(int[] rank) {
+            int[] order = new int[this.n];
+            boolean[] placed = new boolean[this.n];
+
+            for (int k = 0; k < this.n; k++) {
+                int pick = -1;
+
+                for (int v = 0; v < this.n; v++) {
+                    if (placed[v]) continue;
+                    boolean ready = true;
+                    for (int u = 0; u < this.n && ready; u++) {
+                        if (this.t[u][v] == TO && !placed[u]) ready = false;
+                    }
+                    if (ready && (pick < 0 || rank[v] < rank[pick])) pick = v;
+                }
+
+                if (pick < 0) return null;
+                placed[pick] = true;
+                order[k] = pick;
+            }
+
+            return order;
+        }
+
         int numEdges() {
             int count = 0;
             for (int i = 0; i < this.n; i++) {
@@ -1107,9 +1292,10 @@ public final class BossMagDescent {
 
         /**
          * Whether every statement of the pairwise Markov property holds: for each nonadjacent pair i, j,
-         * that i and j are separated given the ancestors of i and of j, less i and j themselves.
+         * that i and j are separated given the ancestors of i and of j, less i and j themselves. With
+         * {@code among} not null, only pairs of nodes it marks are looked at.
          */
-        boolean pairwiseMarkov(Separation separation) {
+        boolean pairwiseMarkov(boolean[] among, Separation separation) {
             BitSet[] anc = new BitSet[this.n];
             Deque<Integer> stack = new ArrayDeque<>();
 
@@ -1130,6 +1316,7 @@ public final class BossMagDescent {
             for (int i = 0; i < this.n; i++) {
                 for (int j = i + 1; j < this.n; j++) {
                     if (this.t[i][j] != NONE) continue;
+                    if (among != null && !(among[i] && among[j])) continue;
                     BitSet given = (BitSet) anc[i].clone();
                     given.or(anc[j]);
                     given.clear(i);
