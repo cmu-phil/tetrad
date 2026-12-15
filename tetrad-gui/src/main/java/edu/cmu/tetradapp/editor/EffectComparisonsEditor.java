@@ -97,6 +97,7 @@ public class EffectComparisonsEditor extends JPanel {
     private final JButton runButton = new JButton("Run");
     private final JButton stopButton = new JButton("Stop");
     private final JButton copyButton = new JButton("Copy Summary");
+    private final JButton helpButton = new JButton("Help");
     private final JLabel countsLabel = new JLabel(" ");
     private final JLabel statusLabel = new JLabel(" ");
 
@@ -114,6 +115,7 @@ public class EffectComparisonsEditor extends JPanel {
     private boolean ascending = false;
     private boolean updating = false;
     private SwingWorker<List<Row>, Void> worker;
+    private JDialog helpDialog;
 
     /**
      * Constructs the editor.
@@ -159,6 +161,8 @@ public class EffectComparisonsEditor extends JPanel {
         this.sortByBox.addActionListener(e -> redraw());
         this.includeZeroBox.addActionListener(e -> redraw());
         this.copyButton.addActionListener(e -> copySummary());
+        this.helpButton.addActionListener(e -> showHelp());
+        this.helpButton.setToolTipText("Describes the controls, the columns and the statistics.");
         this.stopButton.setEnabled(false);
 
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
@@ -181,6 +185,7 @@ public class EffectComparisonsEditor extends JPanel {
         row2.add(new JLabel("Max rows:"));
         row2.add(this.maxRowsField);
         row2.add(this.includeZeroBox);
+        row2.add(this.helpButton);
 
         JTable summaryTable = new JTable(this.summaryModel);
         summaryTable.setEnabled(false);
@@ -439,6 +444,166 @@ public class EffectComparisonsEditor extends JPanel {
 
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
         this.statusLabel.setText(" The summary was copied to the clipboard.");
+    }
+
+    //============================== Help ==============================//
+
+    /**
+     * Shows the description of the tool in a window that can stay open beside the table.
+     */
+    private void showHelp() {
+        if (this.helpDialog == null) {
+            JEditorPane pane = new JEditorPane("text/html", helpText());
+            pane.setEditable(false);
+            pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
+            pane.setFont(UIManager.getFont("Label.font").deriveFont(Font.PLAIN));
+            pane.setCaretPosition(0);
+
+            JScrollPane scroll = new JScrollPane(pane);
+            scroll.setPreferredSize(new Dimension(660, 580));
+
+            JButton close = new JButton("Close");
+            JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+            south.add(close);
+
+            Window owner = SwingUtilities.getWindowAncestor(this);
+            JDialog dialog = new JDialog(owner, "Effect Comparisons: Help", Dialog.ModalityType.MODELESS);
+            close.addActionListener(e -> dialog.setVisible(false));
+            dialog.getContentPane().add(scroll, BorderLayout.CENTER);
+            dialog.getContentPane().add(south, BorderLayout.SOUTH);
+            dialog.pack();
+            dialog.setLocationRelativeTo(owner);
+            this.helpDialog = dialog;
+        }
+
+        this.helpDialog.setVisible(true);
+        this.helpDialog.toFront();
+    }
+
+    /**
+     * Closes the help window along with the editor.
+     */
+    @Override
+    public void removeNotify() {
+        if (this.helpDialog != null) {
+            this.helpDialog.dispose();
+            this.helpDialog = null;
+        }
+
+        super.removeNotify();
+    }
+
+    private static String helpText() {
+        return """
+                <html><body style="margin: 8px">
+                <h2>Effect Comparisons</h2>
+                <p>This tool asks how well an estimated graph reproduces the linear effects of the true model of
+                a simulation. For every ordered pair of variables X and Y it compares two effects of X on Y: the
+                <b>total effect</b> and the <b>direct effect</b>. A wrong edge matters here in proportion to the
+                effect it gets wrong, so an error on a weak edge costs little and an error on a strong edge costs
+                a lot.</p>
+
+                <h3>Inputs</h3>
+                <ul>
+                <li>A linear Gaussian SEM simulation, with no latent variables. Its first run is used.</li>
+                <li>A box holding the estimated graph, which must be a DAG or a CPDAG.</li>
+                </ul>
+
+                <h3>The three quantities in each row</h3>
+                <ul>
+                <li><b>THETA</b> is the true value of the effect, from the coefficients of the true model.</li>
+                <li><b>T</b> is the truth as the chosen reference gives it. With the true DAG, T is the single
+                value THETA. With the true CPDAG, T is a range: from the smallest to the largest value the effect
+                takes over the DAGs of that CPDAG.</li>
+                <li><b>E</b> is the estimate: the same range for the estimated graph. A DAG gives a single
+                value.</li>
+                </ul>
+                <p>All three are standardized: the effect is multiplied by the true standard deviation of X and
+                divided by that of Y. A single value is shown as a number, a range as [smallest, largest].</p>
+
+                <h3>Controls</h3>
+                <ul>
+                <li><b>X</b> and <b>Y</b>: the variables to show. Give names separated by commas or spaces. A star
+                stands for any run of characters and a question mark for any one character, so X* means every
+                variable whose name starts with X. Press Enter to apply.</li>
+                <li><b>Compare to</b>: the reference for the truth, the true DAG or the true CPDAG. Compare to the
+                true DAG to ask how far the estimate is from the true values. Compare to the true CPDAG to ask
+                how far it is from the most that could be learned from the data.</li>
+                <li><b>Effects from</b>: what E is computed from. With <i>True covariance</i>, every difference
+                between E and the truth comes from the graph, not from sampling error. With <i>Simulated
+                data</i>, E is estimated from the data. THETA and T always come from the true model.</li>
+                <li><b>Lambda</b>: the weight of a miss in the Interval Score. Press Enter to apply.</li>
+                <li><b>Run</b> and <b>Stop</b>: the tool runs when it opens and whenever one of the controls above
+                changes. Stop ends a long run; the table then shows the last completed run.</li>
+                <li><b>Sort by</b>: which of a pair's two rows ranks the pairs when the table is sorted.</li>
+                <li><b>Max rows</b>: the largest number of rows the table shows. The cut falls between pairs.</li>
+                <li><b>Include pairs that are all zero</b>: see "Rows that are all zero" below.</li>
+                </ul>
+
+                <h3>The table</h3>
+                <p>Each pair has two rows that always stay together: Total, then Direct.</p>
+                <ul>
+                <li><b>True Edge</b> and <b>Estimated Edge</b>: the edge between X and Y in the reference graph
+                and in the estimated graph.</li>
+                <li><b>THETA</b>, <b>T</b>, <b>E</b>: as above.</li>
+                <li><b>Hausdorff</b>: the distance between E and T. It is the larger of two differences: between
+                their lower ends, and between their upper ends. It is zero only when E and T agree.</li>
+                <li><b>Under</b>: how far E falls short of T. It adds the amount by which the lower end of E lies
+                above the lower end of T and the amount by which the upper end of E lies below the upper end of
+                T.</li>
+                <li><b>Over</b>: how far E reaches beyond T, at the two ends together.</li>
+                <li><b>Covers THETA</b>: yes if the true value lies in E.</li>
+                <li><b>Interval Score</b>: the width of E, plus Lambda times the distance by which E misses THETA.
+                Smaller is better. A single value that is wrong pays Lambda times its error. A range that covers
+                THETA pays only its width.</li>
+                </ul>
+                <p>When T is a single value and E is a single value that differs from it, Under and Over are both
+                equal to the difference.</p>
+                <p>"n/a" means a regression could not be computed.</p>
+
+                <h3>Sorting</h3>
+                <p>Click a column heading to sort the pairs by that column, and click again to reverse the order.
+                A pair's two rows hold different values, so <b>Sort by</b> says which row counts: the total-effect
+                row or the direct-effect row. The table opens with the largest Interval Score first.</p>
+
+                <h3>The summary</h3>
+                <p>The summary gives the mean, the median and the maximum of Hausdorff, Under, Over and Interval
+                Score, for total effects and for direct effects, and the share of rows whose E covers THETA. It
+                covers every pair that matches X and Y, whatever Max rows is. <b>Copy Summary</b> puts a text
+                version on the clipboard, with the settings used, for pasting into email.</p>
+
+                <h3>Rows that are all zero</h3>
+                <p>In a sparse graph most pairs have no effect in the truth and none in the estimate. Such rows
+                say nothing about the search and pull every mean toward zero, so they are left out unless the
+                box is checked. A row is all zero when THETA, T and E are all zero. The table hides a pair only
+                when both of its rows are all zero. Each line of the summary leaves out its own all-zero rows, so
+                the summary can count fewer rows than the table shows.</p>
+
+                <h3>How the effects are computed</h3>
+                <p>An <i>allowed parent set</i> of a variable V is the parents of V together with any set of its
+                undirected neighbors that can be turned into parents without making a new unshielded collider
+                at V. A DAG gives one such set for each variable; a CPDAG can give several, one for each way the
+                undirected edges at V could point.</p>
+                <ul>
+                <li><b>Total effect</b> of X on Y: for each allowed parent set of X, the coefficient of X in the
+                regression of Y on X and that set. It is zero if Y is in the set, and zero for every set if no
+                path that could be directed runs from X to Y.</li>
+                <li><b>Direct effect</b> of X on Y: zero if X and Y are not adjacent or the edge points into X.
+                Otherwise, for each allowed parent set of Y, the coefficient of X in the regression of Y on that
+                set, and zero if X is not in the set.</li>
+                </ul>
+                <p>This is the local method of IDA (Maathuis, Kalisch and B&uuml;hlmann, 2009).</p>
+
+                <h3>Limits</h3>
+                <ul>
+                <li>Linear Gaussian SEM simulations only, without latent variables. PAGs are not supported.</li>
+                <li>Only the first run of a simulation is used.</li>
+                <li>A range hides which values inside it are possible. For an undirected edge the direct effect
+                is either zero or one other value, and the range between them is shown.</li>
+                <li>A variable with more than twenty undirected neighbors is refused.</li>
+                </ul>
+                </body></html>
+                """.replace("THETA", THETA);
     }
 
     private int order(Node node) {
