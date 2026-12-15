@@ -29,6 +29,7 @@ import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.search.score.*;
 import edu.cmu.tetrad.search.test.MsepTest;
 import edu.cmu.tetrad.search.utils.MagToPag;
+import edu.cmu.tetrad.util.MillisecondTimes;
 import edu.cmu.tetrad.util.TetradLogger;
 
 import java.util.*;
@@ -167,6 +168,18 @@ import java.util.*;
  * and the locality rule apply in each stage as they do above, and they can stop a stage short. From sample
  * nothing is established, and an error made at an early variable is not revisited.</p>
  *
+ * <p><b>Staged, from every DAG of BOSS's class.</b> With {@link #setStagedDags(int)} other than 1, the staged
+ * backward step is run once from each of several DAGs Markov equivalent to the BOSS DAG, found breadth-first by
+ * reversals of covered edges, BOSS's own DAG first; 0 means all of them. Each run takes a causal order of its
+ * DAG, following BOSS's order where it can. The result with the best score is kept, which from an oracle is the
+ * one with the fewest edges; on a tie the earlier run wins. Why: if BOSS's DAG is a sparsest one, some DAG of
+ * its class has its causal orders consistent with a MAG of the true class, and for such an order only the first
+ * of the two things marked NOT established above is needed. The cost is one staged run per DAG, and the class
+ * can be very large: a set of k variables that are all adjacent with no unshielded collider among them has k
+ * factorial orientations. All the DAGs found are held in memory. The counts of MAGs visited and candidates
+ * scored are totals over the runs; the moves, the stage order and the count of class-changing mark changes are
+ * those of the run that was kept. Knowledge limits which reversals are made.</p>
+ *
  * @author Claude
  * @see MagRicfBicScorer
  * @see MagImsetBicScorer
@@ -215,6 +228,14 @@ public final class BossMagDescent {
     private boolean staged = false;
     private Stage stage;
     private List<Node> stageOrder = new ArrayList<>();
+
+    // Staged from several DAGs of BOSS's class: how many (1 = BOSS's own only, 0 = all), and what the last run did.
+    private int stagedDags = 1;
+    private int stagedDagsTried;
+    private boolean stagedClassExhausted;
+    private int stagedRunsAtBest;
+    private int stagedBestDag;
+    private long stagedMillis;
 
     /**
      * Constructs the search for a covariance matrix.
@@ -443,6 +464,11 @@ public final class BossMagDescent {
         this.maxStatesInAPass = 0;
         this.passesCapped = 0;
         this.classChangingMarkChanges = 0;
+        this.stagedDagsTried = 0;
+        this.stagedClassExhausted = false;
+        this.stagedRunsAtBest = 0;
+        this.stagedBestDag = 0;
+        this.stagedMillis = 0L;
 
         this.startDag = GraphUtils.replaceNodes(start, this.variables);
         Mag cur = Mag.of(this.startDag, this.variables);
@@ -483,7 +509,9 @@ public final class BossMagDescent {
         this.startScore = curScore;
         this.finalScore = curScore;
 
-        if (inStages) {
+        if (inStages && this.stagedDags != 1) {
+            cur = descendInStagesOverClass(cur, preferredOrder, forbidden, required, keepDirected);
+        } else if (inStages) {
             cur = descendInStages(cur, preferredOrder, forbidden, required, keepDirected);
         } else {
             cur = descendFrom(cur, curScore, forbidden, required, keepDirected);
@@ -555,6 +583,111 @@ public final class BossMagDescent {
         }
 
         return cur;
+    }
+
+    /**
+     * The staged backward step, run once from each of several DAGs of the start DAG's Markov equivalence class,
+     * keeping the result with the best score. See the class description.
+     */
+    private Mag descendInStagesOverClass(Mag dag, List<Node> preferredOrder, boolean[][] forbidden,
+                                         boolean[][] required, boolean[][] keepDirected) throws InterruptedException {
+        long start = MillisecondTimes.timeMillis();
+        List<Mag> dags = dagsOfClass(dag, forbidden, required, keepDirected);
+
+        Mag best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        List<String> bestMoves = new ArrayList<>();
+        List<Node> bestOrder = new ArrayList<>();
+        int bestChanges = 0;
+        double[] scores = new double[dags.size()];
+
+        for (int k = 0; k < dags.size(); k++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+
+            this.moves.clear();
+            this.stageOrder = new ArrayList<>();
+            this.classChangingMarkChanges = 0;
+
+            Mag m = descendInStages(dags.get(k), preferredOrder, forbidden, required, keepDirected);
+            double sc = score(m);
+            scores[k] = sc;
+            this.stagedDagsTried++;
+
+            if (this.verbose) {
+                TetradLogger.getInstance().log("BOSS-MD-Staged: DAG " + (k + 1) + " of " + dags.size() + ": "
+                        + m.numEdges() + " edges, score " + String.format(Locale.ROOT, "%.3f", sc) + ".");
+            }
+
+            if (best == null || sc > bestScore) {
+                best = m;
+                bestScore = sc;
+                bestMoves = new ArrayList<>(this.moves);
+                bestOrder = this.stageOrder;
+                bestChanges = this.classChangingMarkChanges;
+                this.stagedBestDag = k + 1;
+            }
+        }
+
+        for (double sc : scores) {
+            if (sc >= bestScore - this.minImprovement) this.stagedRunsAtBest++;
+        }
+
+        this.moves.clear();
+        this.moves.addAll(bestMoves);
+        this.stageOrder = bestOrder;
+        this.classChangingMarkChanges = bestChanges;
+        this.finalScore = bestScore;
+        this.stagedMillis = MillisecondTimes.timeMillis() - start;
+
+        TetradLogger.getInstance().log("BOSS-MD-Staged: staged from " + this.stagedDagsTried + " DAG(s) of BOSS's class"
+                + (this.stagedClassExhausted ? " (the whole class)" : " (the class has more)") + " in "
+                + this.stagedMillis + " ms. Runs that reached the best score: " + this.stagedRunsAtBest
+                + ". Kept the result from DAG "
+                + this.stagedBestDag + " (BOSS's own is 1), with " + (best == null ? 0 : best.numEdges())
+                + " edges. Equivalent MAGs visited in all: " + this.statesVisited + "; candidates scored: "
+                + this.candidatesScored + ".");
+
+        return best;
+    }
+
+    /**
+     * The DAGs Markov equivalent to a DAG, found breadth-first by reversals of covered edges, the DAG itself
+     * first; at most {@code stagedDags} of them unless that is zero. A reversal that knowledge rules out is
+     * not made, so with knowledge this is the part of the class that can be reached without breaking it.
+     */
+    private List<Mag> dagsOfClass(Mag dag, boolean[][] forbidden, boolean[][] required, boolean[][] keepDirected)
+            throws InterruptedException {
+        List<Mag> found = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        found.add(dag);
+        seen.add(dag.key());
+        this.stagedClassExhausted = true;
+
+        for (int at = 0; at < found.size(); at++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            Mag m = found.get(at);
+
+            for (int a = 0; a < m.n; a++) {
+                for (int b = 0; b < m.n; b++) {
+                    if (m.t[a][b] != TO) continue;
+                    if (required[a][b] || keepDirected[a][b] || forbidden[b][a]) continue;
+                    if (!m.legitimateReversal(a, b)) continue;
+
+                    Mag next = m.copy();
+                    next.set(a, b, FROM);
+                    if (!seen.add(next.key())) continue;
+
+                    if (this.stagedDags > 0 && found.size() >= this.stagedDags) {
+                        this.stagedClassExhausted = false;
+                        return found;
+                    }
+
+                    found.add(next);
+                }
+            }
+        }
+
+        return found;
     }
 
     /**
@@ -895,6 +1028,65 @@ public final class BossMagDescent {
      */
     public List<Node> getStageOrder() {
         return Collections.unmodifiableList(this.stageOrder);
+    }
+
+    /**
+     * Sets how many DAGs of the BOSS DAG's Markov equivalence class the staged backward step is run from. Default
+     * 1: BOSS's own DAG only. With more, the DAGs are found breadth-first by reversals of covered edges, BOSS's
+     * own first, and the result with the best score is kept. Zero means every DAG of the class, which can be a
+     * very large number. No effect unless the search is staged. See the class description.
+     *
+     * @param stagedDags zero for all, or the largest number of DAGs to stage from.
+     */
+    public void setStagedDags(int stagedDags) {
+        if (stagedDags < 0) throw new IllegalArgumentException("stagedDags must be at least 0.");
+        this.stagedDags = stagedDags;
+    }
+
+    /**
+     * How many DAGs the last staged run was run from, when {@link #setStagedDags(int)} was not 1.
+     *
+     * @return the count; zero otherwise.
+     */
+    public int getStagedDagsTried() {
+        return this.stagedDagsTried;
+    }
+
+    /**
+     * Whether the DAGs the last staged run was run from were the whole of the class that reversals of covered
+     * edges reach, and not a part cut off by {@link #setStagedDags(int)}.
+     *
+     * @return true iff the class was exhausted; false when only one DAG was asked for.
+     */
+    public boolean isStagedClassExhausted() {
+        return this.stagedClassExhausted;
+    }
+
+    /**
+     * Of the runs counted by {@link #getStagedDagsTried()}, how many ended at the best score found.
+     *
+     * @return the count.
+     */
+    public int getStagedRunsAtBest() {
+        return this.stagedRunsAtBest;
+    }
+
+    /**
+     * Which of the DAGs gave the result that was kept, counting from 1; BOSS's own DAG is 1.
+     *
+     * @return the position; zero when only one DAG was asked for.
+     */
+    public int getStagedBestDag() {
+        return this.stagedBestDag;
+    }
+
+    /**
+     * The time the staged runs took in the last search, when {@link #setStagedDags(int)} was not 1.
+     *
+     * @return milliseconds; zero otherwise.
+     */
+    public long getStagedMillis() {
+        return this.stagedMillis;
     }
 
     /**

@@ -4625,6 +4625,17 @@ Source:
         <li>Value Type: <span id="magDescentMaxStatesPerPass_value_type">Integer</span></li>
     </ul>
 
+    === magDescentStagedDags ===
+    <h3 class="parameter_description" id="magDescentStagedDags">magDescentStagedDags</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedDags_short_desc">Number of DAGs of BOSS's class to stage from (1 = BOSS's own, 0 = all)</span></li>
+        <li>Long Description: <span id="magDescentStagedDags_long_desc">For BOSS-MD-Staged. With 1, the default, the staged backward step is run once, from the BOSS DAG. With a larger number it is run from that many DAGs Markov equivalent to the BOSS DAG, found by reversing covered edges, BOSS's own first, and the result with the best score is kept. With 0 it is run from every such DAG. The cost is one staged run per DAG, and an equivalence class can hold a very large number of DAGs, so 0 is for small problems.</span></li>
+        <li>Default Value: <span id="magDescentStagedDags_default_value">1</span></li>
+        <li>Lower Bound: <span id="magDescentStagedDags_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="magDescentStagedDags_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="magDescentStagedDags_value_type">Integer</span></li>
+    </ul>
+
     === manualLambda ===
     <h3 class="parameter_description" id="manualLambda">manualLambda</h3>
     <ul class="parameter_description_list">

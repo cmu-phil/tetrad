@@ -25,7 +25,10 @@ import edu.cmu.tetrad.annotation.AlgType;
 import edu.cmu.tetrad.annotation.Bootstrapping;
 import edu.cmu.tetrad.annotation.Experimental;
 
+import edu.cmu.tetrad.util.Params;
+
 import java.io.Serial;
+import java.util.List;
 
 /**
  * Wrapper for BOSS-MD-Staged: BOSS-MD with its backward step run in stages. BOSS runs as in BOSS-MD. The
@@ -47,7 +50,7 @@ import java.io.Serial;
 )
 @Bootstrapping
 @Experimental
-public class BossMagDescentStaged extends BossMagDescent {
+public class    BossMagDescentStaged extends BossMagDescent {
 
     @Serial
     private static final long serialVersionUID = 23L;
@@ -75,6 +78,18 @@ public class BossMagDescentStaged extends BossMagDescent {
     @Override
     protected boolean isStaged() {
         return true;
+    }
+
+    /**
+     * BOSS-MD's parameters, and the number of DAGs of BOSS's class to stage from.
+     *
+     * @return the parameter names.
+     */
+    @Override
+    public List<String> getParameters() {
+        List<String> params = super.getParameters();
+        params.add(params.indexOf(Params.MAG_DESCENT_MAX_MARK_CHANGES), Params.MAG_DESCENT_STAGED_DAGS);
+        return params;
     }
 
     /**

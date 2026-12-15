@@ -483,6 +483,85 @@ public class TestBossMagDescent {
     }
 
     /**
+     * Staged, from several DAGs of BOSS's class. With one DAG, the default, nothing is counted and the search is
+     * the staged search as it was. With zero every DAG reached by reversals of covered edges is staged from and
+     * the best result is kept, which from the oracle for X --> Y <-> Z <-- W is the true PAG. A cap cuts the class
+     * short and says so. For the six-node truth K the result kept is an I-map with no more edges than the
+     * single run's. The parameter is listed for BOSS-MD-Staged and not for BOSS-MD.
+     */
+    @Test
+    public void stagedFromEveryDagOfTheClass() throws Exception {
+        List<Node> nodes = new ArrayList<>();
+        for (String name : new String[]{"X", "Y", "Z", "W"}) nodes.add(new GraphNode(name));
+        Node l = new GraphNode("L");
+        l.setNodeType(NodeType.LATENT);
+        nodes.add(l);
+        Graph dag = new EdgeListGraph(nodes);
+        dag.addDirectedEdge(dag.getNode("X"), dag.getNode("Y"));
+        dag.addDirectedEdge(dag.getNode("W"), dag.getNode("Z"));
+        dag.addDirectedEdge(l, dag.getNode("Y"));
+        dag.addDirectedEdge(l, dag.getNode("Z"));
+        Graph truePag = GraphTransforms.dagToPag(dag, true);
+
+        BossMagDescent one = new BossMagDescent(dag);
+        one.setStaged(true);
+        assertEquals(truePag, GraphUtils.replaceNodes(one.search(), truePag.getNodes()));
+        assertEquals(0, one.getStagedDagsTried());
+        assertFalse(one.isStagedClassExhausted());
+
+        BossMagDescent all = new BossMagDescent(dag);
+        all.setStaged(true);
+        all.setStagedDags(0);
+        assertEquals(truePag, GraphUtils.replaceNodes(all.search(), truePag.getNodes()));
+        assertTrue(all.getStagedDagsTried() > 1);
+        assertTrue(all.isStagedClassExhausted());
+        assertTrue(all.getStagedRunsAtBest() >= 1);
+        assertTrue(all.getStagedBestDag() >= 1 && all.getStagedBestDag() <= all.getStagedDagsTried());
+        assertEquals(4, all.getStageOrder().size());
+
+        BossMagDescent two = new BossMagDescent(dag);
+        two.setStaged(true);
+        two.setStagedDags(2);
+        two.search();
+        assertEquals(2, two.getStagedDagsTried());
+        assertEquals(all.getStagedDagsTried() == 2, two.isStagedClassExhausted());
+
+        // Not staged: the setting does nothing.
+        BossMagDescent unstaged = new BossMagDescent(dag);
+        unstaged.setStagedDags(0);
+        assertEquals(truePag, GraphUtils.replaceNodes(unstaged.search(), truePag.getNodes()));
+        assertEquals(0, unstaged.getStagedDagsTried());
+
+        try {
+            unstaged.setStagedDags(-1);
+            fail("A negative number of DAGs should be refused.");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("stagedDags"));
+        }
+
+        List<Node> v = new ArrayList<>();
+        for (int i = 0; i < 6; i++) v.add(new GraphNode("V" + i));
+        Graph k = mixedGraph(v, "0<->2 1->0 1->2 1->3 1->4 3->2 4->0 4->2 4->5 5->0");
+
+        BossMagDescent single = new BossMagDescent(k);
+        single.setStaged(true);
+        single.search();
+
+        BossMagDescent fromClass = new BossMagDescent(k);
+        fromClass.setStaged(true);
+        fromClass.setStagedDags(0);
+        fromClass.search();
+        assertTrue(BossMagDescent.isImap(fromClass.getFinalMag(), k));
+        assertTrue(fromClass.getFinalMag().getNumEdges() <= single.getFinalMag().getNumEdges());
+        assertTrue(fromClass.getStatesVisited() >= single.getStatesVisited());
+
+        assertTrue(new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged().getParameters()
+                .contains(Params.MAG_DESCENT_STAGED_DAGS));
+        assertFalse(new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent().getParameters()
+                .contains(Params.MAG_DESCENT_STAGED_DAGS));
+    }
+
+    /**
      * The wrapper from an oracle, as the interface runs it: the true graph is handed over with setGraph and the
      * search is called with no data. It is declared for graph input, so that the chooser lists it when the Search
      * box has a graph and no data. With neither data nor a graph it says what it needs; a graph that is not a

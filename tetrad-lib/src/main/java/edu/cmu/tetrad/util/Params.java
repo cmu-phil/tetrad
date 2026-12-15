@@ -684,6 +684,13 @@ public final class Params {
      */
     public static final String MAG_DESCENT_MAX_STATES_PER_PASS = "magDescentMaxStatesPerPass";
     /**
+     * Constant <code>MAG_DESCENT_STAGED_DAGS="magDescentStagedDags"</code>. For BOSS-MD-Staged: how many DAGs of
+     * the BOSS DAG's Markov equivalence class the staged backward step is run from, found by reversals of covered
+     * edges, with the best-scoring result kept. Default 1, BOSS's own DAG only; 0 means all. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedDags(int)}.
+     */
+    public static final String MAG_DESCENT_STAGED_DAGS = "magDescentStagedDags";
+    /**
      * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
      * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the
      * resulting graph (the Anderson-Darling, Kolmogorov-Smirnov and upper-tail binomial p-values of its implied
