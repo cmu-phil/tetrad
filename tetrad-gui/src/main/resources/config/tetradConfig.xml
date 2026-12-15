@@ -1587,6 +1587,16 @@
                 </model-class>
                 <editor-class>edu.cmu.tetradapp.editor.CpdagFitEditor</editor-class>
             </model>
+            <model name="Effect Comparisons" acronym="Effect Comp"
+                   help="effect_comparisons" category="Simulation-Algorithm Comparisons">
+                <logger>
+                    <event id="info" description="Information" default="on"/>
+                    <event id="comparison" description="Comparison" default="on"/>
+                </logger>
+                <model-class>edu.cmu.tetradapp.model.EffectComparisonsModel
+                </model-class>
+                <editor-class>edu.cmu.tetradapp.editor.EffectComparisonsEditor</editor-class>
+            </model>
             <model name="Check Knowledge" acronym="Check Knowledge"
                    help="check_knowledge" category="Graph-Knowledge Comparisons">
                 <logger>
