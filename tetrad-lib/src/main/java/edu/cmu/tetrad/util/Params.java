@@ -1099,9 +1099,38 @@ public final class Params {
      */
     public static final String LOWER_BOUND = "lowerBound";
     /**
+     * Constant <code>LV_COVERED_DEPTH="lvCoveredDepth"</code>. For LV-GRaSP: how many covered tucks deep the
+     * second phase goes from GRaSP's order; -1 for no bound. Default -1. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setCoveredDepth(int)}.
+     */
+    public static final String LV_COVERED_DEPTH = "lvCoveredDepth";
+    /**
+     * Constant <code>LV_GREEDY_STAGE="lvGreedyStage"</code>. For LV-GRaSP and LV-SP: whether a stage takes only
+     * the best graph one deletion away, and not every improving one. Default false. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setGreedyStage(boolean)}.
+     */
+    public static final String LV_GREEDY_STAGE = "lvGreedyStage";
+    /**
      * Constant <code>LV_HEURISTIC_ONLY="lvHeuristicOnly"</code>
      */
     public static final String LV_HEURISTIC_ONLY = "lvHeuristicOnly";
+    /**
+     * Constant <code>LV_MAX_GRAPHS_PER_STAGE="lvMaxGraphsPerStage"</code>. For LV-GRaSP and LV-SP with stages
+     * that are not greedy: the most graphs a stage goes on from. Default 100000. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setMaxGraphsPerStage(int)}.
+     */
+    public static final String LV_MAX_GRAPHS_PER_STAGE = "lvMaxGraphsPerStage";
+    /**
+     * Constant <code>LV_SKIP_REPEATED_DAGS="lvSkipRepeatedDags"</code>. For LV-GRaSP and LV-SP: whether an order
+     * whose DAG has already been projected to a MAG is passed over. Default true. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setSkipRepeatedDags(boolean)}.
+     */
+    public static final String LV_SKIP_REPEATED_DAGS = "lvSkipRepeatedDags";
+    /**
+     * Constant <code>LV_START_WITH_BOSS="lvStartWithBoss"</code>. For LV-GRaSP: whether the first phase is BOSS
+     * in place of GRaSP.
+     */
+    public static final String LV_START_WITH_BOSS = "lvStartWithBoss";
     /**
      * Constant <code>MAXIT="maxit"</code>
      */

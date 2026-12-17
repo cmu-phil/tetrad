@@ -4563,6 +4563,28 @@ Source:
         <li>Upper Bound: <span id="lowerBoundNumVals_upper_bound">2147483647</span></li>
         <li>Value Type: <span id="lowerBoundNumVals_value_type">Integer</span></li>
     </ul>
+    === lvCoveredDepth ===
+    <h3 class="parameter_description" id="lvCoveredDepth">lvCoveredDepth</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvCoveredDepth_short_desc">Covered tucks deep to go in the second phase (-1 for no bound)</span></li>
+        <li>Long Description: <span id="lvCoveredDepth_long_desc">For LV-GRaSP. The first phase is GRaSP, which ends at an order and its DAG. The second phase goes on from that order by covered tucks, which reverse one covered edge of the DAG and so stay in its Markov equivalence class, and builds a MAG from each order it reaches. This is how many covered tucks deep it goes. With -1, the default, there is no bound, and every DAG of the class is reached; that is the setting the correctness argument is for. A class can be very large, so on a large problem a bound such as 2 or 3 may be needed, and the argument then does not apply.</span></li>
+        <li>Default Value: <span id="lvCoveredDepth_default_value">-1</span></li>
+        <li>Lower Bound: <span id="lvCoveredDepth_lower_bound">-1</span></li>
+        <li>Upper Bound: <span id="lvCoveredDepth_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="lvCoveredDepth_value_type">Integer</span></li>
+    </ul>
+
+    === lvGreedyStage ===
+    <h3 class="parameter_description" id="lvGreedyStage">lvGreedyStage</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvGreedyStage_short_desc">Yes if a stage takes only the best graph one deletion away</span></li>
+        <li>Long Description: <span id="lvGreedyStage_long_desc">For LV-GRaSP and LV-SP. An order is made into a MAG one variable at a time: each variable enters with arrows from its parents in the order's DAG, and edges at that variable are then deleted, with the marks rebuilt by the orientation rules after each deletion. With No, the default, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is kept. From an independence oracle and an order that fits a MAG of the true class, that is proved to end in the true class. With Yes the stage is greedy: it takes the best graph one deletion away and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture; no counterexample is known.</span></li>
+        <li>Default Value: <span id="lvGreedyStage_default_value">false</span></li>
+        <li>Lower Bound: <span id="lvGreedyStage_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvGreedyStage_upper_bound"></span></li>
+        <li>Value Type: <span id="lvGreedyStage_value_type">Boolean</span></li>
+    </ul>
+
     === lvHeuristicOnly ===
     <h3 class="parameter_description" id="lvHeuristicOnly">
         lvHeuristicOnly</h3>
@@ -4579,6 +4601,39 @@ Source:
         <li>Lower Bound: <span id="lvHeuristicOnly_lower_bound"></span></li>
         <li>Upper Bound: <span id="lvHeuristicOnly_upper_bound"></span></li>
         <li>Value Type: <span id="lvHeuristicOnly_value_type">Boolean</span></li>
+    </ul>
+
+    === lvMaxGraphsPerStage ===
+    <h3 class="parameter_description" id="lvMaxGraphsPerStage">lvMaxGraphsPerStage</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvMaxGraphsPerStage_short_desc">The most graphs a stage goes on from, when stages are not greedy</span></li>
+        <li>Long Description: <span id="lvMaxGraphsPerStage_long_desc">For LV-GRaSP and LV-SP with stages that are not greedy. A stage that reaches this many graphs stops and keeps the best so far, and the log says how many stages were stopped. A run in which any stage was stopped is outside the correctness argument.</span></li>
+        <li>Default Value: <span id="lvMaxGraphsPerStage_default_value">100000</span></li>
+        <li>Lower Bound: <span id="lvMaxGraphsPerStage_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="lvMaxGraphsPerStage_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="lvMaxGraphsPerStage_value_type">Integer</span></li>
+    </ul>
+
+    === lvSkipRepeatedDags ===
+    <h3 class="parameter_description" id="lvSkipRepeatedDags">lvSkipRepeatedDags</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvSkipRepeatedDags_short_desc">Yes to pass over an order whose DAG has already been made into a MAG</span></li>
+        <li>Long Description: <span id="lvSkipRepeatedDags_long_desc">For LV-GRaSP and LV-SP. Many orders of the variables have the same DAG. With Yes, the default, a MAG is built once for each DAG, from the first order met that has it. In theory nothing is lost: if a DAG has an order that fits a MAG of the true class, every order of that DAG does. With No, a MAG is built from every order reached, which costs more and may be more robust when the data do not satisfy the assumptions.</span></li>
+        <li>Default Value: <span id="lvSkipRepeatedDags_default_value">true</span></li>
+        <li>Lower Bound: <span id="lvSkipRepeatedDags_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvSkipRepeatedDags_upper_bound"></span></li>
+        <li>Value Type: <span id="lvSkipRepeatedDags_value_type">Boolean</span></li>
+    </ul>
+
+    === lvStartWithBoss ===
+    <h3 class="parameter_description" id="lvStartWithBoss">lvStartWithBoss</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvStartWithBoss_short_desc">Yes to run BOSS in place of GRaSP in the first phase (default no)</span></li>
+        <li>Long Description: <span id="lvStartWithBoss_long_desc">For LV-GRaSP. The first phase finds an order of the variables whose DAG scores well; the second builds MAGs from that order and from the orders reached from it by covered tucks. With No, the default, the first phase is GRaSP. With Yes it is BOSS, and GRaSP's depths and its choice of forms are not used; the number of starts and the use of the data order still are. The two can end at different orders, and so at different results. Only BOSS's order is used, so its backward step is not run.</span></li>
+        <li>Default Value: <span id="lvStartWithBoss_default_value">false</span></li>
+        <li>Lower Bound: <span id="lvStartWithBoss_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvStartWithBoss_upper_bound"></span></li>
+        <li>Value Type: <span id="lvStartWithBoss_value_type">Boolean</span></li>
     </ul>
 
     === magDescentExactScore ===

@@ -79,6 +79,9 @@ import java.util.List;
  * oracle. In the interface that is a Search box whose parent is a graph and not data.</p>
  *
  * @author Claude
+ * @deprecated As of 8.0.1, in favor of {@link LvGrasp} and {@link LvSp}, which keep the part of this search for
+ * which there is a correctness argument and drop the rest. The class is kept, with its annotation, so that saved
+ * sessions that used it still load; being deprecated, it is no longer offered in the interface.
  */
 // Not listed in the interface since 2026-12-10 (no @Algorithm annotation). The class is kept, and works when
 // built directly, and sessions saved with it still load. To list it again, restore the three commented lines of
@@ -91,7 +94,7 @@ import java.util.List;
 )
 @Bootstrapping
 @Experimental
-//@Deprecated(since = "2026-12-10", forRemoval = false)
+@Deprecated(since = "8.0.1", forRemoval = false)
 public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algorithm, ReturnsBootstrapGraphs,
         TakesCovarianceMatrix, LatentStructureAlgorithm, AcceptsKnowledge, TakesGraph, TakesScoreWrapper {
 

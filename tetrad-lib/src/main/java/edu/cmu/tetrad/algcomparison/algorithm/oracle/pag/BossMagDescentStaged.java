@@ -42,6 +42,9 @@ import java.util.List;
  * data.</p>
  *
  * @author Claude
+ * @deprecated As of 8.0.1, in favor of {@link LvGrasp} and {@link LvSp}, which run the stage by the orientation
+ * rules with far fewer settings. The class is kept, with its annotation, so that saved sessions that used it
+ * still load; being deprecated, it is no longer offered in the interface.
  */
 @edu.cmu.tetrad.annotation.Algorithm(
         name = "BOSS-MD-Staged",
@@ -50,6 +53,7 @@ import java.util.List;
 )
 @Bootstrapping
 @Experimental
+@Deprecated(since = "8.0.1", forRemoval = false)
 public class    BossMagDescentStaged extends BossMagDescent {
 
     @Serial

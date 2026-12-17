@@ -264,6 +264,17 @@ public final class BossMagDescent {
     private long ruleChoicesCapped;
     private boolean stagedExhaustive = false;
     private long ruleMagsExpanded;
+    /**
+     * Whether the results of stages are kept and reused by later staged runs of this object. See
+     * {@link #setStageCache(boolean)}.
+     */
+    private boolean stageCache = false;
+    private final Map<String, Mag> stageCacheMap = new HashMap<>();
+    private long stageCacheHits;
+    /**
+     * Whether the summary line of a staged run is left out of the log. See {@link #setQuiet(boolean)}.
+     */
+    private boolean quiet = false;
 
     /**
      * Constructs the search for a covariance matrix.
@@ -549,7 +560,10 @@ public final class BossMagDescent {
             cur = descendFrom(cur, curScore, forbidden, required, keepDirected);
         }
 
-        if (inStages && this.stagedByRules) {
+        // A stage taken from the cache does not set the final score, so it is set here.
+        if (inStages && this.stageCache) this.finalScore = score(cur);
+
+        if (inStages && this.stagedByRules && !this.quiet) {
             TetradLogger.getInstance().log("BOSS-MD-Staged, by the rules: MAGs built " + this.ruleLeaves
                     + "; candidates scored " + this.candidatesScored + "; R4 taken both ways " + this.ruleBranches
                     + " time(s)" + (this.ruleChoicesCapped > 0 ? "; deletions with more than 12 unsettled triples: "
@@ -601,27 +615,50 @@ public final class BossMagDescent {
         Mag cur = new Mag(n);
         boolean[] entered = new boolean[n];
 
+        // The graph after a stage depends only on the variables entered so far, in their order, each with its
+        // parents in the DAG. That sequence is the key under which the graph is kept when the cache is on.
+        StringBuilder prefix = this.stageCache ? new StringBuilder() : null;
+
         try {
             for (int v : order) {
                 entered[v] = true;
                 boolean[] boundary = new boolean[n];
                 boolean any = false;
+                if (prefix != null) prefix.append(v).append(':');
 
                 for (int u = 0; u < n; u++) {
                     if (dag.t[u][v] == TO) {
                         cur.set(u, v, TO);
                         boundary[u] = true;
                         any = true;
+                        if (prefix != null) prefix.append(u).append(',');
                     }
                 }
 
+                if (prefix != null) prefix.append(';');
+
                 // A variable with no parents adds no edge: the graph is as the last stage left it.
                 if (!any) continue;
+
+                if (prefix != null) {
+                    Mag kept = this.stageCacheMap.get(prefix.toString());
+
+                    if (kept != null) {
+                        cur = kept.copy();
+                        this.stageCacheHits++;
+                        continue;
+                    }
+                }
 
                 this.stage = new Stage(v, boundary, entered);
                 cur = this.stagedByRules
                         ? stageByRules(cur, v, position, forbidden, required, keepDirected)
                         : descendFrom(cur, score(cur), forbidden, required, keepDirected);
+
+                if (prefix != null) {
+                    if (this.stageCacheMap.size() >= 20000) this.stageCacheMap.clear();
+                    this.stageCacheMap.put(prefix.toString(), cur.copy());
+                }
             }
         } finally {
             this.stage = null;
@@ -1436,6 +1473,44 @@ public final class BossMagDescent {
      */
     public void setStagedExhaustive(boolean stagedExhaustive) {
         this.stagedExhaustive = stagedExhaustive;
+    }
+
+    /**
+     * Sets whether the results of stages are kept and reused. The graph after a stage depends only on the
+     * variables entered so far, in their order, each with its parents in the DAG. So two staged runs that begin
+     * with the same variables and parents give the same graphs up to the point where they part, and the second
+     * can take them from the first. That is the case for two orders that differ by a tuck: the stages before the
+     * place the variable moves to are the same.
+     *
+     * <p>Off by default, and when off nothing is kept. The cache assumes that the settings of this search, its
+     * knowledge included, are not changed while it is in use; turning it on or off clears it. The moves and the
+     * counts reported for a run then cover only the stages that were run and not those taken from the cache.</p>
+     *
+     * @param stageCache true to keep and reuse the results of stages.
+     */
+    public void setStageCache(boolean stageCache) {
+        this.stageCache = stageCache;
+        this.stageCacheMap.clear();
+        this.stageCacheHits = 0;
+    }
+
+    /**
+     * Returns how many stages have been taken from the cache since it was last turned on.
+     *
+     * @return this number.
+     */
+    public long getStageCacheHits() {
+        return this.stageCacheHits;
+    }
+
+    /**
+     * Sets whether the summary line of each staged run by the rules is left out of the log. For a caller that
+     * makes many staged runs, as LV-GRaSP and LV-SP do. Off by default.
+     *
+     * @param quiet true to leave the line out.
+     */
+    public void setQuiet(boolean quiet) {
+        this.quiet = quiet;
     }
 
     /**
