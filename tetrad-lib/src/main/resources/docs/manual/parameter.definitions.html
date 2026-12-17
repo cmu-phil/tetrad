@@ -4578,7 +4578,7 @@ Source:
     <h3 class="parameter_description" id="lvGreedyStage">lvGreedyStage</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="lvGreedyStage_short_desc">Yes if a stage takes only the best graph one deletion away</span></li>
-        <li>Long Description: <span id="lvGreedyStage_long_desc">For LV-GRaSP and LV-SP. An order is made into a MAG one variable at a time: each variable enters with arrows from its parents in the order's DAG, and edges at that variable are then deleted, with the marks rebuilt by the orientation rules after each deletion. With No, the default, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is kept. From an independence oracle and an order that fits a MAG of the true class, that is proved to end in the true class. With Yes the stage is greedy: it takes the best graph one deletion away and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture; no counterexample is known.</span></li>
+        <li>Long Description: <span id="lvGreedyStage_long_desc">For LV-BOSS, LV-GRaSP and LV-SP. An order is made into a MAG one variable at a time: each variable enters with arrows from its parents in the order's DAG, and edges at that variable are then deleted, with the marks rebuilt by the orientation rules after each deletion. With No, the default, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is kept. From an independence oracle and an order that fits a MAG of the true class, that is proved to end in the true class. With Yes the stage is greedy: it takes the best graph one deletion away and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture; no counterexample is known.</span></li>
         <li>Default Value: <span id="lvGreedyStage_default_value">false</span></li>
         <li>Lower Bound: <span id="lvGreedyStage_lower_bound"></span></li>
         <li>Upper Bound: <span id="lvGreedyStage_upper_bound"></span></li>
@@ -4607,7 +4607,7 @@ Source:
     <h3 class="parameter_description" id="lvMaxGraphsPerStage">lvMaxGraphsPerStage</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="lvMaxGraphsPerStage_short_desc">The most graphs a stage goes on from, when stages are not greedy</span></li>
-        <li>Long Description: <span id="lvMaxGraphsPerStage_long_desc">For LV-GRaSP and LV-SP with stages that are not greedy. A stage that reaches this many graphs stops and keeps the best so far, and the log says how many stages were stopped. A run in which any stage was stopped is outside the correctness argument.</span></li>
+        <li>Long Description: <span id="lvMaxGraphsPerStage_long_desc">For LV-BOSS, LV-GRaSP and LV-SP with stages that are not greedy. A stage that reaches this many graphs stops and keeps the best so far, and the log says how many stages were stopped. A run in which any stage was stopped is outside the correctness argument.</span></li>
         <li>Default Value: <span id="lvMaxGraphsPerStage_default_value">100000</span></li>
         <li>Lower Bound: <span id="lvMaxGraphsPerStage_lower_bound">1</span></li>
         <li>Upper Bound: <span id="lvMaxGraphsPerStage_upper_bound">2147483647</span></li>
@@ -4640,7 +4640,7 @@ Source:
     <h3 class="parameter_description" id="magDescentExactScore">magDescentExactScore</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="magDescentExactScore_short_desc">With the SEM BIC score, yes for the exact Gaussian MAG score (RICF) in place of the imset MAG score (default no)</span></li>
-        <li>Long Description: <span id="magDescentExactScore_long_desc">Used by a search that is not listed in the interface.</span></li>
+        <li>Long Description: <span id="magDescentExactScore_long_desc">For LV-BOSS, LV-GRaSP and LV-SP. With No, the default, a MAG is scored by the imset MAG score built from the chosen score. With Yes, and only when the chosen score is the SEM BIC score and the data are continuous with no missing values, a MAG is scored by the exact Gaussian MAG BIC, fitted by RICF, at the same penalty discount. Otherwise the setting does nothing.</span></li>
         <li>Default Value: <span id="magDescentExactScore_default_value">false</span></li>
         <li>Lower Bound: <span id="magDescentExactScore_lower_bound"></span></li>
         <li>Upper Bound: <span id="magDescentExactScore_upper_bound"></span></li>
@@ -4717,7 +4717,7 @@ Source:
     <h3 class="parameter_description" id="magDescentStagedDags">magDescentStagedDags</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="magDescentStagedDags_short_desc">Number of DAGs of BOSS's class to stage from (1 = BOSS's own, 0 = all)</span></li>
-        <li>Long Description: <span id="magDescentStagedDags_long_desc">For BOSS-MD-Staged. With 1, the default, the staged backward step is run once, from the BOSS DAG. With a larger number it is run from that many DAGs Markov equivalent to the BOSS DAG, found by reversing covered edges, BOSS's own first, and the result with the best score is kept. With 0 it is run from every such DAG. The cost is one staged run per DAG, and an equivalence class can hold a very large number of DAGs, so 0 is for small problems.</span></li>
+        <li>Long Description: <span id="magDescentStagedDags_long_desc">For LV-BOSS and BOSS-MD-Staged. With 1, the default, the staged backward step is run once, from the BOSS DAG. With a larger number it is run from that many DAGs Markov equivalent to the BOSS DAG, found by reversing covered edges, BOSS's own first, and the result with the best score is kept. With 0 it is run from every such DAG. The cost is one staged run per DAG, and an equivalence class can hold a very large number of DAGs, so 0 is for small problems.</span></li>
         <li>Default Value: <span id="magDescentStagedDags_default_value">1</span></li>
         <li>Lower Bound: <span id="magDescentStagedDags_lower_bound">0</span></li>
         <li>Upper Bound: <span id="magDescentStagedDags_upper_bound">2147483647</span></li>

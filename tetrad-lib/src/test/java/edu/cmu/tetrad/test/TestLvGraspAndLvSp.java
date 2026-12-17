@@ -24,6 +24,8 @@ import edu.cmu.tetrad.data.CovarianceMatrix;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.BossMagDescent;
+import edu.cmu.tetrad.search.LvBoss;
 import edu.cmu.tetrad.search.LvGrasp;
 import edu.cmu.tetrad.search.LvSp;
 import edu.cmu.tetrad.search.score.SemBicScore;
@@ -82,6 +84,55 @@ public class TestLvGraspAndLvSp {
             noCache.setStageCache(false);
             assertEquals("seed " + seed, truePag, GraphUtils.replaceNodes(noCache.search(), truePag.getNodes()));
             assertEquals("seed " + seed, once, noCache.getDagsProjected());
+        }
+    }
+
+    /**
+     * LV-BOSS from an oracle returns the true PAG when every DAG of BOSS's class is projected, and is the staged
+     * search of BOSS-MD run by the rules: from data it returns what that search returns under the same settings,
+     * from one DAG and from the whole class, with greedy stages and without.
+     */
+    @Test
+    public void lvBoss() throws Exception {
+        for (long seed = 1; seed <= 8; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraph(9, 3, 11, 100, 100, 100, false);
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+
+            LvBoss oracle = new LvBoss(dag);
+            oracle.setNumDags(0);
+            assertEquals("seed " + seed, truePag, GraphUtils.replaceNodes(oracle.search(), truePag.getNodes()));
+            assertEquals("seed " + seed, 0, oracle.getStagesCapped());
+            assertTrue("seed " + seed, oracle.getDagsProjected() >= 1);
+            assertTrue("seed " + seed, oracle.getFinalMag().paths().isLegalMag());
+            assertEquals("seed " + seed, 9, oracle.getBestOrder().size());
+
+            DataSet data = new SemIm(new SemPm(dag)).simulateData(500, false);
+            SemBicScore score = new SemBicScore(new CovarianceMatrix(data));
+            score.setPenaltyDiscount(2);
+
+            for (int numDags : new int[]{1, 0}) {
+                for (boolean greedy : new boolean[]{false, true}) {
+                    String at = "seed " + seed + ", DAGs " + numDags + ", greedy " + greedy;
+
+                    LvBoss search = new LvBoss(score);
+                    search.setNumDags(numDags);
+                    search.setGreedyStage(greedy);
+                    Graph found = search.search();
+
+                    BossMagDescent staged = new BossMagDescent(score);
+                    staged.setStaged(true);
+                    staged.setStagedByRules(true);
+                    staged.setStagedDags(numDags);
+                    staged.setStagedExhaustive(!greedy);
+                    staged.setMaxStatesPerPass(100000);
+                    Graph expected = staged.search();
+
+                    assertEquals(at, expected, GraphUtils.replaceNodes(found, expected.getNodes()));
+                    assertEquals(at, staged.getFinalScore(), search.getFinalScore(), 1e-8);
+                    assertEquals(at, numDags == 1 ? 1 : staged.getStagedDagsTried(), search.getDagsProjected());
+                }
+            }
         }
     }
 
@@ -292,6 +343,12 @@ public class TestLvGraspAndLvSp {
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.LV_SKIP_REPEATED_DAGS,
                 Params.MAG_DESCENT_EXACT_SCORE, Params.VERBOSE), sp.getParameters());
 
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvBoss boss =
+                new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvBoss();
+        assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.MAG_DESCENT_STAGED_DAGS,
+                Params.MAG_DESCENT_EXACT_SCORE, Params.USE_BES_DEFAULT_TRUE, Params.NUM_STARTS, Params.VERBOSE),
+                boss.getParameters());
+
         // The registered defaults.
         Parameters parameters = new Parameters();
         assertFalse(parameters.getBoolean(Params.LV_GREEDY_STAGE));
@@ -309,6 +366,7 @@ public class TestLvGraspAndLvSp {
             Graph a = grasp.search(data, p);
             Graph b = sp.search(data, p);
             assertEquals(6, a.getNumNodes());
+            assertEquals(6, boss.search(data, p).getNumNodes());
             assertEquals(6, b.getNumNodes());
         }
 
@@ -317,6 +375,11 @@ public class TestLvGraspAndLvSp {
         sp.setGraph(dag);
         assertEquals(truePag, GraphUtils.replaceNodes(grasp.search(null, new Parameters()), truePag.getNodes()));
         assertEquals(truePag, GraphUtils.replaceNodes(sp.search(null, new Parameters()), truePag.getNodes()));
+
+        boss.setGraph(dag);
+        Parameters everyDag = new Parameters();
+        everyDag.set(Params.MAG_DESCENT_STAGED_DAGS, 0);
+        assertEquals(truePag, GraphUtils.replaceNodes(boss.search(null, everyDag), truePag.getNodes()));
 
         try {
             new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvSp().search(null, new Parameters());

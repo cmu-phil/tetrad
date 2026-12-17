@@ -721,7 +721,7 @@ public final class BossMagDescent {
         this.finalScore = bestScore;
         this.stagedMillis = MillisecondTimes.timeMillis() - start;
 
-        TetradLogger.getInstance().log("BOSS-MD-Staged: staged from " + this.stagedDagsTried + " DAG(s) of BOSS's class"
+        if (!this.quiet) TetradLogger.getInstance().log("BOSS-MD-Staged: staged from " + this.stagedDagsTried + " DAG(s) of BOSS's class"
                 + (this.stagedClassExhausted ? " (the whole class)" : " (the class has more)") + " in "
                 + this.stagedMillis + " ms. Runs that reached the best score: " + this.stagedRunsAtBest
                 + ". Kept the result from DAG "
