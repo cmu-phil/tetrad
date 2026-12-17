@@ -664,6 +664,12 @@ public final class Params {
      */
     public static final String MAG_DESCENT_EXACT_SCORE = "magDescentExactScore";
     /**
+     * Constant <code>MAG_DESCENT_LOCAL_MARK_CHANGES="magDescentLocalMarkChanges"</code>. For BOSS-MD-Staged: whether
+     * the walk over equivalent MAGs keeps its locality rule. Default true. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setLocalMarkChanges(boolean)}.
+     */
+    public static final String MAG_DESCENT_LOCAL_MARK_CHANGES = "magDescentLocalMarkChanges";
+    /**
      * Constant <code>MAG_DESCENT_MARK_CHANGE_MARGIN="magDescentMarkChangeMargin"</code>. For BOSS-MAG Descent: how
      * much a single mark change that leaves the equivalence class must raise the score to be accepted; negative
      * (the default, -1) turns that kind of move off. See
@@ -690,6 +696,26 @@ public final class Params {
      * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedDags(int)}.
      */
     public static final String MAG_DESCENT_STAGED_DAGS = "magDescentStagedDags";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_BY_RULES="magDescentStagedByRules"</code>. For BOSS-MD-Staged: whether a
+     * stage deletes an edge at the new variable and rebuilds the marks by the orientation rules under the stage
+     * order, in place of the walk over equivalent MAGs. Default false. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedByRules(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_BY_RULES = "magDescentStagedByRules";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_ALL_COMPLETIONS="magDescentStagedAllCompletions"</code>. For BOSS-MD-Staged
+     * with stages run by the rules: whether every way of filling in the marks the rules leave open is tried, and
+     * not only tails. Default false. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedAllCompletions(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_ALL_COMPLETIONS = "magDescentStagedAllCompletions";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_EXHAUSTIVE="magDescentStagedExhaustive"</code>. For BOSS-MD-Staged with
+     * stages run by the rules: whether a stage follows every improving deletion and not only the best. Default
+     * false. See {@code edu.cmu.tetrad.search.BossMagDescent#setStagedExhaustive(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_EXHAUSTIVE = "magDescentStagedExhaustive";
     /**
      * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
      * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the

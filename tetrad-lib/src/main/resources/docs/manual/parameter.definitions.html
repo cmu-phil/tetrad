@@ -4592,6 +4592,17 @@ Source:
         <li>Value Type: <span id="magDescentExactScore_value_type">Boolean</span></li>
     </ul>
 
+    === magDescentLocalMarkChanges ===
+    <h3 class="parameter_description" id="magDescentLocalMarkChanges">magDescentLocalMarkChanges</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentLocalMarkChanges_short_desc">Yes to keep mark changes and deletions local in the walk; No to look at the whole class (default yes)</span></li>
+        <li>Long Description: <span id="magDescentLocalMarkChanges_long_desc">For BOSS-MD-Staged when stages are not run by the rules. Before each deletion a stage walks over Markov equivalent MAGs by single mark changes. With Yes, the default, the second and later changes of a sequence must touch a variable the sequence has already touched, and the deletion that follows must be of an edge at a touched variable. With No that rule is dropped: every allowed change is followed from every MAG visited, and every edge of every MAG visited may be deleted. To look at every member of a class, also set the maximum number of mark changes to its upper bound and raise the cap on MAGs visited. No is the walk the staged theory speaks of; it is slower, and on a graph whose class is large the cap on MAGs visited will stop a pass early.</span></li>
+        <li>Default Value: <span id="magDescentLocalMarkChanges_default_value">true</span></li>
+        <li>Lower Bound: <span id="magDescentLocalMarkChanges_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentLocalMarkChanges_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentLocalMarkChanges_value_type">Boolean</span></li>
+    </ul>
+
     === magDescentMarkChangeMargin ===
     <h3 class="parameter_description" id="magDescentMarkChangeMargin">magDescentMarkChangeMargin</h3>
     <ul class="parameter_description_list">
@@ -4625,6 +4636,28 @@ Source:
         <li>Value Type: <span id="magDescentMaxStatesPerPass_value_type">Integer</span></li>
     </ul>
 
+    === magDescentStagedAllCompletions ===
+    <h3 class="parameter_description" id="magDescentStagedAllCompletions">magDescentStagedAllCompletions</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedAllCompletions_short_desc">Yes to try every completion of the open marks, not only tails (stages by rules)</span></li>
+        <li>Long Description: <span id="magDescentStagedAllCompletions_long_desc">For BOSS-MD-Staged with stages run by the rules. When the rules have finished, some marks may still be open. With No, the default, they are all made tails and that one graph is tried. With Yes, every way of filling them in is tried, up to 16 open marks, and each that gives a legal MAG with the right unshielded colliders is scored. Yes is the form covered by a proof and is slower; No has never been seen to miss a graph, with every case through five variables checked.</span></li>
+        <li>Default Value: <span id="magDescentStagedAllCompletions_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedAllCompletions_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedAllCompletions_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedAllCompletions_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentStagedByRules ===
+    <h3 class="parameter_description" id="magDescentStagedByRules">magDescentStagedByRules</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedByRules_short_desc">Yes to run each stage by the orientation rules under the stage order</span></li>
+        <li>Long Description: <span id="magDescentStagedByRules_long_desc">For BOSS-MD-Staged. With No, the default, a stage walks over Markov equivalent MAGs and tries deletions from each. With Yes, every graph a stage handles has its arrows pointing from earlier to later variables in the stage order. A move deletes one edge at the new variable and rebuilds the marks: an arrowhead at the later variable of every edge, the unshielded colliders, with a choice for each triple the deletion has just unshielded, and the orientation rules R1 to R4 and R8 to R10, with R4 taken both ways. Each finished choice is scored and the best is taken if it improves the score. The bound on mark changes and the mark change margin are not used, and the cap on MAGs visited is used only when every improving deletion is followed. A run from an order that fits no MAG of the true class cannot end at the true class in this mode, so set the number of DAGs to stage from above 1, or to 0 for all, on small problems.</span></li>
+        <li>Default Value: <span id="magDescentStagedByRules_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedByRules_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedByRules_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedByRules_value_type">Boolean</span></li>
+    </ul>
+
     === magDescentStagedDags ===
     <h3 class="parameter_description" id="magDescentStagedDags">magDescentStagedDags</h3>
     <ul class="parameter_description_list">
@@ -4634,6 +4667,17 @@ Source:
         <li>Lower Bound: <span id="magDescentStagedDags_lower_bound">0</span></li>
         <li>Upper Bound: <span id="magDescentStagedDags_upper_bound">2147483647</span></li>
         <li>Value Type: <span id="magDescentStagedDags_value_type">Integer</span></li>
+    </ul>
+
+    === magDescentStagedExhaustive ===
+    <h3 class="parameter_description" id="magDescentStagedExhaustive">magDescentStagedExhaustive</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedExhaustive_short_desc">Yes to follow every improving deletion in a stage, not only the best (stages by rules)</span></li>
+        <li>Long Description: <span id="magDescentStagedExhaustive_long_desc">For BOSS-MD-Staged with stages run by the rules. With No, the default, a stage is greedy: of the graphs one deletion away it takes the best and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture. With Yes, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is the result. From an independence oracle, starting from an order that fits a MAG of the true class, a path of single deletions to the true class is proved to exist, so a stage that follows every such deletion finds it. For that guarantee also set every completion of the open marks to Yes and the number of DAGs to stage from to 0, and check the log for caps. It is slower: the number of graphs followed can grow quickly with the number of surplus edges at the new variable. The cap on equivalent MAGs visited is used here as the cap on graphs followed in one stage.</span></li>
+        <li>Default Value: <span id="magDescentStagedExhaustive_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedExhaustive_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedExhaustive_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedExhaustive_value_type">Boolean</span></li>
     </ul>
 
     === manualLambda ===

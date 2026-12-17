@@ -81,14 +81,20 @@ public class    BossMagDescentStaged extends BossMagDescent {
     }
 
     /**
-     * BOSS-MD's parameters, and the number of DAGs of BOSS's class to stage from.
+     * BOSS-MD's parameters, the number of DAGs of BOSS's class to stage from, and the two switches for running
+     * each stage by the orientation rules.
      *
      * @return the parameter names.
      */
     @Override
     public List<String> getParameters() {
         List<String> params = super.getParameters();
-        params.add(params.indexOf(Params.MAG_DESCENT_MAX_MARK_CHANGES), Params.MAG_DESCENT_STAGED_DAGS);
+        int at = params.indexOf(Params.MAG_DESCENT_MAX_MARK_CHANGES);
+        params.add(at, Params.MAG_DESCENT_STAGED_DAGS);
+        params.add(at + 1, Params.MAG_DESCENT_STAGED_BY_RULES);
+        params.add(at + 2, Params.MAG_DESCENT_STAGED_ALL_COMPLETIONS);
+        params.add(at + 3, Params.MAG_DESCENT_STAGED_EXHAUSTIVE);
+        params.add(params.indexOf(Params.MAG_DESCENT_MAX_MARK_CHANGES), Params.MAG_DESCENT_LOCAL_MARK_CHANGES);
         return params;
     }
 

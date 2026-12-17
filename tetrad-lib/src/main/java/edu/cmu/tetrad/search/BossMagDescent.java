@@ -93,7 +93,9 @@ import java.util.*;
  * <p><b>Locality.</b> To keep the candidate set small, the second and later changes of a sequence
  * must touch a node already touched by the sequence, and the deletion after a sequence must be of an
  * edge at a touched node. With no change, every edge is a deletion candidate. The same rule limits
- * where a class-leaving mark change is tried.</p>
+ * where a class-leaving mark change is tried. {@link #setLocalMarkChanges(boolean)} with false drops the rule: every
+ * change allowed by Zhang and Spirtes' conditions is followed from every MAG visited, and every edge of every
+ * MAG visited is a deletion candidate. The bound on changes and the cap on MAGs visited still apply.</p>
  *
  * <p><b>Cost.</b> No equivalent MAG is visited twice in a pass, so a pass costs at most the size of the
  * part of the class it can reach, whatever {@code maxMarkChanges} is. That part is small where colliders
@@ -180,6 +182,22 @@ import java.util.*;
  * scored are totals over the runs; the moves, the stage order and the count of class-changing mark changes are
  * those of the run that was kept. Knowledge limits which reversals are made.</p>
  *
+ * <p><b>Staged, by the orientation rules.</b> With {@link #setStagedByRules(boolean)} on, a stage is not a walk
+ * over equivalent MAGs. Every MAG it handles is consistent with the stage order: each arrow points from the
+ * earlier variable to the later. A move deletes one edge at the new variable and rebuilds the marks from
+ * scratch: an arrowhead at the later variable of every edge; the unshielded colliders, which are those of the
+ * current MAG that are still unshielded triples together with a choice for each triple the deletion has just
+ * unshielded; and Zhang's rules R1 to R4 and R8 to R10, with R4 taken both ways. Each finished choice is made
+ * into a MAG by turning the marks still open into tails, kept if it is a MAG with the unshielded colliders that
+ * were put in, and scored; the best is taken if it improves the score. Marks that the order and the rules fix
+ * for the current class are used to settle choices in advance. What is established, in prose: the rules set
+ * no wrong mark here, and with {@link #setStagedAllCompletions(boolean)} on, every MAG one deletion away that
+ * is consistent with the order and keeps the old unshielded colliders is among those scored. NOT established:
+ * that turning the open marks into tails is enough, though no case is known where it is not, with every case
+ * through five variables checked; and that taking the best-scoring move at each step is enough. A run whose
+ * order is consistent with no MAG of the true class cannot end at the true class in this mode, so it is best
+ * used with several DAGs staged from. At most 12 unsettled triples are chosen among at one deletion.</p>
+ *
  * @author Claude
  * @see MagRicfBicScorer
  * @see MagImsetBicScorer
@@ -210,6 +228,7 @@ public final class BossMagDescent {
     private double markChangeMargin = -1.0;
     private int numStarts = 1;
     private boolean useBes = true;
+    private boolean localMarkChanges = true;
     private boolean verbose = false;
     private Knowledge knowledge = new Knowledge();
     private Graph startDag;
@@ -236,6 +255,15 @@ public final class BossMagDescent {
     private int stagedRunsAtBest;
     private int stagedBestDag;
     private long stagedMillis;
+    // Staged by rules: a stage deletes an edge at the new variable and rebuilds the marks by the orientation
+    // rules under the stage order, in place of the walk over equivalent MAGs.
+    private boolean stagedByRules = false;
+    private boolean stagedAllCompletions = false;
+    private long ruleLeaves;
+    private long ruleBranches;
+    private long ruleChoicesCapped;
+    private boolean stagedExhaustive = false;
+    private long ruleMagsExpanded;
 
     /**
      * Constructs the search for a covariance matrix.
@@ -469,6 +497,10 @@ public final class BossMagDescent {
         this.stagedRunsAtBest = 0;
         this.stagedBestDag = 0;
         this.stagedMillis = 0L;
+        this.ruleLeaves = 0;
+        this.ruleBranches = 0;
+        this.ruleChoicesCapped = 0;
+        this.ruleMagsExpanded = 0;
 
         this.startDag = GraphUtils.replaceNodes(start, this.variables);
         Mag cur = Mag.of(this.startDag, this.variables);
@@ -517,6 +549,15 @@ public final class BossMagDescent {
             cur = descendFrom(cur, curScore, forbidden, required, keepDirected);
         }
 
+        if (inStages && this.stagedByRules) {
+            TetradLogger.getInstance().log("BOSS-MD-Staged, by the rules: MAGs built " + this.ruleLeaves
+                    + "; candidates scored " + this.candidatesScored + "; R4 taken both ways " + this.ruleBranches
+                    + " time(s)" + (this.ruleChoicesCapped > 0 ? "; deletions with more than 12 unsettled triples: "
+                    + this.ruleChoicesCapped : "")
+                    + (this.stagedExhaustive ? "; MAGs followed from " + this.ruleMagsExpanded
+                    + (this.passesCapped > 0 ? "; stages stopped at the cap: " + this.passesCapped : "") : "") + ".");
+        }
+
         this.finalMag = cur.toGraph(this.variables);
         return this.finalMag;
     }
@@ -554,6 +595,8 @@ public final class BossMagDescent {
         int[] order = dag.causalOrder(rank);
         if (order == null) throw new IllegalArgumentException("The staged search starts from a DAG; found a cycle.");
         for (int v : order) this.stageOrder.add(this.variables.get(v));
+        int[] position = new int[n];
+        for (int k = 0; k < n; k++) position[order[k]] = k;
 
         Mag cur = new Mag(n);
         boolean[] entered = new boolean[n];
@@ -576,7 +619,9 @@ public final class BossMagDescent {
                 if (!any) continue;
 
                 this.stage = new Stage(v, boundary, entered);
-                cur = descendFrom(cur, score(cur), forbidden, required, keepDirected);
+                cur = this.stagedByRules
+                        ? stageByRules(cur, v, position, forbidden, required, keepDirected)
+                        : descendFrom(cur, score(cur), forbidden, required, keepDirected);
             }
         } finally {
             this.stage = null;
@@ -648,6 +693,324 @@ public final class BossMagDescent {
                 + this.candidatesScored + ".");
 
         return best;
+    }
+
+    /**
+     * One stage, by the orientation rules. The new variable v is the last of the variables entered so far, and
+     * every MAG handled is consistent with the stage order: each arrow points from the earlier variable to the
+     * later. A move deletes one edge at v. The marks of what is left are then rebuilt from scratch: an arrowhead
+     * at the later variable of every edge, the unshielded colliders, and Zhang's rules R1 to R4 and R8 to R10.
+     * The unshielded colliders are those of the current MAG that are still unshielded triples, together with a
+     * choice for each triple the deletion has just unshielded; rule R4 is taken both ways. Each finished
+     * choice is made into a MAG and scored, and the best is kept if it improves the score.
+     */
+    private Mag stageByRules(Mag cur, int v, int[] position, boolean[][] forbidden, boolean[][] required,
+                             boolean[][] keepDirected) throws InterruptedException {
+        int n = cur.n;
+        int count = 0;
+        for (int i = 0; i < n; i++) if (this.stage.entered[i]) count++;
+        int[] act = new int[count];
+        for (int i = 0, k = 0; i < n; i++) if (this.stage.entered[i]) act[k++] = i;
+
+        double curScore = score(cur);
+
+        if (this.stagedExhaustive) {
+            return stageByRulesExhaustive(cur, curScore, v, position, act, forbidden, required, keepDirected);
+        }
+
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+
+            Marks pag = orderedPag(cur, position, act);
+
+            Mag best = null;
+            String bestWhat = null;
+            double bestScore = curScore + this.minImprovement;
+
+            for (int u : act) {
+                if (u == v || cur.t[u][v] == NONE) continue;
+                if (required[u][v] || required[v][u]) continue;
+
+                for (Mag leaf : leavesByRules(cur, pag, u, v, position, act)) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    this.ruleLeaves++;
+                    if (addsKnowledgeViolation(leaf, cur, forbidden, required, keepDirected)) continue;
+                    double sc = score(leaf);
+                    this.candidatesScored++;
+
+                    if (sc > bestScore) {
+                        bestScore = sc;
+                        best = leaf;
+                        bestWhat = "delete " + cur.edgeString(u, v, this.variables) + " and re-orient by the rules";
+                    }
+                }
+            }
+
+            if (best == null) break;
+
+            String move = "stage " + name(v) + ": " + bestWhat
+                    + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
+            this.moves.add(move);
+            if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
+
+            cur = best;
+            curScore = bestScore;
+        }
+
+        this.finalScore = curScore;
+        return cur;
+    }
+
+    /**
+     * The MAGs one deletion away, by the rules: one for each choice of colliders among the triples that deleting
+     * u - v unshields and each way of taking rule R4, where the result is a MAG with the unshielded colliders
+     * that were put in. Where the marks fixed for the current class (pag, which may be null) already settle a
+     * choice, only that way is taken.
+     */
+    /**
+     * The marks that the stage order and the rules fix for the class of a MAG whose arrows follow the stage order.
+     * Used only to cut branches. Null if the rules run into a conflict, in which case nothing is cut.
+     */
+    private Marks orderedPag(Mag cur, int[] position, int[] act) {
+        Marks pag = Marks.start(cur, position, act);
+        pag.colliders(cur);
+        while (true) {
+            pag.close();
+            int[] r4 = pag.conflict ? null : pag.findR4();
+            if (r4 == null) break;
+            pag.applyR4(r4[0], r4[1], r4[2], cur.arrowAt(r4[0], r4[1]) && cur.arrowAt(r4[2], r4[1]));
+        }
+        return pag.conflict ? null : pag;
+    }
+
+    /** A MAG reached in an exhaustive stage, with the MAG it was reached from and the move that reached it. */
+    private record Reached(Mag m, double score, Reached from, String what) {
+    }
+
+    /**
+     * A stage by the rules that is not greedy. Every MAG the tree offers that scores better than the MAG it was
+     * built from is followed in its turn, breadth first, each MAG once; the best-scoring MAG reached is the result,
+     * the first found on a tie. From an oracle a MAG is followed exactly when it is an I-map of the truth, so the
+     * stage reaches every I-map that a sequence of such deletions at the new variable leads to, and returns one
+     * with the fewest edges. At most {@code maxStatesPerPass} MAGs are followed from in one stage.
+     */
+    private Mag stageByRulesExhaustive(Mag start, double startScore, int v, int[] position, int[] act,
+                                       boolean[][] forbidden, boolean[][] required, boolean[][] keepDirected)
+            throws InterruptedException {
+        Reached best = new Reached(start, startScore, null, null);
+        Deque<Reached> queue = new ArrayDeque<>();
+        queue.add(best);
+        Set<String> followed = new HashSet<>();
+        followed.add(start.key());
+        Map<String, Double> scores = new HashMap<>();
+        int expanded = 0;
+
+        while (!queue.isEmpty()) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+
+            if (expanded >= this.maxStatesPerPass) {
+                this.passesCapped++;
+                if (this.verbose) {
+                    TetradLogger.getInstance().log("BOSS-MD: stage " + name(v) + " stopped at the cap of "
+                            + this.maxStatesPerPass + " MAGs followed.");
+                }
+                break;
+            }
+
+            Reached s = queue.poll();
+            expanded++;
+            this.ruleMagsExpanded++;
+            Marks pag = orderedPag(s.m, position, act);
+
+            for (int u : act) {
+                if (u == v || s.m.t[u][v] == NONE) continue;
+                if (required[u][v] || required[v][u]) continue;
+
+                for (Mag leaf : leavesByRules(s.m, pag, u, v, position, act)) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    this.ruleLeaves++;
+                    String key = leaf.key();
+                    if (followed.contains(key)) continue;
+                    if (addsKnowledgeViolation(leaf, s.m, forbidden, required, keepDirected)) continue;
+
+                    Double known = scores.get(key);
+                    double sc;
+
+                    if (known == null) {
+                        sc = score(leaf);
+                        this.candidatesScored++;
+                        scores.put(key, sc);
+                    } else {
+                        sc = known;
+                    }
+
+                    if (sc > s.score + this.minImprovement) {
+                        followed.add(key);
+                        Reached next = new Reached(leaf, sc, s, "delete " + s.m.edgeString(u, v, this.variables)
+                                + " and re-orient by the rules"
+                                + String.format(Locale.ROOT, "  (score +%.3f)", sc - s.score));
+                        queue.add(next);
+                        if (sc > best.score) best = next;
+                    }
+                }
+            }
+        }
+
+        List<String> path = new ArrayList<>();
+        for (Reached r = best; r.from != null; r = r.from) path.add(0, "stage " + name(v) + ": " + r.what);
+
+        for (String move : path) {
+            this.moves.add(move);
+            if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
+        }
+
+        if (this.verbose && expanded > 1) {
+            TetradLogger.getInstance().log("BOSS-MD: stage " + name(v) + " followed " + expanded + " MAGs.");
+        }
+
+        this.finalScore = best.score;
+        return best.m;
+    }
+
+    private List<Mag> leavesByRules(Mag g, Marks pag, int u, int v, int[] position, int[] act) {
+        List<Mag> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+
+        Mag skeleton = g.copy();
+        skeleton.set(u, v, NONE);
+
+        // The triples the deletion unshields, and which of them the current marks already settle.
+        List<Integer> free = new ArrayList<>();
+        List<Integer> forcedColliders = new ArrayList<>();
+
+        for (int w : act) {
+            if (w == u || w == v || g.t[w][u] == NONE || g.t[w][v] == NONE) continue;
+
+            if (pag != null && pag.mk[w][u] == Marks.ARROW && pag.mk[w][v] == Marks.ARROW) {
+                forcedColliders.add(w);
+            } else if (pag == null || (pag.mk[w][u] != Marks.TAIL && pag.mk[w][v] != Marks.TAIL)) {
+                free.add(w);
+            }
+        }
+
+        // More than 12 free triples at one deletion are not searched in full: the first 12 are chosen among,
+        // and the rest are taken as noncolliders.
+        int choices = Math.min(free.size(), 12);
+        if (free.size() > choices) this.ruleChoicesCapped++;
+
+        for (long subset = 0; subset < (1L << choices); subset++) {
+            boolean[] head = new boolean[g.n];
+            for (int w : forcedColliders) head[w] = true;
+            for (int k = 0; k < choices; k++) if ((subset >> k & 1L) != 0) head[free.get(k)] = true;
+
+            Marks q = Marks.start(skeleton, position, act);
+            List<int[]> spec = new ArrayList<>();
+
+            for (int b : act) {
+                for (int a : act) {
+                    if (a == b || skeleton.t[a][b] == NONE) continue;
+                    for (int c : act) {
+                        if (c <= a || c == b || skeleton.t[c][b] == NONE || skeleton.t[a][c] != NONE) continue;
+                        boolean isNew = (a == u && c == v) || (a == v && c == u);
+                        boolean collider = isNew ? head[b] : g.arrowAt(a, b) && g.arrowAt(c, b);
+                        spec.add(new int[]{a, b, c, collider ? 1 : 0});
+                        if (collider) {
+                            q.mk[b][a] = Marks.ARROW;
+                            q.mk[b][c] = Marks.ARROW;
+                        }
+                    }
+                }
+            }
+
+            resolveByRules(q, pag, spec, out, seen);
+        }
+
+        return out;
+    }
+
+    private void resolveByRules(Marks q, Marks pag, List<int[]> spec, List<Mag> out, Set<String> seen) {
+        q.close();
+        if (q.conflict) return;
+
+        int[] r4 = q.findR4();
+
+        if (r4 != null) {
+            int a = r4[0], b = r4[1], c = r4[2];
+            byte fixed = pag == null ? Marks.CIRCLE : pag.mk[b][c];
+
+            if (fixed == Marks.CIRCLE) this.ruleBranches++;
+
+            for (int k = 0; k < 2; k++) {
+                boolean collider = k == 0;
+                if (fixed != Marks.CIRCLE && collider != (fixed == Marks.ARROW)) continue;
+                Marks next = q.copy();
+                next.applyR4(a, b, c, collider);
+                if (next.conflict) continue;
+                resolveByRules(next, pag, spec, out, seen);
+            }
+
+            return;
+        }
+
+        // Finished. Every remaining circle a tail; or, if asked, every way of filling the circles in.
+        List<int[]> circles = new ArrayList<>();
+        for (int x : q.act) {
+            for (int y : q.act) if (x != y && q.adj[x][y] && q.mk[x][y] == Marks.CIRCLE) circles.add(new int[]{x, y});
+        }
+
+        long ways = this.stagedAllCompletions && circles.size() <= 16 ? 1L << circles.size() : 1L;
+
+        for (long mask = 0; mask < ways; mask++) {
+            Mag m = new Mag(q.n);
+            boolean ok = true;
+
+            for (int x : q.act) {
+                for (int y : q.act) {
+                    if (y <= x || !q.adj[x][y]) continue;
+                    byte mx = q.mk[x][y], my = q.mk[y][x];
+                    if (mx == Marks.CIRCLE) mx = Marks.TAIL;
+                    if (my == Marks.CIRCLE) my = Marks.TAIL;
+
+                    if (mx == Marks.TAIL && my == Marks.ARROW) m.set(x, y, TO);
+                    else if (mx == Marks.ARROW && my == Marks.TAIL) m.set(x, y, FROM);
+                    else if (mx == Marks.ARROW && my == Marks.ARROW) m.set(x, y, BI);
+                    else ok = false;
+                }
+            }
+
+            for (int k = 0; k < circles.size() && ok; k++) {
+                if ((mask >> k & 1L) != 0) m.set(circles.get(k)[0], circles.get(k)[1], BI);
+            }
+
+            if (!ok || !m.isAncestral() || !m.isMaximal()) continue;
+
+            for (int[] t : spec) {
+                if ((m.arrowAt(t[0], t[1]) && m.arrowAt(t[2], t[1])) != (t[3] == 1)) {
+                    ok = false;
+                    break;
+                }
+            }
+
+            if (ok && seen.add(m.key())) out.add(m);
+        }
+    }
+
+    /**
+     * Whether a MAG breaks the knowledge somewhere the current MAG does not: a forbidden arrow, a required arrow
+     * that is no longer an arrow, or an arrow across tiers made bidirected.
+     */
+    private static boolean addsKnowledgeViolation(Mag m, Mag cur, boolean[][] forbidden, boolean[][] required,
+                                                  boolean[][] keepDirected) {
+        for (int i = 0; i < m.n; i++) {
+            for (int j = 0; j < m.n; j++) {
+                if (i == j || m.t[i][j] == cur.t[i][j]) continue;
+                if (forbidden[i][j] && m.t[i][j] == TO) return true;
+                if (required[i][j] && m.t[i][j] != TO) return true;
+                if (keepDirected[i][j] && m.t[i][j] == BI) return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -741,7 +1104,7 @@ public final class BossMagDescent {
                 for (int i = 0; i < m.n; i++) {
                     for (int j = i + 1; j < m.n; j++) {
                         if (m.t[i][j] == NONE) continue;
-                        if (s.depth > 0 && !s.touched[i] && !s.touched[j]) continue;
+                        if (this.localMarkChanges && s.depth > 0 && !s.touched[i] && !s.touched[j]) continue;
 
                         // Delete i - j, if the result is maximal (it is ancestral already). A required edge
                         // stays.
@@ -1044,6 +1407,102 @@ public final class BossMagDescent {
     }
 
     /**
+     * Sets whether a stage is run by the orientation rules. Default false. With it on, a stage does not walk
+     * over equivalent MAGs. It deletes an edge at the new variable, puts an arrowhead at the later variable of
+     * every remaining edge, puts in the unshielded colliders, choosing among the triples the deletion has just
+     * unshielded, closes under Zhang's rules R1 to R4 and R8 to R10 with R4 taken both ways, and scores the MAG
+     * each finished choice gives. No effect unless the search is staged. The bound on mark changes, the cap on
+     * MAGs visited and the mark change margin do not apply. See the class description.
+     *
+     * @param stagedByRules true to run each stage by the rules.
+     */
+    public void setStagedByRules(boolean stagedByRules) {
+        this.stagedByRules = stagedByRules;
+    }
+
+    /**
+     * Whether a stage run by the rules follows every improving deletion, not only the best. Off by default. With
+     * it off a stage is greedy: of the MAGs one deletion away it takes the best and goes on from there, and that
+     * it cannot stall short of the truth is a conjecture. With it on, every MAG that scores better than the one it
+     * was built from is followed, each once, and the best MAG reached is the result. From an oracle, and from an
+     * order that fits a MAG of the true class, a path of single deletions at the new variable to the true class
+     * exists (the stage theorem), so a stage that follows every such deletion reaches it; with
+     * {@link #setStagedAllCompletions(boolean)} on and no cap hit, that needs no conjecture. The price is time:
+     * the number of MAGs followed can grow quickly with the number of surplus edges at the new variable. At most
+     * {@link #setMaxStatesPerPass(int)} MAGs are followed from in a stage. No effect unless
+     * {@link #setStagedByRules(boolean)} is on.
+     *
+     * @param stagedExhaustive true to follow every improving deletion.
+     */
+    public void setStagedExhaustive(boolean stagedExhaustive) {
+        this.stagedExhaustive = stagedExhaustive;
+    }
+
+    /**
+     * The number of MAGs an exhaustive stage went on from, over all stages and all DAGs staged from.
+     *
+     * @return the count; zero unless {@link #setStagedExhaustive(boolean)} is on.
+     */
+    public long getRuleMagsExpanded() {
+        return this.ruleMagsExpanded;
+    }
+
+    /**
+     * Whether the walk over equivalent MAGs keeps to the locality rule. With true, the default, the second and
+     * later mark changes of a sequence must touch a node the sequence has already touched, and the deletion
+     * after a sequence must be of an edge at a touched node. With false every class-preserving change is followed
+     * from every MAG visited and every edge of every MAG visited is a deletion candidate, so that, up to the bound
+     * on mark changes and the cap on MAGs visited, a pass looks at every member of the current class. That is the
+     * walk the staged theory speaks of. It is slower, and it has no effect on a stage run by the orientation
+     * rules.
+     *
+     * @param localMarkChanges false to drop the locality rule.
+     */
+    public void setLocalMarkChanges(boolean localMarkChanges) {
+        this.localMarkChanges = localMarkChanges;
+    }
+
+    /**
+     * Sets how a finished choice is made into a MAG when stages are run by the rules. Default false: every mark
+     * the rules leave open is made a tail, and that one graph is tried. True: every way of filling the open marks
+     * in is tried, up to 16 open marks, and each that gives a MAG with the right unshielded colliders is scored.
+     * The second is the form covered by a proof; the first has never been seen to miss.
+     *
+     * @param stagedAllCompletions true to try every completion.
+     */
+    public void setStagedAllCompletions(boolean stagedAllCompletions) {
+        this.stagedAllCompletions = stagedAllCompletions;
+    }
+
+    /**
+     * How many MAGs the stages built by the rules in the last run, over all runs if several DAGs were staged from.
+     *
+     * @return the count; zero if stages were not run by the rules.
+     */
+    public long getRuleLeaves() {
+        return this.ruleLeaves;
+    }
+
+    /**
+     * How many times rule R4 was taken both ways in the last run.
+     *
+     * @return the count; zero if stages were not run by the rules.
+     */
+    public long getRuleBranches() {
+        return this.ruleBranches;
+    }
+
+    /**
+     * How many deletions in the last run unshielded more than 12 triples that the current marks did not settle,
+     * so that not every choice of colliders among them was tried.
+     *
+     * @return the count; zero if stages were not run by the rules.
+     */
+    public long getRuleChoicesCapped() {
+        return this.ruleChoicesCapped;
+    }
+
+    /**
      * How many DAGs the last staged run was run from, when {@link #setStagedDags(int)} was not 1.
      *
      * @return the count; zero otherwise.
@@ -1299,6 +1758,13 @@ public final class BossMagDescent {
         void set(int i, int j, byte type) {
             this.t[i][j] = type;
             this.t[j][i] = type == TO ? FROM : type == FROM ? TO : type;
+        }
+
+        /**
+         * Whether the edge between from and at has an arrowhead at {@code at}.
+         */
+        boolean arrowAt(int from, int at) {
+            return this.t[from][at] == TO || this.t[from][at] == BI;
         }
 
         Mag copy() {
@@ -1610,6 +2076,261 @@ public final class BossMagDescent {
             }
 
             return false;
+        }
+    }
+
+    /**
+     * Marks on a skeleton, and Zhang's orientation rules R1 to R4 and R8 to R10, for stages run by the rules.
+     * {@code mk[x][y]} is the mark at x on the edge between x and y. The mark at the later variable of every
+     * edge is an arrowhead from the start, so a circle is always at the earlier variable.
+     */
+    private static final class Marks {
+        static final byte CIRCLE = 0, TAIL = 1, ARROW = 2;
+        final int n;
+        final int[] act;
+        final boolean[][] adj;
+        final byte[][] mk;
+        boolean conflict;
+        private boolean changed;
+
+        private Marks(int n, int[] act, boolean[][] adj) {
+            this.n = n;
+            this.act = act;
+            this.adj = adj;
+            this.mk = new byte[n][n];
+        }
+
+        /**
+         * The skeleton of a MAG with an arrowhead at the later variable of every edge and circles elsewhere.
+         */
+        static Marks start(Mag skeleton, int[] position, int[] act) {
+            int n = skeleton.n;
+            boolean[][] adj = new boolean[n][n];
+            Marks m = new Marks(n, act, adj);
+
+            for (int i : act) {
+                for (int j : act) {
+                    if (i == j || skeleton.t[i][j] == NONE) continue;
+                    adj[i][j] = true;
+                    if (position[i] > position[j]) m.mk[i][j] = ARROW;
+                }
+            }
+
+            return m;
+        }
+
+        Marks copy() {
+            Marks m = new Marks(this.n, this.act, this.adj);
+            for (int i = 0; i < this.n; i++) System.arraycopy(this.mk[i], 0, m.mk[i], 0, this.n);
+            m.conflict = this.conflict;
+            return m;
+        }
+
+        /**
+         * Rule R0: arrowheads at the middle of every unshielded collider of the MAG.
+         */
+        void colliders(Mag g) {
+            for (int b : this.act) {
+                for (int a : this.act) {
+                    if (a == b || !this.adj[a][b] || !g.arrowAt(a, b)) continue;
+                    for (int c : this.act) {
+                        if (c <= a || c == b || !this.adj[c][b] || this.adj[a][c] || !g.arrowAt(c, b)) continue;
+                        this.mk[b][a] = ARROW;
+                        this.mk[b][c] = ARROW;
+                    }
+                }
+            }
+        }
+
+        private void set(int x, int y, byte mark) {
+            if (this.mk[x][y] == CIRCLE) {
+                this.mk[x][y] = mark;
+                this.changed = true;
+            } else if (this.mk[x][y] != mark) {
+                this.conflict = true;
+            }
+        }
+
+        private boolean arrow(int x, int y) {
+            return this.mk[x][y] == TAIL && this.mk[y][x] == ARROW;
+        }
+
+        /**
+         * Closes under R1, R2, R3, R8, R9 and R10. Sets {@code conflict} if a rule asks for the opposite of a
+         * mark already there.
+         */
+        void close() {
+            do {
+                this.changed = false;
+
+                for (int b : this.act) {
+                    for (int a : this.act) {
+                        if (a == b || !this.adj[a][b]) continue;
+
+                        for (int c : this.act) {
+                            if (c == a || c == b || !this.adj[b][c]) continue;
+
+                            if (!this.adj[a][c]) {
+                                // R1: a *-> b o-* c, a and c not adjacent: b --> c.
+                                if (this.mk[b][a] == ARROW && this.mk[b][c] == CIRCLE) {
+                                    set(b, c, TAIL);
+                                    set(c, b, ARROW);
+                                }
+
+                                // R3: a *-> b <-* c, a *-o d o-* c, d *-o b: d *-> b.
+                                if (a < c && this.mk[b][a] == ARROW && this.mk[b][c] == ARROW) {
+                                    for (int d : this.act) {
+                                        if (d == a || d == b || d == c) continue;
+                                        if (this.adj[d][a] && this.adj[d][c] && this.adj[d][b]
+                                                && this.mk[d][a] == CIRCLE && this.mk[d][c] == CIRCLE
+                                                && this.mk[b][d] == CIRCLE) {
+                                            set(b, d, ARROW);
+                                        }
+                                    }
+                                }
+                            } else if (this.mk[c][a] == CIRCLE) {
+                                // R2: a --> b *-> c or a *-> b --> c, and a *-o c: a *-> c.
+                                if ((arrow(a, b) && this.mk[c][b] == ARROW) || (this.mk[b][a] == ARROW && arrow(b, c))) {
+                                    set(c, a, ARROW);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (int a : this.act) {
+                    for (int c : this.act) {
+                        if (a == c || !this.adj[a][c] || this.mk[a][c] != CIRCLE || this.mk[c][a] != ARROW) continue;
+                        if (r8(a, c) || r9(a, c) || r10(a, c)) set(a, c, TAIL);
+                    }
+                }
+            } while (this.changed && !this.conflict);
+        }
+
+        // R8: a --> b --> c and a o-> c.
+        private boolean r8(int a, int c) {
+            for (int b : this.act) {
+                if (b != a && b != c && this.adj[a][b] && this.adj[b][c] && arrow(a, b) && arrow(b, c)) return true;
+            }
+            return false;
+        }
+
+        // R9: a o-> c and an uncovered potentially directed path a, b, ..., c with b not adjacent to c.
+        private boolean r9(int a, int c) {
+            for (int b : this.act) {
+                if (b == a || b == c || this.adj[b][c] || !potentiallyDirected(a, b)) continue;
+                if (uncoveredPath(a, b, c, new boolean[this.n][this.n])) return true;
+            }
+            return false;
+        }
+
+        // R10: a o-> c, b --> c <-- d, uncovered potentially directed paths from a to b and from a to d whose
+        // first vertices after a are distinct and not adjacent.
+        private boolean r10(int a, int c) {
+            for (int b : this.act) {
+                if (b == a || b == c || !this.adj[b][c] || !arrow(b, c)) continue;
+
+                for (int d : this.act) {
+                    if (d == a || d == c || d == b || !this.adj[d][c] || !arrow(d, c)) continue;
+
+                    for (int x : this.act) {
+                        if (x == a || x == c || !pathFrom(a, x, b)) continue;
+
+                        for (int y : this.act) {
+                            if (y == a || y == c || y == x || this.adj[x][y]) continue;
+                            if (pathFrom(a, y, d)) return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private boolean potentiallyDirected(int x, int y) {
+            return this.adj[x][y] && this.mk[x][y] != ARROW && this.mk[y][x] != TAIL;
+        }
+
+        private boolean pathFrom(int a, int x, int target) {
+            if (!potentiallyDirected(a, x)) return false;
+            return x == target || uncoveredPath(a, x, target, new boolean[this.n][this.n]);
+        }
+
+        /**
+         * Whether an uncovered potentially directed path goes on from prev, cur to the target. Such a path runs
+         * from earlier to later variables, since the mark at the later variable is always an arrowhead, so it
+         * never returns to a variable and the pairs already tried need not be tried again.
+         */
+        private boolean uncoveredPath(int prev, int cur, int target, boolean[][] tried) {
+            if (tried[prev][cur]) return false;
+            tried[prev][cur] = true;
+
+            for (int z : this.act) {
+                if (z == prev || z == cur || !potentiallyDirected(cur, z) || this.adj[prev][z]) continue;
+                if (z == target || uncoveredPath(cur, z, target, tried)) return true;
+            }
+
+            return false;
+        }
+
+        /**
+         * A place where R4 applies: a, b, c with a discriminating path ..., a, b, c for b and a circle at b on
+         * the edge to c. Null if there is none.
+         */
+        int[] findR4() {
+            for (int b : this.act) {
+                for (int c : this.act) {
+                    if (b == c || !this.adj[b][c] || this.mk[b][c] != CIRCLE) continue;
+
+                    for (int a : this.act) {
+                        if (a == b || a == c || !this.adj[a][b] || !this.adj[a][c]) continue;
+                        if (!arrow(a, c) || this.mk[a][b] != ARROW) continue;
+                        if (discriminates(a, b, c)) return new int[]{a, b, c};
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /**
+         * Whether a chain of colliders that are parents of c leads back from a to a variable not adjacent to c.
+         */
+        private boolean discriminates(int a, int b, int c) {
+            boolean[] reached = new boolean[this.n];
+            Deque<Integer> stack = new ArrayDeque<>();
+            reached[a] = true;
+            stack.push(a);
+
+            while (!stack.isEmpty()) {
+                int w = stack.pop();
+
+                for (int z : this.act) {
+                    if (z == b || z == c || z == w || !this.adj[z][w] || this.mk[w][z] != ARROW) continue;
+                    if (!this.adj[z][c]) return true;
+
+                    if (!reached[z] && arrow(z, c) && this.mk[z][w] == ARROW) {
+                        reached[z] = true;
+                        stack.push(z);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * Rule R4 at a, b, c: as a collider, a <-> b <-> c; as a noncollider, b --> c.
+         */
+        void applyR4(int a, int b, int c, boolean collider) {
+            if (collider) {
+                set(b, c, ARROW);
+                set(b, a, ARROW);
+                set(c, b, ARROW);
+            } else {
+                set(b, c, TAIL);
+                set(c, b, ARROW);
+            }
         }
     }
 }

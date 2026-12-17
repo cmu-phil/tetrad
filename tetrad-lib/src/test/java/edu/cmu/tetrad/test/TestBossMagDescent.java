@@ -562,6 +562,226 @@ public class TestBossMagDescent {
     }
 
     /**
+     * Stages run by the orientation rules. From an oracle, staged from every DAG of BOSS's class, the answer is
+     * the true PAG, whether the marks the rules leave open are all made tails or filled in every way. The final
+     * MAG has every arrow pointing from the earlier variable to the later in the stage order. The switches are
+     * listed for the staged algorithm only and do nothing when the search is not staged.
+     */
+    @Test
+    public void stagedByTheRules() throws Exception {
+        List<Node> nodes = new ArrayList<>();
+        for (String name : new String[]{"X", "Y", "Z", "W"}) nodes.add(new GraphNode(name));
+        Node l = new GraphNode("L");
+        l.setNodeType(NodeType.LATENT);
+        nodes.add(l);
+        Graph collider = new EdgeListGraph(nodes);
+        collider.addDirectedEdge(collider.getNode("X"), collider.getNode("Y"));
+        collider.addDirectedEdge(collider.getNode("W"), collider.getNode("Z"));
+        collider.addDirectedEdge(l, collider.getNode("Y"));
+        collider.addDirectedEdge(l, collider.getNode("Z"));
+        Graph colliderPag = GraphTransforms.dagToPag(collider, true);
+
+        BossMagDescent byRules = new BossMagDescent(collider);
+        byRules.setStaged(true);
+        byRules.setStagedByRules(true);
+        byRules.setStagedDags(0);
+        assertEquals(colliderPag, GraphUtils.replaceNodes(byRules.search(), colliderPag.getNodes()));
+        assertTrue(byRules.getRuleLeaves() > 0);
+        assertEquals(0, byRules.getStatesVisited());
+        assertEquals(0, byRules.getRuleChoicesCapped());
+
+        for (long seed = 1; seed <= 12; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraph(6, 1, 6, 100, 100, 100, false);
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+            Graph[] found = new Graph[2];
+
+            for (int k = 0; k < 2; k++) {
+                BossMagDescent search = new BossMagDescent(dag);
+                search.setStaged(true);
+                search.setStagedByRules(true);
+                search.setStagedAllCompletions(k == 1);
+                search.setStagedDags(0);
+                found[k] = GraphUtils.replaceNodes(search.search(), truePag.getNodes());
+
+                assertTrue("seed " + seed, BossMagDescent.isLegalDirectedMag(search.getFinalMag()));
+                List<Node> order = search.getStageOrder();
+
+                for (Edge edge : search.getFinalMag().getEdges()) {
+                    if (!Edges.isDirectedEdge(edge)) continue;
+                    Node tail = Edges.getDirectedEdgeTail(edge), head = Edges.getDirectedEdgeHead(edge);
+                    assertTrue("seed " + seed + ": " + edge, order.indexOf(tail) < order.indexOf(head));
+                }
+            }
+
+            assertEquals("seed " + seed, truePag, found[0]);
+            assertEquals("seed " + seed, truePag, found[1]);
+        }
+
+        // Not staged: the switches do nothing.
+        BossMagDescent unstaged = new BossMagDescent(collider);
+        unstaged.setStagedByRules(true);
+        unstaged.setStagedAllCompletions(true);
+        assertEquals(colliderPag, GraphUtils.replaceNodes(unstaged.search(), colliderPag.getNodes()));
+        assertEquals(0, unstaged.getRuleLeaves());
+
+        List<String> staged = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged()
+                .getParameters();
+        assertTrue(staged.contains(Params.MAG_DESCENT_STAGED_BY_RULES));
+        assertTrue(staged.contains(Params.MAG_DESCENT_STAGED_ALL_COMPLETIONS));
+        List<String> plain = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent().getParameters();
+        assertFalse(plain.contains(Params.MAG_DESCENT_STAGED_BY_RULES));
+        assertFalse(plain.contains(Params.MAG_DESCENT_STAGED_ALL_COMPLETIONS));
+
+        // The wrapper, from an oracle graph, with the switch on.
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged wrapper
+                = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged();
+        wrapper.setGraph(collider);
+        Parameters parameters = new Parameters();
+        parameters.set(Params.MAG_DESCENT_STAGED_BY_RULES, true);
+        parameters.set(Params.MAG_DESCENT_STAGED_DAGS, 0);
+        assertEquals(colliderPag, GraphUtils.replaceNodes(wrapper.search(null, parameters), colliderPag.getNodes()));
+    }
+
+    /**
+     * A stage by the rules that follows every improving deletion and not only the best. From the oracle it returns
+     * the true PAG, staged from every DAG of BOSS's class with all tails and, on three models, from three DAGs with every completion; it follows
+     * MAGs where the greedy stage follows none; a cap of one MAG per stage stops it early and is counted, and what
+     * it returns is still a legal MAG. The parameter is listed for BOSS-MD-Staged only and is off by default.
+     */
+    @Test
+    public void stagedByTheRulesFollowingEveryDeletion() throws Exception {
+        int capped = 0, moves = 0;
+
+        for (long seed = 1; seed <= 10; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraph(9, 3, 11, 100, 100, 100, false);
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+
+            // Every completion is slow, so it is tried on the first three models only.
+            for (int k = 0; k < (seed <= 3 ? 2 : 1); k++) {
+                BossMagDescent search = new BossMagDescent(dag);
+                search.setStaged(true);
+                search.setStagedByRules(true);
+                search.setStagedExhaustive(true);
+                search.setStagedAllCompletions(k == 1);
+                search.setStagedDags(k == 0 ? 0 : 3);
+                Graph found = GraphUtils.replaceNodes(search.search(), truePag.getNodes());
+
+                assertEquals("seed " + seed + ", " + k, truePag, found);
+                assertTrue("seed " + seed, search.getRuleMagsExpanded() > 0);
+                assertEquals("seed " + seed, 0, search.getPassesCapped());
+                assertEquals("seed " + seed, 0, search.getStatesVisited());
+                moves += search.getMoves().size();
+            }
+
+            BossMagDescent greedy = new BossMagDescent(dag);
+            greedy.setStaged(true);
+            greedy.setStagedByRules(true);
+            greedy.search();
+            assertEquals("seed " + seed, 0, greedy.getRuleMagsExpanded());
+
+            BossMagDescent cut = new BossMagDescent(dag);
+            cut.setStaged(true);
+            cut.setStagedByRules(true);
+            cut.setStagedExhaustive(true);
+            cut.setMaxStatesPerPass(1);
+            cut.search();
+            assertTrue("seed " + seed, BossMagDescent.isLegalDirectedMag(cut.getFinalMag()));
+            if (cut.getPassesCapped() > 0) capped++;
+        }
+
+        // The models are ones on which edges do get deleted, so the stage is exercised.
+        assertTrue(moves > 0);
+        assertTrue(capped > 0);
+
+        // Without stages by the rules the switch does nothing.
+        RandomUtil.getInstance().setSeed(4L);
+        Graph dag = RandomGraph.randomGraph(9, 3, 11, 100, 100, 100, false);
+        BossMagDescent walk = new BossMagDescent(dag);
+        walk.setStaged(true);
+        walk.setStagedExhaustive(true);
+        walk.search();
+        assertEquals(0, walk.getRuleMagsExpanded());
+
+        List<String> staged = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged()
+                .getParameters();
+        assertTrue(staged.contains(Params.MAG_DESCENT_STAGED_EXHAUSTIVE));
+        assertFalse(new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent().getParameters()
+                .contains(Params.MAG_DESCENT_STAGED_EXHAUSTIVE));
+        assertFalse(new Parameters().getBoolean(Params.MAG_DESCENT_STAGED_EXHAUSTIVE));
+
+        // The wrapper, from an oracle graph.
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged wrapper
+                = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged();
+        wrapper.setGraph(dag);
+        Parameters parameters = new Parameters();
+        parameters.set(Params.MAG_DESCENT_STAGED_BY_RULES, true);
+        parameters.set(Params.MAG_DESCENT_STAGED_EXHAUSTIVE, true);
+        parameters.set(Params.MAG_DESCENT_STAGED_DAGS, 0);
+        Graph truePag = GraphTransforms.dagToPag(dag, true);
+        assertEquals(truePag, GraphUtils.replaceNodes(wrapper.search(null, parameters), truePag.getNodes()));
+    }
+
+    /**
+     * The staged walk with the locality rule dropped. From the oracle it still returns the true PAG, it visits at
+     * least as many equivalent MAGs as the local walk does with the same bounds, and it leaves a stage run by the
+     * rules alone. The parameter is listed for BOSS-MD-Staged only and defaults to the local walk.
+     */
+    @Test
+    public void stagedWalkWithoutTheLocalityRule() throws Exception {
+        for (long seed = 1; seed <= 8; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraph(8, 2, 9, 100, 100, 100, false);
+            Graph truePag = GraphTransforms.dagToPag(dag, true);
+            long[] visited = new long[2];
+
+            for (int k = 0; k < 2; k++) {
+                BossMagDescent search = new BossMagDescent(dag);
+                search.setStaged(true);
+                search.setMaxMarkChanges(4);
+                search.setLocalMarkChanges(k == 0);
+                Graph found = GraphUtils.replaceNodes(search.search(), truePag.getNodes());
+                visited[k] = search.getStatesVisited();
+
+                assertEquals("seed " + seed + (k == 0 ? ", local" : ", whole class"), truePag, found);
+                assertTrue("seed " + seed, BossMagDescent.isLegalDirectedMag(search.getFinalMag()));
+            }
+
+            assertTrue("seed " + seed + ": " + visited[1] + " < " + visited[0], visited[1] >= visited[0]);
+        }
+
+        // A stage run by the rules does no walk, so the switch changes nothing there.
+        RandomUtil.getInstance().setSeed(3L);
+        Graph dag = RandomGraph.randomGraph(8, 2, 9, 100, 100, 100, false);
+        BossMagDescent byRules = new BossMagDescent(dag);
+        byRules.setStaged(true);
+        byRules.setStagedByRules(true);
+        byRules.setLocalMarkChanges(false);
+        byRules.search();
+        assertEquals(0, byRules.getStatesVisited());
+
+        List<String> staged = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged()
+                .getParameters();
+        assertTrue(staged.contains(Params.MAG_DESCENT_LOCAL_MARK_CHANGES));
+        assertTrue(staged.indexOf(Params.MAG_DESCENT_LOCAL_MARK_CHANGES)
+                   < staged.indexOf(Params.MAG_DESCENT_MAX_MARK_CHANGES));
+        assertFalse(new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent().getParameters()
+                .contains(Params.MAG_DESCENT_LOCAL_MARK_CHANGES));
+        assertTrue(new Parameters().getBoolean(Params.MAG_DESCENT_LOCAL_MARK_CHANGES));
+
+        // The wrapper, from an oracle graph, with the rule dropped.
+        edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged wrapper
+                = new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescentStaged();
+        wrapper.setGraph(dag);
+        Parameters parameters = new Parameters();
+        parameters.set(Params.MAG_DESCENT_LOCAL_MARK_CHANGES, false);
+        parameters.set(Params.MAG_DESCENT_MAX_MARK_CHANGES, 4);
+        Graph truePag = GraphTransforms.dagToPag(dag, true);
+        assertEquals(truePag, GraphUtils.replaceNodes(wrapper.search(null, parameters), truePag.getNodes()));
+    }
+
+    /**
      * The wrapper from an oracle, as the interface runs it: the true graph is handed over with setGraph and the
      * search is called with no data. It is declared for graph input, so that the chooser lists it when the Search
      * box has a graph and no data. With neither data nor a graph it says what it needs; a graph that is not a

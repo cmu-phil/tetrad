@@ -164,6 +164,12 @@ public class BossMagDescent extends AbstractBootstrapAlgorithm implements Algori
 
         search.setStaged(isStaged());
         if (isStaged()) search.setStagedDags(parameters.getInt(Params.MAG_DESCENT_STAGED_DAGS));
+        if (isStaged()) {
+            search.setStagedByRules(parameters.getBoolean(Params.MAG_DESCENT_STAGED_BY_RULES));
+            search.setStagedAllCompletions(parameters.getBoolean(Params.MAG_DESCENT_STAGED_ALL_COMPLETIONS));
+            search.setStagedExhaustive(parameters.getBoolean(Params.MAG_DESCENT_STAGED_EXHAUSTIVE));
+            search.setLocalMarkChanges(parameters.getBoolean(Params.MAG_DESCENT_LOCAL_MARK_CHANGES));
+        }
         search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
         search.setMaxMarkChanges(parameters.getInt(Params.MAG_DESCENT_MAX_MARK_CHANGES));
