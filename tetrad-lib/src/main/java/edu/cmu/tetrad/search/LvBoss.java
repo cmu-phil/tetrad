@@ -49,7 +49,8 @@ import java.util.List;
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
  * greedy, every DAG of the class projected and no cap reached: if BOSS's DAG has the fewest edges of any
  * order's, the PAG returned is the true PAG. The argument is the one given for {@link LvGrasp}. With fewer DAGs,
- * or with greedy stages, nothing is proved. From data nothing is proved.</p>
+ * or with greedy stages, nothing is proved. From data nothing is proved. Every DAG of the class is the default;
+ * a class can hold a very large number of DAGs, so on a large problem set a number.</p>
  *
  * @author Claude
  * @see LvGrasp
@@ -62,7 +63,7 @@ public final class LvBoss implements IGraphSearch {
     private final BossMagDescent engine;
     private boolean greedyStage = false;
     private int maxGraphsPerStage = 100000;
-    private int numDags = 1;
+    private int numDags = 0;
     private boolean useBes = true;
     private int numStarts = 1;
     private Knowledge knowledge = new Knowledge();
@@ -161,7 +162,7 @@ public final class LvBoss implements IGraphSearch {
     /**
      * Sets how many DAGs of BOSS's Markov equivalence class are projected, BOSS's own first.
      *
-     * @param numDags 1, the default, for BOSS's own alone; 0 for every DAG of the class; otherwise the most to
+     * @param numDags 0, the default, for every DAG of the class; 1 for BOSS's own alone; otherwise the most to
      *                project.
      */
     public void setNumDags(int numDags) {
