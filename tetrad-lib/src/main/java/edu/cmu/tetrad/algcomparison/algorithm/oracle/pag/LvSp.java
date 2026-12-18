@@ -105,7 +105,7 @@ public class LvSp extends AbstractLvPermutationAlgorithm {
         search.setMaxGraphsPerStage(parameters.getInt(Params.LV_MAX_GRAPHS_PER_STAGE));
         search.setSkipRepeatedDags(parameters.getBoolean(Params.LV_SKIP_REPEATED_DAGS));
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-        search.setKnowledge(getKnowledge());
+        search.setKnowledge(knowledgeFor(dataModel, parameters));
 
         return search.search();
     }
@@ -133,6 +133,7 @@ public class LvSp extends AbstractLvPermutationAlgorithm {
         params.add(Params.LV_MAX_GRAPHS_PER_STAGE);
         params.add(Params.LV_SKIP_REPEATED_DAGS);
         params.add(Params.MAG_DESCENT_EXACT_SCORE);
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         return params;
     }

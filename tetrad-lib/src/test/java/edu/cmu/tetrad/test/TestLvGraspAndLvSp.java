@@ -137,6 +137,71 @@ public class TestLvGraspAndLvSp {
     }
 
     /**
+     * The tieredBackgroundKnowledge parameter in the three wrappers. With it, every edge across tiers comes out
+     * directed from the earlier variable to the later; without it, the result is what plain tiers give; and
+     * knowledge that is more than tiers is refused.
+     */
+    @Test
+    public void tieredBackgroundKnowledge() throws Exception {
+        for (long seed = 401; seed <= 404; seed++) {
+            RandomUtil.getInstance().setSeed(seed);
+            Graph dag = RandomGraph.randomGraphRandomForwardEdges(8, 2, 10, 100, 100, 100, false, seed);
+            DataSet data = new SemIm(new SemPm(dag)).simulateData(1000, false);
+
+            Knowledge knowledge = new Knowledge();
+            List<String> names = data.getVariableNames();
+            for (int i = 0; i < names.size(); i++) knowledge.addToTier(2 * i / names.size(), names.get(i));
+
+            List<edu.cmu.tetrad.algcomparison.algorithm.Algorithm> wrappers = List.of(
+                    new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvBoss(),
+                    new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvGrasp(),
+                    new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvSp());
+
+            for (edu.cmu.tetrad.algcomparison.algorithm.Algorithm wrapper : wrappers) {
+                String at = "seed " + seed + ", " + wrapper.getDescription();
+                assertTrue(at, wrapper.getParameters().contains(Params.TIERED_BACKGROUND_KNOWLEDGE));
+                ((edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge) wrapper).setKnowledge(knowledge);
+
+                Parameters tiered = new Parameters();
+                tiered.set(Params.TIERED_BACKGROUND_KNOWLEDGE, true);
+                Graph withIt = wrapper.search(data, tiered);
+                int across = 0;
+
+                for (Edge edge : withIt.getEdges()) {
+                    String a = edge.getNode1().getName(), b = edge.getNode2().getName();
+                    if (knowledge.isForbiddenByTiers(b, a)) {
+                        assertEquals(at + ": " + edge, Edges.directedEdge(edge.getNode1(), edge.getNode2()), edge);
+                        across++;
+                    } else if (knowledge.isForbiddenByTiers(a, b)) {
+                        assertEquals(at + ": " + edge, Edges.directedEdge(edge.getNode2(), edge.getNode1()), edge);
+                        across++;
+                    }
+                }
+
+                assertTrue(at, across > 0);
+
+                // Without the parameter the tiers are plain tiers, as before.
+                Graph plain = wrapper.search(data, new Parameters());
+                Parameters off = new Parameters();
+                off.set(Params.TIERED_BACKGROUND_KNOWLEDGE, false);
+                assertEquals(at, plain, wrapper.search(data, off));
+
+                // Knowledge that is more than tiers is refused.
+                Knowledge more = new Knowledge(knowledge);
+                more.setForbidden(names.get(0), names.get(1));
+                ((edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge) wrapper).setKnowledge(more);
+
+                try {
+                    wrapper.search(data, tiered);
+                    fail(at + ": ran with knowledge that is more than tiers");
+                } catch (IllegalArgumentException expected) {
+                    assertNotNull(at, expected.getMessage());
+                }
+            }
+        }
+    }
+
+    /**
      * With BOSS in place of GRaSP in phase one, LV-GRaSP from an oracle still returns the true PAG, and the
      * default is still GRaSP.
      */
@@ -339,14 +404,16 @@ public class TestLvGraspAndLvSp {
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.LV_COVERED_DEPTH,
                 Params.LV_SKIP_REPEATED_DAGS, Params.MAG_DESCENT_EXACT_SCORE, Params.LV_START_WITH_BOSS, Params.GRASP_DEPTH,
                 Params.GRASP_SINGULAR_DEPTH, Params.GRASP_NONSINGULAR_DEPTH, Params.GRASP_ORDERED_ALG,
-                Params.USE_DATA_ORDER, Params.NUM_STARTS, Params.VERBOSE), grasp.getParameters());
+                Params.USE_DATA_ORDER, Params.NUM_STARTS,
+                Params.TIERED_BACKGROUND_KNOWLEDGE, Params.VERBOSE), grasp.getParameters());
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.LV_SKIP_REPEATED_DAGS,
-                Params.MAG_DESCENT_EXACT_SCORE, Params.VERBOSE), sp.getParameters());
+                Params.MAG_DESCENT_EXACT_SCORE, Params.TIERED_BACKGROUND_KNOWLEDGE, Params.VERBOSE), sp.getParameters());
 
         edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvBoss boss =
                 new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvBoss();
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.MAG_DESCENT_STAGED_DAGS,
-                Params.MAG_DESCENT_EXACT_SCORE, Params.USE_BES_DEFAULT_TRUE, Params.NUM_STARTS, Params.VERBOSE),
+                Params.MAG_DESCENT_EXACT_SCORE, Params.USE_BES_DEFAULT_TRUE, Params.NUM_STARTS,
+                Params.TIERED_BACKGROUND_KNOWLEDGE, Params.VERBOSE),
                 boss.getParameters());
 
         // The registered defaults.

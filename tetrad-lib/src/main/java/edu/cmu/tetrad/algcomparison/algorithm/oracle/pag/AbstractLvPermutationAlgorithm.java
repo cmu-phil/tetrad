@@ -216,4 +216,19 @@ public abstract class AbstractLvPermutationAlgorithm extends AbstractBootstrapAl
     public void setKnowledge(Knowledge knowledge) {
         this.knowledge = knowledge == null ? new Knowledge() : new Knowledge(knowledge);
     }
+
+    /**
+     * The knowledge a search is given: the knowledge as it is, or, if the parameters ask for it, the same tiers
+     * read as the tiered background knowledge of Andrews, Spirtes and Cooper (2020), in which an edge across
+     * tiers is directed from the earlier variable to the later.
+     *
+     * @param dataModel  the data, or null when the search runs from a graph.
+     * @param parameters the parameters.
+     * @return the knowledge for the search.
+     * @throws IllegalArgumentException if the tiered reading is asked for and the knowledge is not of that sort.
+     */
+    protected Knowledge knowledgeFor(DataModel dataModel, Parameters parameters) {
+        return parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? getKnowledge().asTieredBackgroundKnowledgeFor(dataModel) : getKnowledge();
+    }
 }

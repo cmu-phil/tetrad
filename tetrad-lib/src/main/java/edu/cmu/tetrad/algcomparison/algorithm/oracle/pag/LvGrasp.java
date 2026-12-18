@@ -112,7 +112,7 @@ public class LvGrasp extends AbstractLvPermutationAlgorithm {
         search.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-        search.setKnowledge(getKnowledge());
+        search.setKnowledge(knowledgeFor(dataModel, parameters));
 
         return search.search();
     }
@@ -148,6 +148,7 @@ public class LvGrasp extends AbstractLvPermutationAlgorithm {
         params.add(Params.GRASP_ORDERED_ALG);
         params.add(Params.USE_DATA_ORDER);
         params.add(Params.NUM_STARTS);
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         return params;
     }

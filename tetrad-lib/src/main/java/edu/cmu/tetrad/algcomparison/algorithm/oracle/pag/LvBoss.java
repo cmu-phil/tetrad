@@ -97,7 +97,7 @@ public class LvBoss extends AbstractLvPermutationAlgorithm {
         search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
         search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-        search.setKnowledge(getKnowledge());
+        search.setKnowledge(knowledgeFor(dataModel, parameters));
         return search.search();
     }
 
@@ -116,6 +116,7 @@ public class LvBoss extends AbstractLvPermutationAlgorithm {
         params.add(Params.MAG_DESCENT_EXACT_SCORE);
         params.add(Params.USE_BES_DEFAULT_TRUE);
         params.add(Params.NUM_STARTS);
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         return params;
     }
