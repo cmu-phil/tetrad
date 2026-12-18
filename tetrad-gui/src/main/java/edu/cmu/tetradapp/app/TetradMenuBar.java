@@ -229,6 +229,10 @@ final class TetradMenuBar extends JMenuBar {
         editMenu.add(cut);
         editMenu.add(copy);
         editMenu.add(paste);
+
+        // Sets parameters in common for the selected Search and Simulation boxes.
+        editMenu.addSeparator();
+        editMenu.add(new JMenuItem(new ParametersForSelectedAction()));
     }
 
     /**
