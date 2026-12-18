@@ -440,6 +440,17 @@ public class TestSelectedBoxParameters {
         } catch (IllegalArgumentException expected) {
             assertEquals("needs a whole number of 1 or more", expected.getMessage());
         }
+
+        // A parameter whose value is a long is held to its registered range too. For the seed, -1 means off.
+        assertEquals(-1L, SelectedBoxParameters.parse(Params.SEED, "-1"));
+        assertEquals(20261218L, SelectedBoxParameters.parse(Params.SEED, "20261218"));
+
+        try {
+            SelectedBoxParameters.parse(Params.SEED, "-2");
+            fail();
+        } catch (IllegalArgumentException expected) {
+            assertEquals("needs a whole number of -1 or more", expected.getMessage());
+        }
     }
 
     /**
