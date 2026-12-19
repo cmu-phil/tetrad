@@ -246,9 +246,12 @@ public class TestGuidedAlgorithmCard {
      */
     @Test
     public void reopensOnAnAlgorithmSavedUnderItsFormerName() {
-        org.junit.Assume.assumeTrue("BOSS-MD is not listed in the interface for now.",
+        // A deprecated algorithm keeps its annotation, so that saved sessions load, and is not offered.
+        org.junit.Assume.assumeTrue("BOSS-MD is deprecated and is not offered in the interface.",
                 edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
-                        .isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class));
+                        .isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class)
+                        && !edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
+                        .isAnnotationPresent(Deprecated.class));
 
         GeneralAlgorithmRunner runner = runner();
         Map<String, Object> saved = runner.getUserAlgoSelections();

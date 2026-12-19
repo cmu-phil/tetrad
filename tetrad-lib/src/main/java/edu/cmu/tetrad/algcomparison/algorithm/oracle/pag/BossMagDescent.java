@@ -83,9 +83,8 @@ import java.util.List;
  * which there is a correctness argument and drop the rest. The class is kept, with its annotation, so that saved
  * sessions that used it still load; being deprecated, it is no longer offered in the interface.
  */
-// Not listed in the interface since 2026-12-10 (no @Algorithm annotation). The class is kept, and works when
-// built directly, and sessions saved with it still load. To list it again, restore the three commented lines of
-// annotation below and the manual entry.
+// Not offered in the interface: it has its @Algorithm annotation and is deprecated, and the interface leaves
+// deprecated algorithms out. The class works when built directly, and sessions saved with it still load.
 
 @edu.cmu.tetrad.annotation.Algorithm(
         name = "BOSS-MD",

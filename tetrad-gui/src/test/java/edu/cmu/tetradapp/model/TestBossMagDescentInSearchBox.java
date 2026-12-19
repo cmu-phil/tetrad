@@ -58,8 +58,10 @@ public class TestBossMagDescentInSearchBox {
 
     @Test
     public void offeredForMixedDataWithAScore() {
-        org.junit.Assume.assumeTrue("BOSS-MD is not listed in the interface for now.",
-                BossMagDescent.class.isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class));
+        // A deprecated algorithm keeps its annotation, so that saved sessions load, and is not offered.
+        org.junit.Assume.assumeTrue("BOSS-MD is deprecated and is not offered in the interface.",
+                BossMagDescent.class.isAnnotationPresent(edu.cmu.tetrad.annotation.Algorithm.class)
+                        && !BossMagDescent.class.isAnnotationPresent(Deprecated.class));
 
         boolean listed = false;
         for (AlgorithmModel m : AlgorithmModels.getInstance(true).getModels(DataType.Mixed, false)) {

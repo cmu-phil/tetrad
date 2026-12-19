@@ -281,7 +281,10 @@ public class TestAlgorithmChooserLogic {
         edu.cmu.tetrad.annotation.Algorithm annotation =
                 edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
                         .getAnnotation(edu.cmu.tetrad.annotation.Algorithm.class);
-        org.junit.Assume.assumeTrue("BOSS-MD is not listed in the interface for now.", annotation != null);
+        // A deprecated algorithm keeps its annotation, so that saved sessions load, and is not offered.
+        org.junit.Assume.assumeTrue("BOSS-MD is deprecated and is not offered in the interface.",
+                annotation != null && !edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.BossMagDescent.class
+                        .isAnnotationPresent(Deprecated.class));
 
         assertEquals("BOSS-MD", annotation.name());
         assertEquals("boss-mag-descent", annotation.command());
