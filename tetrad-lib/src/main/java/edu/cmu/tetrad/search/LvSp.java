@@ -46,8 +46,11 @@ import java.util.*;
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
  * greedy and no cap reached, the PAG returned is the true PAG. Nothing beyond the Markov and faithfulness
  * assumptions is needed, because the orders with the sparsest DAGs are found by trying every order. The argument
- * is in the project notes; its parts are machine-checked in Lean up to cited results, and the argument that
- * joins the parts is in prose. With greedy stages nothing is proved. From data nothing is proved.</p>
+ * is in the project notes. All of it is machine-checked in Lean up to three cited results, the step that joins
+ * its parts included: library {@code Search}, theorem {@code search_correct_cuts}. Lean's conclusion is that the
+ * MAG kept is in the true class; the conversion of that MAG to a PAG is not covered. Nor does Lean check that
+ * this code is the procedure the theorem is about; the two were compared by reading. With greedy stages nothing
+ * is proved. From data nothing is proved.</p>
  *
  * <p>Background knowledge leaves out the orders that go against it, is kept by every deletion of a stage, and is
  * used in the conversion to a PAG. With no knowledge none of that does anything.</p>

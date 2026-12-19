@@ -48,9 +48,12 @@ import java.util.List;
  *
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
  * greedy, every DAG of the class projected and no cap reached: if BOSS's DAG has the fewest edges of any
- * order's, the PAG returned is the true PAG. The argument is the one given for {@link LvGrasp}. With fewer DAGs,
- * or with greedy stages, nothing is proved. From data nothing is proved. Every DAG of the class is the default;
- * a class can hold a very large number of DAGs, so on a large problem set a number.</p>
+ * order's, the PAG returned is the true PAG. The argument is the one given for {@link LvGrasp}, with what is
+ * and is not machine-checked as said there. One step of it is particular to this search: each variable's parents
+ * are taken from the DAG projected, where the theorem takes them from the DAG of the order. For a DAG with the
+ * fewest edges the two are the same; that is a cited fact about DAGs and is not machine-checked. With fewer
+ * DAGs, or with greedy stages, nothing is proved. From data nothing is proved. Every DAG of the class is the
+ * default; a class can hold a very large number of DAGs, so on a large problem set a number.</p>
  *
  * @author Claude
  * @see LvGrasp

@@ -52,9 +52,12 @@ import java.util.*;
  *
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
  * greedy, no bound on the covered tucks and no cap reached: if GRaSP's order has a DAG with the fewest edges of
- * any order's, the PAG returned is the true PAG. The argument is in the project notes; its parts are
- * machine-checked in Lean up to cited results, and the argument that joins the parts is in prose. With a bound
- * on the covered tucks, or with greedy stages, nothing is proved. From data nothing is proved.</p>
+ * any order's, the PAG returned is the true PAG. The argument is in the project notes. All of it is
+ * machine-checked in Lean up to three cited results, the step that joins its parts included: library
+ * {@code Search}, theorem {@code search_correct_cuts}. Lean's conclusion is that the MAG kept is in the true
+ * class; the conversion of that MAG to a PAG is not covered. Nor does Lean check that this code is the procedure
+ * the theorem is about; the two were compared by reading. With a bound on the covered tucks, or with greedy
+ * stages, nothing is proved. From data nothing is proved.</p>
  *
  * <p>Only covered tucks are used in phase two. Singular and general tucks change the DAG score, and the rule for
  * accepting them there has not been settled; the method {@code tucks} is where they would be added.</p>

@@ -190,11 +190,14 @@ import java.util.*;
  * unshielded; and Zhang's rules R1 to R4 and R8 to R10, with R4 taken both ways. Each finished choice is made
  * into a MAG by turning the marks still open into tails, kept if it is a MAG with the unshielded colliders that
  * were put in, and scored; the best is taken if it improves the score. Marks that the order and the rules fix
- * for the current class are used to settle choices in advance. What is established, in prose: the rules set
- * no wrong mark here, and with {@link #setStagedAllCompletions(boolean)} on, every MAG one deletion away that
- * is consistent with the order and keeps the old unshielded colliders is among those scored. NOT established:
- * that turning the open marks into tails is enough, though no case is known where it is not, with every case
- * through five variables checked; and that taking the best-scoring move at each step is enough. A run whose
+ * for the current class are used to settle choices in advance. What is established, and machine-checked in
+ * Lean up to cited results: the rules set no wrong mark here; and for every MAG one deletion away that is
+ * consistent with the order, keeps the old unshielded colliders and has the marks fixed in advance, a Markov
+ * equivalent MAG is among those scored, with the open marks turned into tails. Every MAG of the current class
+ * that is consistent with the order, less one edge, is such a MAG if what is left is a MAG. So
+ * {@link #setStagedAllCompletions(boolean)} is not needed for that. NOT established: that taking the
+ * best-scoring move at each step is enough; see {@link #setStagedExhaustive(boolean)} for the stage that does
+ * not rely on it. A run whose
  * order is consistent with no MAG of the true class cannot end at the true class in this mode, so it is best
  * used with several DAGs staged from. At most 12 unsettled triples are chosen among at one deletion.</p>
  *
@@ -1463,8 +1466,8 @@ public final class BossMagDescent {
      * it cannot stall short of the truth is a conjecture. With it on, every MAG that scores better than the one it
      * was built from is followed, each once, and the best MAG reached is the result. From an oracle, and from an
      * order that fits a MAG of the true class, a path of single deletions at the new variable to the true class
-     * exists (the stage theorem), so a stage that follows every such deletion reaches it; with
-     * {@link #setStagedAllCompletions(boolean)} on and no cap hit, that needs no conjecture. The price is time:
+     * exists (the stage theorem), so a stage that follows every such deletion reaches it; with no cap hit, that
+     * needs no conjecture, and {@link #setStagedAllCompletions(boolean)} need not be on. The price is time:
      * the number of MAGs followed can grow quickly with the number of surplus edges at the new variable. At most
      * {@link #setMaxStatesPerPass(int)} MAGs are followed from in a stage. No effect unless
      * {@link #setStagedByRules(boolean)} is on.
