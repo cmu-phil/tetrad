@@ -20,7 +20,6 @@
 
 package edu.cmu.tetradapp.model;
 
-import edu.cmu.tetrad.algcomparison.simulation.GeneralSemSimulation;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.sem.GeneralizedSemIm;
@@ -81,11 +80,7 @@ public class GeneralizedSemImWrapper implements KnowledgeBoxInput {
             throw new NullPointerException("No data sets have been simulated.");
         }
 
-        if (!(_simulation instanceof GeneralSemSimulation)) {
-            throw new IllegalArgumentException("That was not Generalized SEM simulation. Sorry.");
-        }
-
-        semIms = ((GeneralSemSimulation) _simulation).getIms();
+        semIms = GeneralizedSemPmWrapper.imsOf(_simulation);
 
         if (semIms.isEmpty()) {
             throw new NullPointerException("It looks like you have not done a simulation.");

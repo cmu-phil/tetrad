@@ -49,6 +49,39 @@ public final class Params {
      */
     public static final String ADD_ORIGINAL_DATASET = "addOriginalDataset";
     /**
+     * Constant <code>ALGEBRAIC_ERRORS="algebraicErrors"</code>. The error distributions of the Algebraic Nonlinear SEM simulation, a list separated by semicolons.
+     */
+    public static final String ALGEBRAIC_ERRORS = "algebraicErrors";
+    /**
+     * Constant <code>ALGEBRAIC_FUNCTIONS="algebraicFunctions"</code>. The functions of x the Algebraic Nonlinear SEM simulation builds its structural equations from, a list separated by semicolons.
+     */
+    public static final String ALGEBRAIC_FUNCTIONS = "algebraicFunctions";
+    /**
+     * Constant <code>ALGEBRAIC_INTERACTION_PROB="algebraicInteractionProb"</code>. Probability, per pair of parents, of a product term in the Algebraic Nonlinear SEM simulation.
+     */
+    /**
+     * Constant <code>ALGEBRAIC_INPUT_CLIP="algebraicInputClip"</code>. Parents are clipped to [-c, c] in standard units
+     * before the Algebraic Nonlinear SEM simulation applies a function to them; 0 turns clipping off.
+     */
+    public static final String ALGEBRAIC_INPUT_CLIP = "algebraicInputClip";
+    public static final String ALGEBRAIC_INTERACTION_PROB = "algebraicInteractionProb";
+    /**
+     * Constant <code>ALGEBRAIC_NOISE_FRACTION_HIGH="algebraicNoiseFractionHigh"</code>. Upper bound of the per-variable noise share of variance in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_NOISE_FRACTION_HIGH = "algebraicNoiseFractionHigh";
+    /**
+     * Constant <code>ALGEBRAIC_NOISE_FRACTION_LOW="algebraicNoiseFractionLow"</code>. Lower bound of the per-variable noise share of variance in the Algebraic Nonlinear SEM simulation; guards against determinism.
+     */
+    public static final String ALGEBRAIC_NOISE_FRACTION_LOW = "algebraicNoiseFractionLow";
+    /**
+     * Constant <code>ALGEBRAIC_WEIGHT_HIGH="algebraicWeightHigh"</code>. Upper bound of the magnitude of term weights in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_WEIGHT_HIGH = "algebraicWeightHigh";
+    /**
+     * Constant <code>ALGEBRAIC_WEIGHT_LOW="algebraicWeightLow"</code>. Lower bound of the magnitude of term weights in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_WEIGHT_LOW = "algebraicWeightLow";
+    /**
      * Constant <code>ALLOW_BIDIRECTED="allowBidirected"</code>
      */
     public static final String ALLOW_BIDIRECTED = "allowBidirected";

@@ -1118,6 +1118,7 @@ public class GridSearchEditor extends JPanel {
             case SimulationTypes.GENERAL_ADDITIVE_MODEL -> GeneralAdditiveModel.class;
             case SimulationTypes.GENERAL_NOISE_SEM -> GeneralNoiseSimulation.class;
             case SimulationTypes.ADDITIVE_NOISE_SEM -> AdditiveNoiseSimulation.class;
+            case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM -> AlgebraicNonlinearSemSimulation.class;
             case SimulationTypes.DESIGNED_EXPERIMENT -> DesignedExperimentSimulation.class;
             case SimulationTypes.OBSERVATIONAL_STUDY -> ObservationalStudySimulation.class;
             case SimulationTypes.LEE_AND_HASTIE -> LeeHastieSimulation.class;

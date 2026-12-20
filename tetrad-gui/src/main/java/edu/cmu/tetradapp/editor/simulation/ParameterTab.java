@@ -78,6 +78,7 @@ public class ParameterTab extends JPanel {
             SimulationTypes.GENERAL_ADDITIVE_MODEL,
             SimulationTypes.GENERAL_NOISE_SEM,
             SimulationTypes.ADDITIVE_NOISE_SEM,
+            SimulationTypes.ALGEBRAIC_NONLINEAR_SEM,
             SimulationTypes.DESIGNED_EXPERIMENT,
             SimulationTypes.OBSERVATIONAL_STUDY,
 //            SimulationTypes.POST_NONLINEAR_MODEL,
@@ -275,6 +276,9 @@ public class ParameterTab extends JPanel {
                     case SimulationTypes.ADDITIVE_NOISE_SEM:
                         this.simulation.setSimulation(new AdditiveNoiseSimulation(randomGraph), this.simulation.getParams());
                         break;
+                    case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM:
+                        this.simulation.setSimulation(new AlgebraicNonlinearSemSimulation(randomGraph), this.simulation.getParams());
+                        break;
                     case SimulationTypes.DESIGNED_EXPERIMENT:
                         this.simulation.setSimulation(new DesignedExperimentSimulation(randomGraph), this.simulation.getParams());
                         break;
@@ -347,6 +351,9 @@ public class ParameterTab extends JPanel {
                     case SimulationTypes.ADDITIVE_NOISE_SEM:
                         this.simulation.setSimulation(new AdditiveNoiseSimulation(randomGraph), this.simulation.getParams());
                         break;
+                    case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM:
+                        this.simulation.setSimulation(new AlgebraicNonlinearSemSimulation(randomGraph), this.simulation.getParams());
+                        break;
                     case SimulationTypes.DESIGNED_EXPERIMENT:
                         this.simulation.setSimulation(new DesignedExperimentSimulation(randomGraph), this.simulation.getParams());
                         break;
@@ -371,7 +378,10 @@ public class ParameterTab extends JPanel {
                     case SimulationTypes.TRAINED_DAG_SIMULATION:
                         this.simulation.setSimulation(new TrainedDagModel(new SingleGraph(simulation.getInputGraph()),
                                 simulation.getInputData()), this.simulation.getParams());
-
+                        break;
+                    case SimulationTypes.DAO_SIMULATION:
+                        this.simulation.setSimulation(new DaoSimulation(randomGraph), this.simulation.getParams());
+                        break;
                 }
             }
         }

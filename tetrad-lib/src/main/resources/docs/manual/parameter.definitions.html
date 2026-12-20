@@ -170,6 +170,94 @@ Source:
         <li>Upper Bound: <span id="algcomparisonSortByUtility_upper_bound"></span></li>
         <li>Value Type: <span id="algcomparisonSortByUtility_value_type">Boolean</span></li>
     </ul>
+    === algebraicErrors ===
+    <h3 class="parameter_description" id="algebraicErrors">algebraicErrors</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicErrors_short_desc">Error distributions to choose from, separated by semicolons, e.g. Exp(1); Laplace(0, 1); U(-1, 1)</span></li>
+        <li>Long Description: <span id="algebraicErrors_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each variable draws one distribution at random from this list and keeps it; its errors are then centered and scaled to variance 1, so the scale written in the expression does not matter, only the shape. Any distribution the expression language knows may be listed (for example Exp, Laplace, Gumbel, U, Beta, Gamma, StudentT, N, mixture). Distributions must have finite variance. Entries are separated by semicolons; commas outside parentheses also separate entries.</span></li>
+        <li>Default Value: <span id="algebraicErrors_default_value">Exp(1); Laplace(0, 1); Gumbel(0, 1); U(-1, 1); StudentT(5)</span></li>
+        <li>Lower Bound: <span id="algebraicErrors_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algebraicErrors_upper_bound"></span></li>
+        <li>Value Type: <span id="algebraicErrors_value_type">String</span></li>
+    </ul>
+
+    === algebraicFunctions ===
+    <h3 class="parameter_description" id="algebraicFunctions">algebraicFunctions</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicFunctions_short_desc">Functions of x to build equations from, separated by semicolons, e.g. x; tanh(x); x^2</span></li>
+        <li>Long Description: <span id="algebraicFunctions_long_desc">Used by the Algebraic Nonlinear SEM simulation. For each edge from a parent to a child, one function is drawn at random from this list and applied to the parent, which has mean 0 and variance 1. The child's signal is a weighted sum of these terms, each standardized, plus any product terms (see algebraicInteractionProb). Functions must mention only x and must be finite for every real x; for example use log(1 + x^2), not log(x). Even functions such as x^2 or exp(-x^2) leave a child uncorrelated with a symmetric parent, so correlation-based tests will not see those edges. Entries are separated by semicolons; commas outside parentheses also separate entries.</span></li>
+        <li>Default Value: <span id="algebraicFunctions_default_value">x; tanh(x); sin(2 * x); x^2; x^3; exp(-x^2)</span></li>
+        <li>Lower Bound: <span id="algebraicFunctions_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algebraicFunctions_upper_bound"></span></li>
+        <li>Value Type: <span id="algebraicFunctions_value_type">String</span></li>
+    </ul>
+
+    === algebraicInputClip ===
+    <h3 class="parameter_description" id="algebraicInputClip">algebraicInputClip</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicInputClip_short_desc">Clip parents to plus or minus this many standard deviations before applying a function (0 = no clipping)</span></li>
+        <li>Long Description: <span id="algebraicInputClip_long_desc">Used by the Algebraic Nonlinear SEM simulation. Before a function is applied to a parent, the parent, which has mean 0 and variance 1, is clipped to the interval from minus this value to this value. Every term is then bounded, so no variable has heavier tails than its own error distribution. Without clipping, functions that grow fast, such as x^3 or exp(x), compound heavy tails down a chain of edges until a few extreme rows decide every correlation, and the variances of the simulated variables drift far from 1. With 3, clipping touches well under 1 percent of rows for most error distributions. Set to 0 to apply the functions exactly as written.</span></li>
+        <li>Default Value: <span id="algebraicInputClip_default_value">3.0</span></li>
+        <li>Lower Bound: <span id="algebraicInputClip_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicInputClip_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicInputClip_value_type">Double</span></li>
+    </ul>
+
+    === algebraicInteractionProb ===
+    <h3 class="parameter_description" id="algebraicInteractionProb">algebraicInteractionProb</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicInteractionProb_short_desc">Probability of a product term for each pair of parents</span></li>
+        <li>Long Description: <span id="algebraicInteractionProb_long_desc">Used by the Algebraic Nonlinear SEM simulation. For each pair of parents of a variable, with this probability a term f(P1) * g(P2) is added to the equation, with f and g drawn from the function list. With 0 the model is additive in the parents, as in additive noise models.</span></li>
+        <li>Default Value: <span id="algebraicInteractionProb_default_value">0.0</span></li>
+        <li>Lower Bound: <span id="algebraicInteractionProb_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicInteractionProb_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicInteractionProb_value_type">Double</span></li>
+    </ul>
+
+    === algebraicNoiseFractionHigh ===
+    <h3 class="parameter_description" id="algebraicNoiseFractionHigh">algebraicNoiseFractionHigh</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicNoiseFractionHigh_short_desc">Largest share of a variable's variance that is noise</span></li>
+        <li>Long Description: <span id="algebraicNoiseFractionHigh_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each non-root variable's noise share r is drawn uniformly between algebraicNoiseFractionLow and this value. Root variables are all noise.</span></li>
+        <li>Default Value: <span id="algebraicNoiseFractionHigh_default_value">0.7</span></li>
+        <li>Lower Bound: <span id="algebraicNoiseFractionHigh_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicNoiseFractionHigh_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicNoiseFractionHigh_value_type">Double</span></li>
+    </ul>
+
+    === algebraicNoiseFractionLow ===
+    <h3 class="parameter_description" id="algebraicNoiseFractionLow">algebraicNoiseFractionLow</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicNoiseFractionLow_short_desc">Smallest share of a variable's variance that is noise; guards against determinism</span></li>
+        <li>Long Description: <span id="algebraicNoiseFractionLow_long_desc">Used by the Algebraic Nonlinear SEM simulation. Every variable is scaled to variance 1, and a share r of that variance is its own noise, with r drawn uniformly between this value and algebraicNoiseFractionHigh. So the R-squared of any variable on its parents is at most 1 minus this value, and the squared correlation of any two variables is at most 1 minus this value. With 0.3, no variable is more than 70 percent explained by its parents, and no correlation exceeds about 0.84 in absolute value. Setting this to 0 removes the guard and allows variables that are exact functions of their parents.</span></li>
+        <li>Default Value: <span id="algebraicNoiseFractionLow_default_value">0.3</span></li>
+        <li>Lower Bound: <span id="algebraicNoiseFractionLow_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicNoiseFractionLow_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicNoiseFractionLow_value_type">Double</span></li>
+    </ul>
+
+    === algebraicWeightHigh ===
+    <h3 class="parameter_description" id="algebraicWeightHigh">algebraicWeightHigh</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicWeightHigh_short_desc">Largest magnitude of a term weight</span></li>
+        <li>Long Description: <span id="algebraicWeightHigh_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each term of an equation gets a weight drawn uniformly between algebraicWeightLow and this value, with a random sign. Since the signal is rescaled afterward, only the ratio of the two bounds matters: it sets how weak the weakest parent's contribution can be next to the strongest.</span></li>
+        <li>Default Value: <span id="algebraicWeightHigh_default_value">1.5</span></li>
+        <li>Lower Bound: <span id="algebraicWeightHigh_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicWeightHigh_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicWeightHigh_value_type">Double</span></li>
+    </ul>
+
+    === algebraicWeightLow ===
+    <h3 class="parameter_description" id="algebraicWeightLow">algebraicWeightLow</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicWeightLow_short_desc">Smallest magnitude of a term weight</span></li>
+        <li>Long Description: <span id="algebraicWeightLow_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each term of an equation gets a weight drawn uniformly between this value and algebraicWeightHigh, with a random sign. Keeping this away from 0 avoids edges too weak to detect.</span></li>
+        <li>Default Value: <span id="algebraicWeightLow_default_value">0.5</span></li>
+        <li>Lower Bound: <span id="algebraicWeightLow_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicWeightLow_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicWeightLow_value_type">Double</span></li>
+    </ul>
+
     === allowBidirected ===
     <h3 class="parameter_description" id="allowBidirected">allowBidirected</h3>
     <ul class="parameter_description_list">
