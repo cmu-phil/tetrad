@@ -125,6 +125,26 @@ public class BesPermutation {
 
         reevaluateBackward(new HashSet<>(order), graph, hashIndices, arrowIndex, sortedArrowsBack, arrowsMapBackward);
 
+        // Deletions are applied until none is left, and then every edge is looked at once more, with nothing
+        // remembered from before. The re-evaluation after a deletion looks only at edges between the nodes the
+        // deletion touched, so an edge into a touched node from an untouched one can be missed; the full pass
+        // catches it. BES stops only when a full pass is followed by no deletion, which is the fixed point: no
+        // valid deletion raises the score.
+        while (true) {
+            boolean deleted = applyDeletions(graph, suborder, hashIndices, arrowIndex, sortedArrowsBack, arrowsMapBackward);
+            if (!deleted) break;
+            arrowsMapBackward.clear();
+            sortedArrowsBack.clear();
+            reevaluateBackward(new HashSet<>(order), graph, hashIndices, arrowIndex, sortedArrowsBack, arrowsMapBackward);
+        }
+    }
+
+    // Applies the queued deletions, best first, re-evaluating around each one. Returns true if any was applied.
+    private boolean applyDeletions(Graph graph, List<Node> suborder, Map<Node, Integer> hashIndices, int[] arrowIndex,
+                                   SortedSet<Arrow> sortedArrowsBack,
+                                   Map<Edge, ArrowConfigBackward> arrowsMapBackward) throws InterruptedException {
+        boolean deleted = false;
+
         while (!sortedArrowsBack.isEmpty()) {
             Arrow arrow = sortedArrowsBack.first();
             sortedArrowsBack.remove(arrow);
@@ -160,6 +180,7 @@ public class BesPermutation {
             double _bump = deleteEval(x, y, complement, arrow.parents, hashIndices);
 
             delete(x, y, arrow.getHOrT(), _bump, arrow.getNaYX(), graph);
+            deleted = true;
 
             Set<Node> process = revertToCPDAG(graph);
             process.add(x);
@@ -169,6 +190,8 @@ public class BesPermutation {
 
             reevaluateBackward(new HashSet<>(process), graph, hashIndices, arrowIndex, sortedArrowsBack, arrowsMapBackward);
         }
+
+        return deleted;
     }
 
     private void delete(Node x, Node y, Set<Node> H, double bump, Set<Node> naYX, Graph graph) {
@@ -500,17 +523,31 @@ public class BesPermutation {
         Set<Node> maxComplement = null;
         double maxBump = Double.NEGATIVE_INFINITY;
 
+        // Only a deletion that can be applied is a candidate: the neighbors kept (the complement of H) must be a
+        // clique. Previously the best set was chosen among all sets and tested for this only when it came to be
+        // applied, so an edge whose best set failed the test was dropped even if another set would have passed.
+        // With knowledge a deletion can fail further tests at that point, so then every such set that raises the
+        // score is queued, best first, in place of the best one alone.
+        boolean queueAll = existsKnowledge();
+
         while ((choice = gen.next()) != null) {
             Set<Node> complement = GraphUtils.asSet(choice, _naYX);
+            if (!isClique(complement, graph)) continue;
             double _bump = deleteEval(a, b, complement, parents, hashIndices);
 
-            if (_bump > maxBump) {
+            if (queueAll) {
+                if (_bump > 0) {
+                    Set<Node> _H = new HashSet<>(naYX);
+                    _H.removeAll(complement);
+                    addArrowBackward(a, b, _H, naYX, parents, _bump, arrowIndex, sortedArrowsBack);
+                }
+            } else if (_bump > maxBump) {
                 maxBump = _bump;
                 maxComplement = complement;
             }
         }
 
-        if (maxBump > 0) {
+        if (!queueAll && maxBump > 0) {
             Set<Node> _H = new HashSet<>(naYX);
             _H.removeAll(maxComplement);
             addArrowBackward(a, b, _H, naYX, parents, maxBump, arrowIndex, sortedArrowsBack);

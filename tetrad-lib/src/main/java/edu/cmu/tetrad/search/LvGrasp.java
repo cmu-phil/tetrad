@@ -26,6 +26,8 @@ import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.score.Score;
+import edu.cmu.tetrad.search.utils.BesPermutation;
+import edu.cmu.tetrad.search.utils.RequiredEdgeOrder;
 import edu.cmu.tetrad.search.utils.TeyssierScorer;
 import edu.cmu.tetrad.util.MillisecondTimes;
 import edu.cmu.tetrad.util.TetradLogger;
@@ -88,6 +90,7 @@ public final class LvGrasp implements IGraphSearch {
     private int numStarts = 1;
     private boolean useDataOrder = true;
     private boolean startWithBoss = false;
+    private boolean useBes = true;
 
     private List<Node> graspOrder = new ArrayList<>();
     private List<Node> bestOrder = new ArrayList<>();
@@ -142,6 +145,7 @@ public final class LvGrasp implements IGraphSearch {
         List<Node> order = this.startWithBoss ? bossOrder() : graspOrder();
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         if (order == null) order = new ArrayList<>(this.projector.variables());
+        if (this.useBes) order = besOrder(order);
         this.graspOrder = new ArrayList<>(order);
 
         // Phase two: covered tucks from that order, each order projected to a MAG.
@@ -224,8 +228,40 @@ public final class LvGrasp implements IGraphSearch {
     }
 
     /**
-     * BOSS's order. Only the order is taken: phase two builds the order's DAG itself, as it does for every
-     * order it reaches, so BOSS's backward step, which changes the graph and not the order, is not run.
+     * The order after the backward step of GES (BES) on the DAG of the given order: a causal order of what BES
+     * returns. BES removes every edge that some DAG of the class can lose and still score no worse, so with an
+     * oracle phase two starts from a class in which no DAG has an edge to spare. That is the start for which a
+     * consistent order is proved to be among the class's causal orders; an order from GRaSP or BOSS alone need
+     * not be one. If BES deletes nothing, the order is returned as it was.
+     */
+    private List<Node> besOrder(List<Node> order) throws InterruptedException {
+        TeyssierScorer scorer = this.projector.scorer();
+        scorer.score(order);
+        Graph graph = scorer.getGraph(true);
+        int before = graph.getNumEdges();
+
+        BesPermutation bes = new BesPermutation(this.projector.dagScore());
+        bes.setKnowledge(this.knowledge);
+        bes.setVerbose(false);
+        bes.bes(graph, new ArrayList<>(order), new ArrayList<>(order));
+
+        if (graph.getNumEdges() == before) return order;
+
+        List<Node> after = new ArrayList<>(order);
+        graph.paths().makeValidOrder(after);
+        RequiredEdgeOrder.repair(after, this.knowledge);
+
+        if (this.verbose) {
+            TetradLogger.getInstance().log("LV-GRaSP: the backward step took the DAG from " + before + " to "
+                    + graph.getNumEdges() + " edges; phase two starts from the order " + after + ".");
+        }
+
+        return after;
+    }
+
+    /**
+     * BOSS's order. BOSS's own backward step is left off: the backward step is run on the order afterwards, for
+     * GRaSP and BOSS alike, when {@link #setUseBes(boolean)} is on.
      */
     private List<Node> bossOrder() throws InterruptedException {
         Boss boss = new Boss(this.projector.dagScore());
@@ -352,6 +388,16 @@ public final class LvGrasp implements IGraphSearch {
      */
     public void setStartWithBoss(boolean startWithBoss) {
         this.startWithBoss = startWithBoss;
+    }
+
+    /**
+     * Sets whether the backward step of GES is run on the DAG of phase one's order, with phase two starting from
+     * a causal order of the result.
+     *
+     * @param useBes true, the default, to run it.
+     */
+    public void setUseBes(boolean useBes) {
+        this.useBes = useBes;
     }
 
     /**

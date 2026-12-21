@@ -105,6 +105,7 @@ public class LvGrasp extends AbstractLvPermutationAlgorithm {
         search.setCoveredDepth(parameters.getInt(Params.LV_COVERED_DEPTH));
         search.setSkipRepeatedDags(parameters.getBoolean(Params.LV_SKIP_REPEATED_DAGS));
         search.setStartWithBoss(parameters.getBoolean(Params.LV_START_WITH_BOSS));
+        search.setUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
         search.setGraspDepth(parameters.getInt(Params.GRASP_DEPTH));
         search.setGraspSingularDepth(parameters.getInt(Params.GRASP_SINGULAR_DEPTH));
         search.setGraspNonSingularDepth(parameters.getInt(Params.GRASP_NONSINGULAR_DEPTH));
@@ -142,6 +143,7 @@ public class LvGrasp extends AbstractLvPermutationAlgorithm {
         params.add(Params.LV_SKIP_REPEATED_DAGS);
         params.add(Params.MAG_DESCENT_EXACT_SCORE);
         params.add(Params.LV_START_WITH_BOSS);
+        params.add(Params.USE_BES_DEFAULT_TRUE);
         params.add(Params.GRASP_DEPTH);
         params.add(Params.GRASP_SINGULAR_DEPTH);
         params.add(Params.GRASP_NONSINGULAR_DEPTH);
