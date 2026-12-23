@@ -26,8 +26,8 @@ public class SemOptimizerRicf implements SemOptimizer {
      */
     private int numRestarts = 1;
 
-    /** RICF tolerance. */
-    private double tolerance = 1e-3;
+    /** RICF tolerance; the same value {@link edu.cmu.tetrad.search.score.MagRicfBicScorer} uses in search. */
+    private double tolerance = 1e-10;
 
     /** Max RICF iterations. */
     private int maxIters = 2000;
@@ -93,12 +93,13 @@ public class SemOptimizerRicf implements SemOptimizer {
 
         RicfEjml.RicfResult r = new RicfEjml().ricf(graph, cov, tolerance, maxIters);
 
-        // B = I - Beta, so Beta(j <- i) = -B(j,i) for i -> j
-        // Omega is the error covariance (bidirected structure) in the observed-variable order.
-        Matrix bHat = new Matrix(SimpleMatrix.wrap(r.getBeta()));
+        // getBeta() is the direct-effects matrix itself: Beta(j, i) is the coefficient of i -> j. (It is
+        // getIMinusBeta() that holds the negated coefficients.) Omega is the error covariance, carrying the
+        // bidirected structure. Both are in the order of the covariance matrix, i.e. the measured nodes.
+        Matrix betaHat = new Matrix(SimpleMatrix.wrap(r.getBeta()));
         Matrix omegaHat = new Matrix(SimpleMatrix.wrap(r.getOmegaHat()));
 
-        List<Node> vars = semIm.getSemPm().getVariableNodes();
+        List<Node> vars = semIm.getMeasuredNodes();
 
         for (Parameter param : semIm.getFreeParameters()) {
             Node A = param.getNodeA();
@@ -110,8 +111,8 @@ public class SemOptimizerRicf implements SemOptimizer {
             if (i < 0) continue;
             if (param.getType() == ParamType.COEF) {
                 if (j < 0) continue;
-                // edge A -> B, coefficient = Beta(B <- A) = -Bhat(B, A)
-                double beta = -bHat.get(j, i);
+                // edge A -> B, coefficient = Beta(B, A)
+                double beta = betaHat.get(j, i);
                 semIm.setEdgeCoef(A, B, beta);
             }
             else if (param.getType() == ParamType.VAR) {
