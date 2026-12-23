@@ -47,12 +47,16 @@ import java.util.List;
  * depth. And every stage follows BOSS's order as far as each DAG allows.</p>
  *
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
- * greedy, every DAG of the class projected and no cap reached: if BOSS's DAG has the fewest edges of any
- * order's, the PAG returned is the true PAG. The argument is the one given for {@link LvGrasp}, with what is
- * and is not machine-checked as said there. One step of it is particular to this search: each variable's parents
- * are taken from the DAG projected, where the theorem takes them from the DAG of the order. For a DAG with the
- * fewest edges the two are the same; that is a cited fact about DAGs and is not machine-checked. With fewer
- * DAGs, or with greedy stages, nothing is proved. From data nothing is proved. Every DAG of the class is the
+ * greedy, every DAG of the class projected and no cap reached: if no DAG Markov equivalent to BOSS's has an
+ * edge whose removal leaves an I-map, the PAG returned is the true PAG. BOSS's backward step, which is on by
+ * default, runs until that is so; see {@link #setUseBes(boolean)}. A DAG with the fewest edges of any order's
+ * is a case of it, but no search can certify that it has found one, and with the backward step off BOSS can
+ * stop at an order for which the condition fails. The argument is the one given for {@link LvGrasp}, with what
+ * is and is not machine-checked as said there. One step of it is particular to this search: each variable's
+ * parents are taken from the DAG projected, where the theorem takes them from the DAG of the order. Under the
+ * condition the two are the same, since a DAG with an edge beyond those of its order's DAG could lose that
+ * edge. With fewer DAGs, or with greedy stages, nothing is proved. From data nothing is proved. Every DAG of the
+ * class is the
  * default; a class can hold a very large number of DAGs, so on a large problem set a number.</p>
  *
  * @author Claude
@@ -174,7 +178,8 @@ public final class LvBoss implements IGraphSearch {
     }
 
     /**
-     * Sets whether BOSS runs its backward step.
+     * Sets whether BOSS runs its backward step. What is established for this search supposes that no DAG of the
+     * class has an edge to spare, and the backward step is what brings that about.
      *
      * @param useBes true, the default, to run it.
      */

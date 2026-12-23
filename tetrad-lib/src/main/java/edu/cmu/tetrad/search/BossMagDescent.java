@@ -174,7 +174,8 @@ import java.util.*;
  * backward step is run once from each of several DAGs Markov equivalent to the BOSS DAG, found breadth-first by
  * reversals of covered edges, BOSS's own DAG first; 0 means all of them. Each run takes a causal order of its
  * DAG, following BOSS's order where it can. The result with the best score is kept, which from an oracle is the
- * one with the fewest edges; on a tie the earlier run wins. Why: if BOSS's DAG is a sparsest one, some DAG of
+ * one with the fewest edges; on a tie the earlier run wins. Why: if no DAG of the class of BOSS's DAG has an edge whose removal leaves an I-map, which is where BOSS's
+ * backward step stops and is so in particular for a DAG with the fewest edges, some DAG of
  * its class has its causal orders consistent with a MAG of the true class, and for such an order only the first
  * of the two things marked NOT established above is needed. The cost is one staged run per DAG, and the class
  * can be very large: a set of k variables that are all adjacent with no unshielded collider among them has k

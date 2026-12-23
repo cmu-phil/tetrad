@@ -39,8 +39,10 @@ import java.util.*;
  * Andrews's.
  *
  * <p><b>Phase one</b> is GRaSP as published, on the score of the DAG of an order. It ends at an order. BOSS may
- * be run in its place; see {@link #setStartWithBoss(boolean)}. Both stand in for a search that ends at an order
- * whose DAG has the fewest edges, so the argument below is the same for either.</p>
+ * be run in its place; see {@link #setStartWithBoss(boolean)}. The backward step of GES is then run on the DAG
+ * of that order, and phase two starts from a causal order of the result; see {@link #setUseBes(boolean)}. What
+ * the argument below needs of phase one is that no DAG Markov equivalent to its DAG has an edge whose removal
+ * leaves an I-map, and the backward step runs until that is so, from GRaSP's order or from BOSS's.</p>
  *
  * <p><b>Phase two</b> goes on from that order by covered tucks. A covered tuck reverses one covered edge of the
  * order's DAG, so every order it reaches has a DAG Markov equivalent to GRaSP's, with the same DAG score. Each
@@ -53,10 +55,16 @@ import java.util.*;
  * greedy and takes only the best; see {@link #setGreedyStage(boolean)}.</p>
  *
  * <p><b>What is established.</b> From an independence oracle, with no background knowledge, stages that are not
- * greedy, no bound on the covered tucks and no cap reached: if GRaSP's order has a DAG with the fewest edges of
- * any order's, the PAG returned is the true PAG. The argument is in the project notes. All of it is
- * machine-checked in Lean up to three cited results, the step that joins its parts included: library
- * {@code Search}, theorem {@code search_correct_cuts}. Lean's conclusion is that the MAG kept is in the true
+ * greedy, no bound on the covered tucks and no cap reached: if no DAG Markov equivalent to the DAG phase two
+ * starts from has an edge whose removal leaves an I-map, the PAG returned is the true PAG. With the backward
+ * step on, which is the default, phase one ends there. A DAG with the fewest edges of any order's is a case of
+ * it, but no search can certify that it has found one; with the backward step off, GRaSP with bounded depths
+ * or BOSS can stop at an order for which the condition fails. The argument is in the project notes. All of it
+ * is machine-checked in Lean up to three cited results, the step that joins its parts included: library
+ * {@code Search}, theorem {@code search_correct_cuts_stable}. Lean states the condition for orders; reading
+ * it as the stopping point of the backward step uses standard facts about DAGs that are not in Lean, and that
+ * this code's backward step always reaches that point was checked by runs and is not proved. Lean's conclusion
+ * is that the MAG kept is in the true
  * class; the conversion of that MAG to a PAG is not covered. Nor does Lean check that this code is the procedure
  * the theorem is about; the two were compared by reading. With a bound on the covered tucks, or with greedy
  * stages, nothing is proved. From data nothing is proved.</p>
