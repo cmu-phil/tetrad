@@ -121,42 +121,112 @@ public class StatsListEditor extends JPanel {
         }
 
         setup();
-
-        if (!unsettled.isEmpty()) {
-            chooseComparisonTypeFromChecks(type, unsettled);
-        }
+        recalculate(type, unsettled);
     }
 
     /**
-     * Finishes choosing the type of graph to compare to for target graphs whose endpoint marks do not settle it
-     * (graphs with directed and bidirected edges only), by checking whether they are legal CPDAGs or PAGs. That can
-     * take a while for a large graph, so it is done in a watched process; if the user stops it, or the check finds
-     * the graphs to be neither, the comparison to the truth already on display stands.
+     * Works out the comparison graph and the table and puts the table on display. Converting the true graph to its
+     * PAG can take minutes for a large graph, and some statistics are slow as well, so none of this is done on the
+     * event dispatch thread: it is done in a watched process, which the user can stop. If it is stopped, the display
+     * says so, and the user can pick an item from the "Compare To..." menu to try again.
+     * <p>
+     * For a comparison just made, this first finishes choosing the type of graph to compare to for target graphs
+     * whose endpoint marks do not settle it (graphs with directed and bidirected edges only), by checking whether
+     * they are legal CPDAGs or PAGs. If the check finds them to be neither, the comparison is to the truth.
+     * <p>
+     * Must be called on the event dispatch thread.
      *
      * @param type      the choice so far, from the endpoint marks of the other target graphs; may be null.
-     * @param unsettled the target graphs to check.
+     * @param unsettled the target graphs still to check; empty if the type of comparison is settled.
      */
-    private void chooseComparisonTypeFromChecks(String type, List<Graph> unsettled) {
+    private void recalculate(String type, List<Graph> unsettled) {
+        this.area.setText("Calculating...");
+
         try {
             new WatchedProcess() {
                 @Override
                 public void watch() throws InterruptedException {
-                    String choice = GraphComparisonUtils.comparisonTypeFromChecks(type, unsettled);
-
-                    if (isInterrupted() || choice == null || GraphComparisonUtils.TRUTH.equals(choice)) {
-                        return;
-                    }
-
-                    TetradLogger.getInstance().log("Comparing to " + choice + ", the target graph"
-                                                   + (comparison.getTargetGraphs().size() > 1 ? "s" : "")
-                                                   + " having been checked.");
-                    SwingUtilities.invokeLater(() -> compareTo(choice));
+                    calculate(type, unsettled, this::isInterrupted);
                 }
             };
         } catch (RuntimeException e) {
 
-            // There is no Tetrad frame for the dialog to go on; the comparison to the truth stands.
-            TetradLogger.getInstance().log("Could not check the target graphs: " + e.getMessage());
+            // There is no Tetrad frame for the stop dialog to go on (a test, say); calculate here instead.
+            try {
+                calculate(type, unsettled, () -> false);
+            } catch (InterruptedException e1) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /**
+     * The work of {@link #recalculate(String, List)}; may be run off the event dispatch thread.
+     *
+     * @param stopped says whether the user has asked for the calculation to stop.
+     * @throws InterruptedException if the calculation was stopped; the display then says so.
+     */
+    private void calculate(String type, List<Graph> unsettled, java.util.function.BooleanSupplier stopped)
+            throws InterruptedException {
+        try {
+            if (!unsettled.isEmpty()) {
+                String choice = GraphComparisonUtils.comparisonTypeFromChecks(type, unsettled);
+                checkStopped(stopped);
+
+                if (choice != null && !GraphComparisonUtils.TRUTH.equals(choice)) {
+                    TetradLogger.getInstance().log("Comparing to " + choice + ", the target graph"
+                                                   + (this.comparison.getTargetGraphs().size() > 1 ? "s" : "")
+                                                   + " having been checked.");
+                    this.params.set("graphComparisonType", choice);
+                    onEdt(() -> markComparisonType(choice));
+                }
+            }
+
+            // The PAG conversion does not throw when its thread is interrupted; it returns early with a graph that
+            // is not the PAG. So the check afterward is what keeps a wrong comparison graph off the display.
+            Graph reference = getComparisonGraph(this.comparison.getReferenceGraph(), this.params);
+            checkStopped(stopped);
+
+            String text = tableTextWithHeader(reference);
+            checkStopped(stopped);
+
+            onEdt(() -> {
+                this.referenceGraph = reference;
+                this.area.setText(text);
+                this.area.setCaretPosition(0);
+                this.area.repaint();
+            });
+        } catch (InterruptedException e) {
+            showStopped();
+            throw e;
+        } catch (RuntimeException e) {
+            if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                showStopped();
+                throw new InterruptedException();
+            }
+
+            onEdt(() -> this.area.setText("The table could not be calculated: " + e.getMessage()));
+            throw e;
+        }
+    }
+
+    private static void checkStopped(java.util.function.BooleanSupplier stopped) throws InterruptedException {
+        if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException();
+        }
+    }
+
+    private void showStopped() {
+        onEdt(() -> this.area.setText("Calculation stopped.\n\nChoose an item from the \"Compare To...\" menu to "
+                                      + "calculate the table again.\nComparing to the truth does not need the PAG or "
+                                      + "CPDAG of the true graph."));
+    }
+
+    private static void onEdt(Runnable runnable) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            runnable.run();
+        } else {
+            SwingUtilities.invokeLater(runnable);
         }
     }
 
@@ -169,7 +239,14 @@ public class StatsListEditor extends JPanel {
     private void compareTo(String type) {
         this.params.set("graphComparisonType", type);
         this.comparison.setComparisonTypePending(false);
+        markComparisonType(type);
+        recalculate(type, new ArrayList<>());
+    }
 
+    /**
+     * Marks the type of graph compared to in the "Compare To..." menu. Must be called on the event dispatch thread.
+     */
+    private void markComparisonType(String type) {
         switch (type) {
             case GraphComparisonUtils.CPDAG -> {
                 this.compareMenu.setText("Compare to CPDAG...");
@@ -187,20 +264,6 @@ public class StatsListEditor extends JPanel {
                 this.truthItem.setSelected(true);
             }
         }
-
-        new WatchedProcess() {
-            @Override
-            public void watch() {
-                SwingUtilities.invokeLater(() -> {
-                    referenceGraph = getComparisonGraph(comparison.getReferenceGraph(), params);
-                    area.setText(tableTextWithHeader());
-                    area.moveCaretPosition(0);
-                    area.setSelectionStart(0);
-                    area.setSelectionEnd(0);
-                    area.repaint();
-                });
-            }
-        };
     }
 
     private void setup() {
@@ -218,10 +281,7 @@ public class StatsListEditor extends JPanel {
 
     private JComponent getTableDisplay() {
         this.area = new JTextArea();
-        this.area.setText(tableTextWithHeader());
-        this.area.moveCaretPosition(0);
-        this.area.setSelectionStart(0);
-        this.area.setSelectionEnd(0);
+        this.area.setText("Calculating...");
 
         this.area.setBorder(new EmptyBorder(5, 5, 5, 5));
 
@@ -238,7 +298,7 @@ public class StatsListEditor extends JPanel {
     }
 
     @NotNull
-    private String tableTextWithHeader() {
+    private String tableTextWithHeader(Graph referenceGraph) {
         java.util.List<Graph> targetGraphs = this.comparison.getTargetGraphs();
         java.util.List<String> targetNames = this.comparison.getTargetNames();
 
@@ -257,18 +317,18 @@ public class StatsListEditor extends JPanel {
 
         if (targetGraphs.size() == 1) {
             String table = statistics == null
-                    ? CompareTwoGraphs.getStatsListTable(trueDag, this.referenceGraph, targetGraphs.getFirst(),
+                    ? CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs.getFirst(),
                     this.dataModel, this.comparison.getElapsedTime())
-                    : CompareTwoGraphs.getStatsListTable(trueDag, this.referenceGraph, targetGraphs.getFirst(),
+                    : CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs.getFirst(),
                     this.dataModel, this.comparison.getElapsedTime(), statistics);
             return "True graph from " + this.comparison.getReferenceName() + "\nTarget graph from "
                    + targetNames.getFirst() + "\n\n" + table;
         }
 
         String table = statistics == null
-                ? CompareTwoGraphs.getStatsListTable(trueDag, this.referenceGraph, targetGraphs, targetNames,
+                ? CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs, targetNames,
                 this.dataModel, this.comparison.getElapsedTimes())
-                : CompareTwoGraphs.getStatsListTable(trueDag, this.referenceGraph, targetGraphs, targetNames,
+                : CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs, targetNames,
                 this.dataModel, this.comparison.getElapsedTimes(), statistics);
         return "True graph from " + this.comparison.getReferenceName() + "\nTarget graphs from "
                + String.join(", ", targetNames) + "\n\n" + table;
@@ -308,13 +368,9 @@ public class StatsListEditor extends JPanel {
 
         chooseStatistics.addActionListener(e -> {
             if (StatsListStatisticsChooser.show(this, this.params)) {
-                this.area.setText(tableTextWithHeader());
-                this.area.setCaretPosition(0);
-                this.area.repaint();
+                recalculate(this.params.getString("graphComparisonType"), new ArrayList<>());
             }
         });
-
-        this.referenceGraph = getComparisonGraph(this.comparison.getReferenceGraph(), this.params);
 
         switch (this.params.getString("graphComparisonType")) {
             case "CPDAG":

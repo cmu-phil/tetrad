@@ -265,6 +265,12 @@ public final class PagCache {
                 long currentPagSig = signatureOfPag(e.pag);
                 if (currentPagSig != e.pagSig) {
                     Graph rebuilt = computePag(g, knowledge, excludeSelectionBias, recursiveDepth);
+
+                    // See the note below; an interrupted rebuild is not synced into the cached PAG.
+                    if (Thread.currentThread().isInterrupted()) {
+                        return rebuilt;
+                    }
+
                     syncInPlace(e.pag, rebuilt);               // preserve identity
                     e.pagSig = signatureOfPag(e.pag);          // update sig after sync
                 }
@@ -274,6 +280,14 @@ public final class PagCache {
 
         // Miss or source changed: build fresh
         final Graph pag = computePag(g, knowledge, excludeSelectionBias, recursiveDepth);
+
+        // The final orientation rules stop early when the thread is interrupted and hand back a graph with circles
+        // left on it that is not the PAG. Such a graph is returned as before, but it must not be cached, or every
+        // later call for this source graph would get it. The interrupt flag is left set for the caller to see.
+        if (Thread.currentThread().isInterrupted()) {
+            return pag;
+        }
+
         synchronized (cache) {
             cache.put(g, new Entry(pag, srcSig, signatureOfPag(pag)));
             return pag;
