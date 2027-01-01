@@ -29,9 +29,9 @@ package edu.cmu.tetrad.algcomparison.graph;
 public final class GraphTypes {
 
     /**
-     * Constant <code>RANDOM_FOWARD_DAG="Random Foward DAG (Fixed Average Degree"{trunked}</code>
+     * Constant <code>RANDOM_FORWARD_DAG="Random Forward DAG (Fixed Average Degree"{trunked}</code>
      */
-    public static final String RANDOM_FOWARD_DAG = "Random Foward DAG (Fixed Average Degree)";
+    public static final String RANDOM_FORWARD_DAG = "Random Forward DAG (Fixed Average Degree)";
     /**
      * Constant <code>ERDOS_RENYI_DAG="Erdos-Renyi DAG (Fixed Edge Probability"{trunked}</code>
      */

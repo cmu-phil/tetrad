@@ -42,13 +42,13 @@ public class LegalCpdag implements Statistic {
     }
 
     /**
-     * Returns the abbreviation "CPDAG", representing a Legal CPDAG.
+     * Returns the abbreviation "CPDAG-Legal", representing a Legal CPDAG.
      *
-     * @return a string abbreviation "CPDAG"
+     * @return a string abbreviation "CPDAG-Legal"
      */
     @Override
     public String getAbbreviation() {
-        return "CPDAG";
+        return "CPDAG-Legal";
     }
 
     /**
@@ -58,7 +58,7 @@ public class LegalCpdag implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the estimated graph is Legal CPDAG, 0 if not";
+        return "1 if the estimated graph is a legal CPDAG, 0 if not";
     }
 
     /**

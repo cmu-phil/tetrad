@@ -51,7 +51,7 @@ public class NumCompatiblePotentiallyDirectedEdgeNonAncestors implements Statist
      */
     @Override
     public String getAbbreviation() {
-        return "#CPDENA";
+        return "PossDirect-Compatible-NotAncestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumCompatiblePotentiallyDirectedEdgeNonAncestors implements Statist
      */
     @Override
     public String getDescription() {
-        return "Number compatible PD X-->Y for which X is not an ancestor of Y in true";
+        return "Number of possibly direct edges X-->Y in the estimated PAG, compatible with the true PAG, where X "
+               + "is not an ancestor of Y in the true DAG (0 for a correct PAG)";
     }
 
     /**

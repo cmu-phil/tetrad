@@ -60,6 +60,7 @@ public final class SimulationUtils {
      *                       SimulationTypes.GENERAL_ADDITIVE_MODEL,
      *                       SimulationTypes.GENERAL_NOISE_SEM,
      *                       SimulationTypes.ADDITIVE_NOISE_SEM,
+     *                       SimulationTypes.ALGEBRAIC_NONLINEAR_SEM,
      *                       SimulationTypes.GENERAL_STRUCTURAL_EQUATION_MODEL,
      *                       SimulationTypes.LEE_AND_HASTIE,
      *                       SimulationTypes.CONDITIONAL_GAUSSIAN,
@@ -80,6 +81,7 @@ public final class SimulationUtils {
             case SimulationTypes.GENERAL_ADDITIVE_MODEL -> new GeneralAdditiveModel(randomGraph);
             case SimulationTypes.GENERAL_NOISE_SEM -> new GeneralNoiseSimulation(randomGraph);
             case SimulationTypes.ADDITIVE_NOISE_SEM -> new AdditiveNoiseSimulation(randomGraph);
+            case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM -> new AlgebraicNonlinearSemSimulation(randomGraph);
             case SimulationTypes.DESIGNED_EXPERIMENT -> new DesignedExperimentSimulation(randomGraph);
             case SimulationTypes.OBSERVATIONAL_STUDY -> new ObservationalStudySimulation(randomGraph);
             case SimulationTypes.GENERAL_STRUCTURAL_EQUATION_MODEL -> new GeneralSemSimulationSpecial1(randomGraph);

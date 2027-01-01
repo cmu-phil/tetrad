@@ -101,6 +101,9 @@ public class AlgorithmParameterPanel extends JPanel {
         this.mainPanel.add(createSettingsTextRow(algorithmRunner));
         this.mainPanel.add(Box.createVerticalStrut(10));
 
+        // The choice of which parameters to show, below, is followed by SelectedBoxParameters.searchParameters
+        // (Parameters for Selected in the Edit menu); a change to it here should be made there too.
+
         // Hard-coded parameter groups for Rfci-Bsc
         if (algorithm instanceof RfciBsc) {
             // Phase one: PAG and constraints candidates Searching

@@ -52,7 +52,7 @@ public class PagAdjacencyRecall implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "PAR";
+        return "Adj-Rec-PAG";
     }
 
     /**
@@ -62,7 +62,7 @@ public class PagAdjacencyRecall implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Adjacency Recall compared to true PAG";
+        return "Adjacency recall of the estimated graph against the true PAG";
     }
 
     /**

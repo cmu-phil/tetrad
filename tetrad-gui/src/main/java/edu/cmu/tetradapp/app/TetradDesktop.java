@@ -686,7 +686,10 @@ public final class TetradDesktop extends JPanel implements DesktopControllable,
                 defaultName, "tet",
                 JOptionUtils.centeringComp(), false, "Save Session As...",
                 sessionSaveLocation);
-        return file.getName();
+
+        // No file comes back when no session directory has been saved yet, as on a first run, or when the saved one
+        // cannot be reached, as with an unplugged drive. Tetrad must still start.
+        return file == null ? defaultName + "1.tet" : file.getName();
     }
 
     private Map<SessionEditor, JInternalFrame> getFramesMap() {

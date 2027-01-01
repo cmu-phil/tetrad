@@ -48,7 +48,7 @@ public class NumCorrectDDAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CDDA";
+        return "DefDirect-Ancestor-N";
     }
 
     /**
@@ -56,7 +56,8 @@ public class NumCorrectDDAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number definitely direct X-->Y where X~~>Y in true";
+        return "Number of definitely direct edges X-->Y in the estimated PAG where X is an ancestor of Y in the "
+               + "true DAG (all of them for a correct PAG)";
     }
 
     /**

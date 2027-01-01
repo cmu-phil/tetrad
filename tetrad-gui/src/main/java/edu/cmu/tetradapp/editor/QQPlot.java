@@ -24,6 +24,7 @@ import edu.cmu.tetrad.data.ContinuousVariable;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.graph.Node;
 import org.apache.commons.math3.distribution.NormalDistribution;
+import edu.cmu.tetrad.util.JOptionUtils;
 import edu.cmu.tetrad.util.TMath;
 
 import javax.swing.*;
@@ -100,7 +101,7 @@ class QQPlot {
                 break;
             }
             if (i == dataSet.getNumColumns() - 1) {
-                JOptionPane.showMessageDialog(new JFrame(), "You must have at least one continuous variable to construct a q-q plot!");
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "You must have at least one continuous variable to construct a q-q plot!");
                 throw new IllegalArgumentException("You must have at least one continuous variable to construct a q-q plot!");
             }
         }
@@ -114,7 +115,7 @@ class QQPlot {
         try {
             this.selectedVariable = (ContinuousVariable) selectedNode;
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(new JFrame(), "You cannot construct a q-q plot for a discrete variable!");
+            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "You cannot construct a q-q plot for a discrete variable!");
             throw new IllegalArgumentException("Only attempt to construct a q-q plot on a continuous variable!");
         }
 
@@ -218,7 +219,7 @@ class QQPlot {
                 }
             }
             if (columnIndex == -1) {
-                JOptionPane.showMessageDialog(new JFrame(), "You need at least one continuous variable for a q-q plot!");
+                JOptionPane.showMessageDialog(JOptionUtils.centeringComp(), "You need at least one continuous variable for a q-q plot!");
                 throw new IllegalArgumentException("You need at least one continuous variable for a q-q plot!");
             }
         }
@@ -236,7 +237,7 @@ class QQPlot {
         }
 
         if (m == 0) {
-            JOptionPane.showMessageDialog(new JFrame(),
+            JOptionPane.showMessageDialog(JOptionUtils.centeringComp(),
                     "The variable " + this.selectedVariable.getName() + " has no nonmissing values, so a q-q plot cannot be constructed for it.");
             throw new IllegalArgumentException("No nonmissing values for variable " + this.selectedVariable.getName());
         }

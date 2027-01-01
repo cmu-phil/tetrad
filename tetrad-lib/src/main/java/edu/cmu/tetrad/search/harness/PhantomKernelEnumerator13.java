@@ -788,7 +788,7 @@ public final class PhantomKernelEnumerator13 {
             gfci.setVerbose(false);
             // 2026-10-21: GraspFci now extends the re-selection StarFci, which is always
             // legality-gated (no setDoLegalityGating); the original gated/ungated template
-            // survives only as StarFciOriginal, off the interface.
+            // was kept for a time as StarFciOriginal and was removed in Tetrad 8.0.1.
             // StarFciCheckPag has no setRecursiveDepth or setTimeout (a hang stalls the
             // run).  Other branch knobs left at shipping defaults (false); toggles:
             gfci.setUsePossibleDsep(true);  // REQUIRED: without the pDsep pass, pairs whose only

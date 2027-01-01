@@ -62,7 +62,8 @@ public class AncestorPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X~~>Y in the estimated graph for which also X~~>Y in true graph";
+        return "Fraction of pairs with a directed path X~~>Y in the estimated graph (PAG, MAG, CPDAG or DAG) for "
+               + "which X is an ancestor of Y in the true DAG; each node counts as its own ancestor";
     }
 
     /**

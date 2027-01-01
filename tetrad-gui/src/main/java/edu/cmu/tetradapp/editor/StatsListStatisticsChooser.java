@@ -22,8 +22,10 @@ package edu.cmu.tetradapp.editor;
 
 import edu.cmu.tetrad.algcomparison.CompareTwoGraphs;
 import edu.cmu.tetrad.algcomparison.statistic.Statistic;
+import edu.cmu.tetrad.algcomparison.statistic.utils.StatisticRenames;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetrad.util.TetradLogger;
+import edu.cmu.tetradapp.util.WrappingTable;
 import org.reflections.Reflections;
 import org.reflections.scanners.Scanners;
 
@@ -59,6 +61,12 @@ public final class StatsListStatisticsChooser {
      * The parameter key under which the chosen statistic abbreviations are stored.
      */
     public static final String STATISTICS_KEY = "statsListStatistics";
+    /**
+     * Old abbreviation to current abbreviation, for statistics renamed after sessions may have stored a choice of
+     * them. Choices are stored by abbreviation, so without this a renamed statistic would silently drop out of a
+     * saved session's table. The table itself is kept with the statistics, in {@link StatisticRenames}.
+     */
+    private static final Map<String, String> RENAMED = StatisticRenames.RENAMED;
 
     /**
      * The statistic catalog, built once on first use.
@@ -151,6 +159,13 @@ public final class StatsListStatisticsChooser {
             }
         }
 
+        // A statistic renamed since the choice was stored stays selected, under its new abbreviation.
+        for (Map.Entry<String, String> renamed : RENAMED.entrySet()) {
+            if (chosen.contains(renamed.getKey())) {
+                chosen.add(renamed.getValue());
+            }
+        }
+
         List<Statistic> statistics = new ArrayList<>();
 
         for (Statistic statistic : catalog()) {
@@ -234,11 +249,13 @@ public final class StatsListStatisticsChooser {
             }
         };
 
-        JTable table = new JTable(tableModel);
+        // The name column is as wide as its longest name. The description column takes the rest of the width and wraps
+        // its text onto as many lines as it needs, so the whole of every description can be read at any dialog size.
+        WrappingTable table = new WrappingTable(tableModel, 2);
         table.setFillsViewportHeight(true);
         table.getColumnModel().getColumn(0).setMaxWidth(60);
-        table.getColumnModel().getColumn(1).setPreferredWidth(110);
-        table.getColumnModel().getColumn(2).setPreferredWidth(420);
+        int nameWidth = table.fitColumnToWidestCell(1);
+        table.getColumnModel().getColumn(2).setPreferredWidth(480);
 
         TableRowSorter<AbstractTableModel> sorter = new TableRowSorter<>(tableModel);
         table.setRowSorter(sorter);
@@ -315,14 +332,19 @@ public final class StatsListStatisticsChooser {
         panel.add(filterBox, BorderLayout.NORTH);
 
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(650, 450));
+        scroll.setPreferredSize(new Dimension(60 + nameWidth + 480
+                                              + scroll.getVerticalScrollBar().getPreferredSize().width + 4, 450));
         panel.add(scroll, BorderLayout.CENTER);
         panel.add(buttonBox, BorderLayout.SOUTH);
 
-        int result = JOptionPane.showConfirmDialog(parent, panel, "Choose Statistics to Display",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        // The same OK/Cancel dialog JOptionPane.showConfirmDialog gives, except that it can be resized.
+        JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+        JDialog dialog = pane.createDialog(parent, "Choose Statistics to Display");
+        dialog.setResizable(true);
+        dialog.setVisible(true);
+        dialog.dispose();
 
-        if (result != JOptionPane.OK_OPTION) {
+        if (!Integer.valueOf(JOptionPane.OK_OPTION).equals(pane.getValue())) {
             return false;
         }
 

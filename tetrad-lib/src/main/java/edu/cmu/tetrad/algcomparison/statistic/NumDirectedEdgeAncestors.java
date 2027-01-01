@@ -51,7 +51,7 @@ public class NumDirectedEdgeAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Anc";
+        return "Directed-Ancestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumDirectedEdgeAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which X~~>Y in true";
+        return "Number of directed edges X-->Y in the estimated PAG where X is an ancestor of Y in the true DAG "
+               + "(all of them for a correct PAG)";
     }
 
     /**

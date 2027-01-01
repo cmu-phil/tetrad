@@ -43,6 +43,7 @@ import edu.cmu.tetrad.util.Params;
 
 import java.io.Serial;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -51,8 +52,9 @@ import java.util.List;
  * This is an algcomparison wrapper around {@link edu.cmu.tetrad.search.BossTopK} /
  * {@link edu.cmu.tetrad.search.PermutationSearchTopK}. It runs the top-k BOSS search and returns the single
  * top-scoring graph (so it behaves like the ordinary BOSS wrapper for comparison purposes). As a side effect it
- * prints, to the console, each of the top permutations found (with its score), followed by each of their graphs. A
- * later revision may return multiple graphs for display in the interface.
+ * prints, to the console, each of the top permutations found (with its score), followed by each of their graphs.
+ * After a search the models kept are also available, best first, from {@link #getTopGraphs()},
+ * {@link #getTopScores()} and {@link #getTopOrders()}.
  * <p>
  * The number of models retained ({@code topK}), the split threshold ({@code splitDelta}), and the run cap
  * ({@code maxRuns}) are read from the parameters with sensible defaults. Note that with {@code splitDelta == 0} and
@@ -113,6 +115,38 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
     private Knowledge knowledge = new Knowledge();
 
     /**
+     * The graphs of the models kept by the last search, best first. Not saved with a session, so null in an algorithm
+     * read back from one until it is run again.
+     */
+    private transient List<Graph> topGraphs;
+
+    /**
+     * The scores of the models kept by the last search, in the same order.
+     */
+    private transient List<Double> topScores;
+
+    /**
+     * The variable orders of the models kept by the last search, in the same order.
+     */
+    private transient List<List<Node>> topOrders;
+
+    /**
+     * How many searches have kept their models since the models were last cleared. More than one means that the
+     * search was run on resamples, and the models held are those of whichever of them ran last.
+     */
+    private transient int searchesKept;
+
+    /**
+     * The number of hill-climb runs the last search made.
+     */
+    private transient int numRuns;
+
+    /**
+     * Whether the cap on runs cut the last search short.
+     */
+    private transient boolean stoppedByMaxRuns;
+
+    /**
      * Constructs a new BOSS-TopK algorithm.
      */
     public BossTopK() {
@@ -131,13 +165,124 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
     /**
      * {@inheritDoc}
      * <p>
+     * Runs the search and returns the top-scoring graph, as the other algorithms do. The models kept are then
+     * available from {@link #getTopGraphs()}, {@link #getTopScores()} and {@link #getTopOrders()}. With bootstrapping
+     * there are none to give: the search is run on each resample, and the models of one resample are not the models
+     * of the data.
+     */
+    @Override
+    public Graph search(DataModel dataModel, Parameters parameters) throws InterruptedException {
+        clearTopModels();
+
+        Graph graph = super.search(dataModel, parameters);
+
+        synchronized (this) {
+            if (this.searchesKept != 1) clearTopModels();
+        }
+
+        return graph;
+    }
+
+    /**
+     * Returns the graphs of the models kept by the last search, best first. The first is the graph the search
+     * returned. Each is a CPDAG or a DAG as the search was asked for. The list is empty before a search, after a
+     * search with bootstrapping, and in an algorithm read back from a saved session.
+     *
+     * @return the graphs, best first
+     */
+    public synchronized List<Graph> getTopGraphs() {
+        return this.topGraphs == null ? List.of() : Collections.unmodifiableList(this.topGraphs);
+    }
+
+    /**
+     * Returns the scores of the models kept by the last search, in the order of {@link #getTopGraphs()}. A higher
+     * score is better.
+     *
+     * @return the scores, best first
+     */
+    public synchronized List<Double> getTopScores() {
+        return this.topScores == null ? List.of() : Collections.unmodifiableList(this.topScores);
+    }
+
+    /**
+     * Returns the variable orders of the models kept by the last search, in the order of {@link #getTopGraphs()}.
+     * Each model's graph is the one the search builds from its order.
+     *
+     * @return the orders, best first
+     */
+    public synchronized List<List<Node>> getTopOrders() {
+        return this.topOrders == null ? List.of() : Collections.unmodifiableList(this.topOrders);
+    }
+
+    /**
+     * Returns the number of hill-climb runs the last search made: its starts, and one for each placement that was set
+     * aside and then searched from. With knowledge that puts every variable in a tier this is the sum over the
+     * tiers, and the cap on runs applies to each tier's search separately. It is 0 wherever {@link #getTopGraphs()}
+     * is empty.
+     *
+     * @return the number of runs
+     */
+    public synchronized int getNumRuns() {
+        return this.numRuns;
+    }
+
+    /**
+     * Returns whether the cap on runs, the maxRuns parameter, cut the last search short: true if a placement that
+     * was to be set aside was not searched from because of the cap. The models kept are then the best of those
+     * reached, not of all there are within the split delta. A search that used up its cap exactly, with nothing left
+     * set aside, was not cut short. It is false wherever {@link #getTopGraphs()} is empty.
+     *
+     * @return true if the cap left a placement unsearched
+     */
+    public synchronized boolean isStoppedByMaxRuns() {
+        return this.stoppedByMaxRuns;
+    }
+
+    private synchronized void clearTopModels() {
+        this.topGraphs = null;
+        this.topScores = null;
+        this.topOrders = null;
+        this.searchesKept = 0;
+        this.numRuns = 0;
+        this.stoppedByMaxRuns = false;
+    }
+
+    private synchronized void keepTopModels(PermutationSearchTopK permutationSearch) {
+        List<Node> variables = permutationSearch.getVariables();
+        List<Graph> graphs = new ArrayList<>();
+        List<Double> scores = new ArrayList<>();
+        List<List<Node>> orders = new ArrayList<>();
+
+        for (int i = 0; i < permutationSearch.getNumModels(); i++) {
+            graphs.add(permutationSearch.getModelGraph(i));
+            scores.add(permutationSearch.getModelScore(i));
+
+            List<Node> order = new ArrayList<>();
+            for (int index : permutationSearch.getModelPermutation(i)) order.add(variables.get(index));
+            orders.add(Collections.unmodifiableList(order));
+        }
+
+        this.topGraphs = graphs;
+        this.topScores = scores;
+        this.topOrders = orders;
+        this.numRuns = permutationSearch.getNumRuns();
+        this.stoppedByMaxRuns = permutationSearch.isStoppedByMaxRuns();
+        this.searchesKept++;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
      * Runs the BOSS-TopK algorithm, returning the top-scoring graph and printing the top permutations and their graphs
      * to the console.
      */
     @Override
     protected Graph runSearch(DataModel dataModel, Parameters parameters) {
         long seed = parameters.getLong(Params.SEED);
-        parameters.set(Params.NUM_THREADS, 4);
+
+        // The number of threads is the user's to set. From 2024-2-25 to 2026-11-25 a line here set it to 4 on every
+        // run, in the parameters themselves, so that whatever was asked for was ignored and the parameter read 4
+        // afterward.
 
         if (parameters.getInt(Params.TIME_LAG) > 0) {
             if (!(dataModel instanceof DataSet dataSet)) {
@@ -165,6 +310,7 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
         int maxRuns = parameters.getInt(MAX_RUNS, 10000);
         boolean dedupByCpdag = parameters.getBoolean(DEDUP_BY_CPDAG, true);
         boolean optimalAcrossBranches = parameters.getBoolean(OPTIMAL_ACROSS_BRANCHES, false);
+        boolean deferTies = parameters.getBoolean(Params.SPLIT_DEFER_TIES);
 
         edu.cmu.tetrad.search.BossTopK boss = new edu.cmu.tetrad.search.BossTopK(myScore);
 
@@ -178,6 +324,7 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
         permutationSearch.setMaxRuns(maxRuns);
         permutationSearch.setDedupByCpdag(dedupByCpdag);
         permutationSearch.setOptimalAcrossBranches(optimalAcrossBranches);
+        permutationSearch.setDeferTies(deferTies);
         permutationSearch.setKnowledge(this.knowledge);
         permutationSearch.setSeed(seed);
         permutationSearch.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
@@ -188,6 +335,7 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
             LogUtilsSearch.stampWithBic(graph, dataModel);
 
             printTopModels(permutationSearch);
+            keepTopModels(permutationSearch);
 
             return graph;
         } catch (InterruptedException e) {
@@ -208,7 +356,13 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
         System.out.println("==================== BOSS-TopK: top models ====================");
         System.out.println("Requested k = " + permutationSearch.getK()
                 + ", split delta = " + permutationSearch.getDelta()
-                + ", models found = " + n);
+                + ", models found = " + n
+                + ", runs made = " + permutationSearch.getNumRuns());
+
+        if (permutationSearch.isStoppedByMaxRuns()) {
+            System.out.println("The cap on runs (maxRuns) stopped the search with placements still set aside, so "
+                    + "these are the best models of those reached.");
+        }
 
         System.out.println();
         System.out.println("---- Top permutations (best first) ----");
@@ -295,6 +449,7 @@ public class BossTopK extends AbstractBootstrapAlgorithm implements Algorithm, T
         // Top-k specific parameters.
         params.add(TOP_K);
         params.add(SPLIT_DELTA);
+        params.add(Params.SPLIT_DEFER_TIES);
         params.add(MAX_RUNS);
         params.add(DEDUP_BY_CPDAG);
         params.add(OPTIMAL_ACROSS_BRANCHES);

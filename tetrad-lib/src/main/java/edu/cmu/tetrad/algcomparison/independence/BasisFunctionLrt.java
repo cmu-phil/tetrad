@@ -97,6 +97,7 @@ public class BasisFunctionLrt implements IndependenceWrapper {
                 MissingDataUtils.fromParameters(parameters));
         test.setAlpha(parameters.getDouble(Params.ALPHA));
         test.setEffectiveSampleSize(parameters.getInt(Params.EFFECTIVE_SAMPLE_SIZE));
+        test.setDoOneEquationOnly(parameters.getBoolean(Params.DO_ONE_EQUATION_ONLY));
         return test;
     }
 
@@ -125,6 +126,7 @@ public class BasisFunctionLrt implements IndependenceWrapper {
         parameters.add(Params.ALPHA);
         parameters.add(Params.TRUNCATION_LIMIT);
         parameters.add(Params.ADAPTIVE_BASIS_SELECTION);
+        parameters.add(Params.DO_ONE_EQUATION_ONLY);
         parameters.add(Params.EFFECTIVE_SAMPLE_SIZE);
         parameters.add(Params.MISSING_DATA_POLICY);
         parameters.add(Params.MISSING_ESS_MODE);

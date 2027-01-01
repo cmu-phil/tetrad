@@ -50,6 +50,10 @@ import java.util.List;
  *
  * @author josephramsey
  * @see edu.cmu.tetrad.search.Gmas
+ *
+ * @deprecated As of 8.0.1. Too slow beyond small models and not in use. The class is kept, with its annotation, so
+ * that saved sessions that used it still load; being deprecated, it is no longer offered in the interface. For a
+ * test-free search of the same kind see {@link BossMagDescent}.
  */
 @edu.cmu.tetrad.annotation.Algorithm(
         name = "GMAS",
@@ -58,6 +62,7 @@ import java.util.List;
 )
 @Bootstrapping
 @Experimental
+@Deprecated(since = "8.0.1", forRemoval = false)
 public class Gmas extends AbstractBootstrapAlgorithm implements Algorithm, TakesScoreWrapper, AcceptsKnowledge,
         ReturnsBootstrapGraphs, TakesCovarianceMatrix, LatentStructureAlgorithm {
 

@@ -53,7 +53,7 @@ public class MagDgScore implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "MagDgScore";
+        return "MAG-Score-DG";
     }
 
     /**
@@ -61,7 +61,7 @@ public class MagDgScore implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "MAG DG BIC score for the Zhang MAG in the given PAG.";
+        return "Degenerate Gaussian BIC score of the Zhang MAG of the estimated PAG";
     }
 
     /**

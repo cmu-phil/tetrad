@@ -50,7 +50,7 @@ public class NumBidirectedEdgesEst implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y";
+        return "Bidir-N";
     }
 
     /**
@@ -58,7 +58,7 @@ public class NumBidirectedEdgesEst implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of <-> edges in estimated";
+        return "Number of bidirected edges X<->Y in the estimated PAG or MAG";
     }
 
     /**

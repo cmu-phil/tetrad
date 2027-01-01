@@ -483,8 +483,8 @@ class RandomGraphEditor extends JPanel {
         return this.parameters.getBoolean("graphRandomForward", true);
     }
 
-    private void setRandomForward(boolean randomFoward) {
-        this.parameters.set("graphRandomFoward", randomFoward);
+    private void setRandomForward(boolean randomForward) {
+        this.parameters.set("graphRandomForward", randomForward);
     }
 
 //    /**
@@ -520,6 +520,15 @@ class RandomGraphEditor extends JPanel {
      */
     public int getNumNodes() {
         return getNumMeasuredNodes() + getNumLatents();
+    }
+
+    /**
+     * Shows the numbers of measured and latent nodes as they now stand in the parameters. The DAG tab and the Scale
+     * Free tab edit the same two numbers, so each is brought up to date when it is shown.
+     */
+    public void refreshNodeCounts() {
+        this.numNodesField.setValue(getNumMeasuredNodes());
+        this.numLatentsField.setValue(getNumLatents());
     }
 
     private int getNumMeasuredNodes() {

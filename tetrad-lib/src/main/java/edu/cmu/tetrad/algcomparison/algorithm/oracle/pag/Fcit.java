@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////
+/// ////////////////////////////////////////////////////////////////////////////
 // For information as to what this class does, see the Javadoc, below.       //
 //                                                                           //
 // Copyright (C) 2025 by Joseph Ramsey, Peter Spirtes, Clark Glymour,        //
@@ -164,10 +164,10 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         // BOSS's own: with an m-separation oracle, the BES step is what guarantees that the CPDAG of the true DAG
         // is returned, so warn if it has been turned off rather than refuse the run.
         if (test instanceof MsepTest && parameters.getInt(Params.FCIT_STARTS_WITH) == 1
-            && !parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE)) {
+                && !parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE)) {
             TetradLogger.getInstance().log("FCIT with a d-separation oracle and a BOSS start: the BES step is off, "
-                                           + "so BOSS is not guaranteed to return the CPDAG of the true DAG; turn "
-                                           + "useBes on for an exact oracle run.");
+                    + "so BOSS is not guaranteed to return the CPDAG of the true DAG; turn "
+                    + "useBes on for an exact oracle run.");
         }
 
         // Tier-0 optimization (output-identical): the sweep retests the same (x, y, S) across the two proposal views,
@@ -179,7 +179,7 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         // run self-consistent, but not a no-op. If that is not wanted, drop the wrap for those tests.
         test = new CachedIndependenceQueries(test);
 
-        edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations fcit = new edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations(test, score);
+        edu.cmu.tetrad.search.Fcit fcit = new edu.cmu.tetrad.search.Fcit(test, score);
 
         // BOSS
         fcit.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
@@ -199,8 +199,13 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
 //        fcit.setCompletionPolicy(edu.cmu.tetrad.search.Fcit.CompletionPolicy.OFF);  // or POOL_ONLY
 
         fcit.setUseMarkFlipEscalation(true);
-        // The warrant for the result, a three-way choice (the saturating step is not a separate switch: it runs
-        // exactly when neither gate is on). 1 = Guarantee I-map, 2 = No score drop, 3 = Saturating step.
+
+        fcit.setImapRecursiveBlockingSeparators(false);
+
+        // The warrant for the result, a three-way choice: 1 = Guarantee I-map, 2 = Score step (each removal must
+        // strictly raise the RICF BIC; the setter keeps its historical name), 3 = Neither. Options 1 and 2 never
+        // run the saturating step; under option 3 it runs iff useSaturatingStep is on (the default). Option 3
+        // with the step off has no correctness warrant; it is there to measure what the step contributes.
         int correctness = parameters.getInt(Params.FCIT_CORRECTNESS);
         if (correctness == 1) {
             fcit.setRequireImapStates(true);
@@ -209,10 +214,10 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
             fcit.setRequireNoScoreDrop(true);
             fcit.setUseSaturatingStep(false);
         } else if (correctness == 3) {
-            fcit.setUseSaturatingStep(true);
+            fcit.setUseSaturatingStep(parameters.getBoolean(Params.USE_SATURATING_STEP));
         } else {
             throw new IllegalArgumentException("Unknown FCIT correctness option: " + correctness
-                    + " (1 = Guarantee I-map, 2 = No score drop, 3 = Saturating step).");
+                    + " (1 = Guarantee I-map, 2 = Score step, 3 = Neither).");
         }
         fcit.setImapAlpha(parameters.getDouble(Params.IMAP_ALPHA));
 
@@ -228,13 +233,13 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         fcit.setGraspUseRaskuttiUhler(parameters.getBoolean(Params.GRASP_USE_RASKUTTI_UHLER));
 
         if (parameters.getInt(Params.FCIT_STARTS_WITH) == 1) {
-            fcit.setStartWith(edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations.START_WITH.BOSS);
+            fcit.setStartWith(edu.cmu.tetrad.search.Fcit.START_WITH.BOSS);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 2) {
-            fcit.setStartWith(edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations.START_WITH.GRASP);
+            fcit.setStartWith(edu.cmu.tetrad.search.Fcit.START_WITH.GRASP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 3) {
-            fcit.setStartWith(edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations.START_WITH.SP);
+            fcit.setStartWith(edu.cmu.tetrad.search.Fcit.START_WITH.SP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 4) {
-            fcit.setStartWith(edu.cmu.tetrad.search.FcitKeepKnowledgeOrientations.START_WITH.COMPLETE_GRAPH);
+            fcit.setStartWith(edu.cmu.tetrad.search.Fcit.START_WITH.COMPLETE_GRAPH);
         } else {
             throw new IllegalArgumentException("Unknown start with option: " + parameters.getInt(Params.FCIT_STARTS_WITH));
         }
@@ -261,9 +266,14 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         // B no longer applies -- missed separators fall through to the completion layer, which is slower, so an
         // over-aggressive cap can be a net loss. Measure.
         //
-//         fcit.setSweepNfMaxSize(3);        // default -1 (unlimited)
-//         fcit.setSweepAddMaxSize(2);       // default -1 (unlimited)
-//         fcit.setSweepRemoveMaxSize(-1);   // default -1 (unlimited)
+        // The not-followed cap and the mark-flip cap below are the two knobs read from Parameters, and the two
+        // offered in the settings, for trying capped configurations. Their defaults (-1, unlimited; and 16, Fcit's
+        // own default) are the uncapped search, so a session that never set them runs exactly as before.
+        fcit.setSweepNfMaxSize(parameters.getInt(Params.FCIT_SWEEP_NF_MAX_SIZE));
+        fcit.setMaxMarkFlips(parameters.getInt(Params.FCIT_MAX_MARK_FLIPS));
+        fcit.setTrianglesOnly(parameters.getBoolean(Params.FCIT_TRIANGLES_ONLY));
+//        fcit.setSweepAddMaxSize(2);       // default -1 (unlimited)
+//        fcit.setSweepRemoveMaxSize(2);   // default -1 (unlimited)
 
         // --- Second proposal view ---------------------------------------------------------------------------
         //
@@ -355,7 +365,8 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         // General
         fcit.setVerbose(parameters.getBoolean(Params.VERBOSE));
         fcit.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-        fcit.setKnowledge(this.knowledge);
+        fcit.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         return fcit.search();
     }
@@ -395,10 +406,12 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
     /**
      * Retrieves the list of parameters used by the algorithm.
      *
-     * <p>The thoroughness knobs of {@link #runSearch} are intentionally absent: each of them changes what the
+     * <p>Most thoroughness knobs of {@link #runSearch} are intentionally absent: each of them changes what the
      * algorithm is guaranteed to find, which is a decision that belongs in code next to its justification rather than
      * in a settings dialog. To expose one, add a {@link Params} constant, a description in the parameter properties
-     * file, a line here, and a {@code parameters.get...} call in place of the commented setter.</p>
+     * file, a line here, and a {@code parameters.get...} call in place of the commented setter. Two of them are
+     * exposed this way, {@link Params#FCIT_SWEEP_NF_MAX_SIZE} and {@link Params#FCIT_MAX_MARK_FLIPS}; their
+     * defaults are the uncapped search, and any other value is outside the certified configuration.</p>
      *
      * @return The list of parameters used by the algorithm.
      */
@@ -423,13 +436,18 @@ public class Fcit extends AbstractBootstrapAlgorithm implements Algorithm, Takes
         params.add(Params.RECURSIVE_DEPTH);
         params.add(Params.EXCLUDE_SELECTION_BIAS);
         params.add(Params.TEST_TIMEOUT);
+        params.add(Params.FCIT_SWEEP_NF_MAX_SIZE);
+        params.add(Params.FCIT_MAX_MARK_FLIPS);
+        params.add(Params.FCIT_TRIANGLES_ONLY);
         params.add(Params.FCIT_CORRECTNESS);
+        params.add(Params.USE_SATURATING_STEP);
         params.add(Params.IMAP_ALPHA);
 
         // General
         params.add(Params.TIME_LAG);
         params.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 

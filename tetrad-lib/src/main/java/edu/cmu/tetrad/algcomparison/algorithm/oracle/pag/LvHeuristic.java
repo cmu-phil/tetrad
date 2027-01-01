@@ -149,7 +149,8 @@ public class LvHeuristic extends AbstractBootstrapAlgorithm implements Algorithm
         // General
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         try {
             return search.search();
@@ -211,6 +212,7 @@ public class LvHeuristic extends AbstractBootstrapAlgorithm implements Algorithm
         // General
         params.add(Params.EXCLUDE_SELECTION_BIAS);
         params.add(Params.TIME_LAG);
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
 
         return params;

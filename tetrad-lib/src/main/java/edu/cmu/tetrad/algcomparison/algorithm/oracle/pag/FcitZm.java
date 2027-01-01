@@ -157,7 +157,7 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         }
 
         test = new CachedIndependenceQueries(test);
-        edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations search = new edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations(test, score);
+        edu.cmu.tetrad.search.FcitZm search = new edu.cmu.tetrad.search.FcitZm(test, score);
 
         // BOSS
         search.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
@@ -173,22 +173,23 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         search.setTimeout(parameters.getLong(Params.TEST_TIMEOUT));
         search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
         // The warrant for the result, the three-way choice shared with FCIT and the *-FCI family: 1 = Guarantee
-        // I-map, 2 = Score step, 3 = Saturating step. The saturating pass runs exactly when neither gate is on.
+        // I-map, 2 = Score step, 3 = Neither. The saturating pass runs iff neither gate is on and
+        // useSaturatingStep is on.
         search.setCorrectnessOption(parameters.getInt(Params.FCIT_CORRECTNESS),
-                parameters.getDouble(Params.IMAP_ALPHA));
+                parameters.getDouble(Params.IMAP_ALPHA), parameters.getBoolean(Params.USE_SATURATING_STEP));
 
         search.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
 
         search.setGraspUseRaskuttiUhler(parameters.getBoolean(Params.GRASP_USE_RASKUTTI_UHLER));
 
         if (parameters.getInt(Params.FCIT_STARTS_WITH) == 1) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.BOSS);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.BOSS);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 2) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.GRASP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.GRASP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 3) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.SP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.SP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 4) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitZmKeepKnowledgeOrientations.START_WITH.COMPLETE_GRAPH);
+            search.setStartWith(edu.cmu.tetrad.search.FcitZm.START_WITH.COMPLETE_GRAPH);
         } else {
             throw new IllegalArgumentException("Unknown start with option: " + parameters.getInt(Params.FCIT_STARTS_WITH));
         }
@@ -196,7 +197,8 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         // General
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         return search.search();
     }
@@ -259,6 +261,7 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         params.add(Params.RECURSIVE_DEPTH);
         params.add(Params.EXCLUDE_SELECTION_BIAS);
         params.add(Params.FCIT_CORRECTNESS);
+        params.add(Params.USE_SATURATING_STEP);
         params.add(Params.IMAP_ALPHA);
         params.add(Params.TEST_TIMEOUT);
 
@@ -266,6 +269,7 @@ public class FcitZm extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         params.add(Params.TIME_LAG);
         params.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 

@@ -51,7 +51,7 @@ public class NumColoredDD implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Colored-DD";
+        return "DefDirect-N";
     }
 
     /**
@@ -59,7 +59,7 @@ public class NumColoredDD implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X-->Y in est where colored DD in Est";
+        return "Number of directed edges X-->Y in the estimated PAG marked definitely direct";
     }
 
     /**

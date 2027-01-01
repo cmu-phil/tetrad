@@ -36,6 +36,7 @@ import edu.cmu.tetrad.search.score.MagRicfBicScorer;
 import edu.cmu.tetrad.util.TetradLogger;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -56,12 +57,26 @@ import java.util.Set;
  * <li><b>Guarantee I-map.</b> {@link #setRequireImapStates(boolean)}. A candidate passes iff every nonadjacent
  * pair of its Zhang MAG that is not already uncertified in the committed state has a test-confirmed separator at
  * {@link #setImapAlpha(double) imapAlpha}: a known separator that m-separates the pair in the MAG, or failing
- * that, the recursive-blocking separator in the MAG, tested once and cached if independent. Pairs uncertified in
- * the committed state are exempt, so a violation that predates the move cannot veto every later move. PROVED:
- * with it, every committed state asserts no independence the test has not confirmed. CONJECTURED, not proved:
- * that the gated search never stalls short of the true PAG (the generalized-Meek-for-projections conjecture,
- * exhaustively supported at five and six observed variables, open in general). OBSERVED on data (2026-10-21):
- * with imapAlpha equal to the removal alpha the gate reduced accuracy, each false "dependent" vetoing a correct
+ * that, the recursive-blocking separator in the MAG, tested once and cached if independent. If recursive
+ * blocking returns none, or always when {@link #setRecursiveBlockingSeparators(boolean)} is false, the pair's
+ * ancestors in the MAG are used, pruned to an inclusion-minimal separator; they m-separate every nonadjacent
+ * pair of a MAG (Richardson and Spirtes 2002), so a miss by recursive blocking is no longer a veto. Pairs
+ * uncertified in the committed state are exempt, so a violation that predates the move cannot veto every later
+ * move. PROVED: with it, every nonadjacent pair of every committed
+ * state, exempt pairs aside, has one m-separator the test has confirmed. That one confirmed separator per pair
+ * makes the state an I-map of the test is a further step: PROVED under an oracle when the separator is the
+ * pair's whole ancestor set (pairwise and global Markov coincide for maximal ancestral graphs and compositional
+ * graphoids; Sadeghi and Lauritzen 2014); CHECKED exhaustively through five observed variables under an oracle
+ * for an arbitrary separator per pair, which covers every separator this gate tests, not proved; NOT
+ * implied on data, where the test's verdicts need not form a compositional graphoid. CONJECTURED, not proved:
+ * that from every I-map state other than the true PAG some single removal admits an I-map orientation of the
+ * reduced skeleton (the weak form of the generalized Meek conjecture for projections, exhaustively supported at
+ * five and six observed variables, open in general). Even granting it, the gated search can stall short of the
+ * true PAG, for two reasons. The gate tries the orientations its recorded separators induce, not every
+ * orientation. And the conjecture promises some removal, not each one: with truth 3-&gt;0, 3-&gt;1, 0-&gt;2,
+ * 1-&gt;4, 0&lt;-&gt;4, 1&lt;-&gt;2 and the I-map state that adds 0-1 and 2-4, removing 2-4 first leaves a
+ * skeleton with no I-map at all, though {0, 1} separates the pair; removing 0-1 first does not.
+ * OBSERVED on data (2026-10-21): with imapAlpha equal to the removal alpha the gate reduced accuracy, each false "dependent" vetoing a correct
  * move; the smaller default imapAlpha is the response.</li>
  * <li><b>Score step.</b> {@link #setUseScoreStep(boolean)} with {@link #setGateScore(Score)}. The candidate's
  * Zhang MAG is scored by RICF BIC and passes iff its score exceeds the committed score by more than
@@ -70,9 +85,13 @@ import java.util.Set;
  * on 2026-11-08 over FCIT's earlier non-decreasing rule so that all three searches agree. Linear-Gaussian only:
  * a {@link SemBicScore} on a covariance matrix with zero structure prior is required, so that the DAG and MAG
  * scores are on one scale.</li>
- * <li><b>Saturating step.</b> Neither gate; the search runs its own joint-removal step for pairs that have a
- * separator but no legal single removal. Not a gate, so not implemented here; {@link #applyOption} returns
- * whether the caller should turn its saturating step on, which is exactly when neither gate is on.</li>
+ * <li><b>Neither.</b> No gate. Whether the search then runs its saturating step (its own joint-removal step for
+ * pairs that have a separator but no legal single removal) is a separate switch, {@code useSaturatingStep} in
+ * the wrappers, consulted only under this option; options 1 and 2 never run the step. The step is not a gate, so
+ * it is not implemented here; {@link #applyOption} returns whether the caller may run it, which is exactly when
+ * neither gate is on. With the step on this is the configuration proved correct in the oracle; with it off the
+ * search has no correctness warrant at all, and is there to measure how often the single-edge fixpoint alone
+ * misses the true PAG.</li>
  * </ol>
  *
  * <p><b>Seeds.</b> The I-map check trusts a separator recorded in the trial sepset map unless the pair is a
@@ -81,6 +100,13 @@ import java.util.Set;
  * map seeded from the start DAG, in which refuted seeds are marked (the *-FCI family), and an empty map, in
  * which only test-confirmed seeds are entered as known separators (FCIT). The two styles give the same
  * verdicts.
+ *
+ * <p><b>The Markov-check gate.</b> A third gate, outside the three-way choice and off by default:
+ * {@link #setUseMarkovCheckGate(boolean)}. A candidate passes iff the Markov checker's statistics for its implied
+ * independencies are no worse than the rule of {@link MarkovCheckGate} allows, given the committed state's. It is
+ * evaluated after the I-map gate and before the score step, and needs the candidate PAG, so a search that turns
+ * it on calls {@link #accepts(Graph, Graph, SepsetMap, String)}. See {@link MarkovCheckGate} for what it does and
+ * does not establish.
  *
  * <p><b>Protocol.</b> Call {@link #beginRun(Graph, SepsetMap)} once the start PAG and its sepset map exist and
  * all seeds are declared; call {@link #accepts(Graph, SepsetMap, String)} on each candidate after the search's
@@ -107,6 +133,7 @@ public final class CorrectnessGates {
     private final Set<Set<Node>> refutedSeeds = new HashSet<>();
     private Set<Set<Node>> baselineUncertified = new HashSet<>();
     private int imapCandidates = 0, imapVetoes = 0, imapTests = 0, imapIndeterminate = 0;
+    private boolean recursiveBlockingSeparators = true;
 
     // ---- Score step ----
     private boolean useScoreStep = false;
@@ -116,6 +143,10 @@ public final class CorrectnessGates {
     private boolean tiesAccepted = false;
     private int scoreAccepted = 0, scoreRejected = 0, scoreUnavailable = 0;
 
+    // ---- Markov-check gate ----
+    private boolean useMarkovCheckGate = false;
+    private final MarkovCheckGate markovCheckGate;
+
     /**
      * Constructs the gates for a search using the given independence test.
      *
@@ -124,17 +155,19 @@ public final class CorrectnessGates {
     public CorrectnessGates(IndependenceTest test) {
         if (test == null) throw new NullPointerException("Test is null");
         this.test = test;
+        this.markovCheckGate = new MarkovCheckGate(test);
     }
 
     // ---- configuration ----
 
     /**
-     * Applies one of the three correctness options and reports whether the caller's saturating step should run.
+     * Applies one of the three correctness options and reports whether the caller's saturating step may run.
      *
-     * @param option    1 = Guarantee I-map, 2 = Score step, 3 = Saturating step.
+     * @param option    1 = Guarantee I-map, 2 = Score step, 3 = Neither.
      * @param score     the SEM BIC score of the data, consulted only for option 2 (may be null otherwise).
      * @param imapAlpha the I-map gate alpha, consulted only for option 1.
-     * @return true iff the saturating step should be on, which is exactly option 3.
+     * @return true iff the saturating step may be on, which is exactly option 3; the caller then consults its
+     * own saturating-step switch.
      * @throws IllegalArgumentException if the option is unknown, or option 2 is chosen with a score the score step
      *                                  cannot use (which includes every non-continuous data type).
      */
@@ -158,7 +191,7 @@ public final class CorrectnessGates {
                 return true;
             }
             default -> throw new IllegalArgumentException("Unknown correctness option: " + option
-                                                          + " (1 = Guarantee I-map, 2 = Score step, 3 = Saturating step).");
+                                                          + " (1 = Guarantee I-map, 2 = Score step, 3 = Neither).");
         }
     }
 
@@ -169,6 +202,37 @@ public final class CorrectnessGates {
      */
     public void setVerbose(boolean verbose) {
         this.verbose = verbose;
+        this.markovCheckGate.setVerbose(verbose);
+    }
+
+    /**
+     * Turns the Markov-check gate on or off. It is independent of the three-way choice of
+     * {@link #applyOption(int, Score, double)} and can be combined with either of its gates.
+     *
+     * @param useMarkovCheckGate whether the Markov-check gate is on. Default false.
+     * @see MarkovCheckGate
+     */
+    public void setUseMarkovCheckGate(boolean useMarkovCheckGate) {
+        this.useMarkovCheckGate = useMarkovCheckGate;
+    }
+
+    /**
+     * Reports whether the Markov-check gate is on.
+     *
+     * @return whether the Markov-check gate is on.
+     */
+    public boolean useMarkovCheckGate() {
+        return useMarkovCheckGate;
+    }
+
+    /**
+     * Returns the Markov-check gate, for setting its threshold and reading its summaries. It is consulted only
+     * while {@link #setUseMarkovCheckGate(boolean)} is on.
+     *
+     * @return the Markov-check gate; never null.
+     */
+    public MarkovCheckGate markovCheckGate() {
+        return markovCheckGate;
     }
 
     /**
@@ -202,6 +266,21 @@ public final class CorrectnessGates {
     }
 
     /**
+     * Sets how the I-map gate picks the separator it tests for a pair with no usable known separator. True (the
+     * default, and the behavior before this option existed) uses the separator recursive blocking returns, with
+     * the pair's pruned ancestor set as the fallback when it returns none. That search is unbounded here and was
+     * measured at seconds per pair on 20-variable MAGs. False skips it and always uses the pair's ancestors in
+     * the candidate MAG, pruned in name order to an inclusion-minimal separator: always available in a MAG,
+     * deterministic, and about a millisecond. The two can test different separators, so on data they can give
+     * different verdicts.
+     *
+     * @param recursiveBlockingSeparators false to use the pruned ancestor set only. Default true.
+     */
+    public void setRecursiveBlockingSeparators(boolean recursiveBlockingSeparators) {
+        this.recursiveBlockingSeparators = recursiveBlockingSeparators;
+    }
+
+    /**
      * Returns the significance level of the I-map gate's tests.
      *
      * @return the I-map gate alpha.
@@ -230,12 +309,12 @@ public final class CorrectnessGates {
     }
 
     /**
-     * Reports whether either gate is on; when neither is, the saturating step runs.
+     * Reports whether any gate is on; when none is, the saturating step runs if its switch is on.
      *
-     * @return whether either gate is on.
+     * @return whether any gate is on.
      */
     public boolean anyGateOn() {
-        return requireImapStates || useScoreStep;
+        return requireImapStates || useScoreStep || useMarkovCheckGate;
     }
 
     /**
@@ -300,6 +379,7 @@ public final class CorrectnessGates {
         tiesAccepted = false;
         magScorer = null;
         currentScore = Double.NaN;
+        markovCheckGate.reset();
     }
 
     /**
@@ -377,6 +457,10 @@ public final class CorrectnessGates {
         if (requireImapStates) {
             refreshBaseline(startPag, committedMap);
         }
+
+        if (useMarkovCheckGate) {
+            markovCheckGate.begin(startPag);
+        }
     }
 
     /**
@@ -392,8 +476,35 @@ public final class CorrectnessGates {
      * @throws InterruptedException if interrupted.
      */
     public boolean accepts(Graph mag, SepsetMap trialMap, String what) throws InterruptedException {
+        return accepts(null, mag, trialMap, what);
+    }
+
+    /**
+     * As {@link #accepts(Graph, SepsetMap, String)}, with the candidate PAG itself, which the Markov-check gate
+     * judges: the Markov checker would be run on the PAG, and its facts depend on the graph as given. The
+     * Markov-check gate is evaluated after the I-map gate and before the score step, since the score step records
+     * an accepted candidate's score as committed.
+     *
+     * @param pag      the candidate PAG; if null, the Markov-check gate judges the MAG.
+     * @param mag      the candidate's Zhang MAG, or null if it has none.
+     * @param trialMap the trial sepset map, holding the candidate's separators.
+     * @param what     a description of the move, for logging.
+     * @return true iff the candidate passes every gate that is on.
+     * @throws InterruptedException if interrupted.
+     */
+    public boolean accepts(Graph pag, Graph mag, SepsetMap trialMap, String what) throws InterruptedException {
         if (requireImapStates && !isImapOfTest(mag, trialMap, what)) return false;
-        if (useScoreStep && !scoreAccepts(mag, what)) return false;
+
+        if (useMarkovCheckGate) {
+            Graph judged = pag != null ? pag : mag;
+            if (judged == null || !markovCheckGate.accepts(judged, what)) return false;
+        }
+
+        if (useScoreStep && !scoreAccepts(mag, what)) {
+            markovCheckGate.discardPending();
+            return false;
+        }
+
         return true;
     }
 
@@ -406,6 +517,7 @@ public final class CorrectnessGates {
      */
     public void committed(Graph committedPag, SepsetMap committedMap) throws InterruptedException {
         if (requireImapStates) refreshBaseline(committedPag, committedMap);
+        if (useMarkovCheckGate) markovCheckGate.committed(committedPag);
     }
 
     /**
@@ -417,6 +529,7 @@ public final class CorrectnessGates {
         StringBuilder sb = new StringBuilder();
         if (requireImapStates) sb.append(", I-map gate at imapAlpha = ").append(imapAlpha);
         if (useScoreStep) sb.append(", RICF-BIC score step, c = ").append(penaltyDiscount());
+        if (useMarkovCheckGate) sb.append(", ").append(markovCheckGate.describe());
         return sb.toString();
     }
 
@@ -446,6 +559,9 @@ public final class CorrectnessGates {
             TetradLogger.getInstance().log(prefix + " score step summary (c = " + penaltyDiscount()
                     + "): legal candidates accepted = " + scoreAccepted + ", rejected = " + scoreRejected
                     + ", unscorable = " + scoreUnavailable + "; final MAG score = " + currentScore + ".");
+        }
+        if (useMarkovCheckGate) {
+            markovCheckGate.logSummary(prefix);
         }
     }
 
@@ -528,20 +644,34 @@ public final class CorrectnessGates {
             if (mag.paths().isMSeparatedFrom(x, z, sep, false)) return true;
         }
 
-        Set<Node> d;
-        try {
-            RecursiveBlocking.BlockingResult b = RecursiveBlocking.blockPathsRecursively(
-                    mag, x, z, Set.of(), Set.of(), -1, -1, -1, 1, true);
-            d = (b == null || b.indeterminate() || b.blockingSet() == null) ? null : new HashSet<>(b.blockingSet());
-        } catch (Exception e) {
-            d = null;
+        // The separator to test: recursive blocking's, or the pair's pruned ancestors when that is switched off or
+        // returns nothing. A nonadjacent pair of a MAG is always m-separated by its ancestors, so the second route
+        // cannot miss; the first is unbounded here and was measured at seconds per pair on 20-variable MAGs.
+        Set<Node> d = null;
+
+        if (recursiveBlockingSeparators) {
+            try {
+                RecursiveBlocking.BlockingResult b = RecursiveBlocking.blockPathsRecursively(
+                        mag, x, z, Set.of(), Set.of(), -1, -1, -1, 1, true);
+                d = (b == null || b.indeterminate() || b.blockingSet() == null) ? null : new HashSet<>(b.blockingSet());
+            } catch (Exception e) {
+                // An interrupt is not a verdict: do not let it be absorbed as "no separator found".
+                if (e instanceof InterruptedException || Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException("Interrupted in the I-map gate.");
+                }
+                d = null;
+            }
+
+            if (d != null && !mag.paths().isMSeparatedFrom(x, z, d, false)) d = null;
         }
 
-        if (d == null || !mag.paths().isMSeparatedFrom(x, z, d, false)) {
+        if (d == null) d = ancestorSeparator(mag, x, z);
+
+        if (d == null) {
             imapIndeterminate++;
             if (verbose && what != null) {
-                TetradLogger.getInstance().log("\tI-map gate: no separator found for " + x + ", " + z
-                        + " in the candidate MAG (" + what + "); vetoed.");
+                TetradLogger.getInstance().log("\tI-map gate: " + x + ", " + z + " are nonadjacent but not separated "
+                        + "by their ancestors, so the candidate's Zhang MAG is not maximal (" + what + "); vetoed.");
             }
             return false;
         }
@@ -557,6 +687,31 @@ public final class CorrectnessGates {
 
         knownSeparators.computeIfAbsent(key, k -> new ArrayList<>()).add(d);
         return true;
+    }
+
+    /**
+     * The ancestors of x and z in the MAG, less x and z, pruned in name order to an inclusion-minimal m-separator
+     * of the pair. In a maximal ancestral graph the unpruned set m-separates every nonadjacent pair (Richardson
+     * and Spirtes 2002), and pruning keeps a set only while it still separates, so the result is a separator
+     * whenever the graph is a MAG. Deterministic; one linear-time m-separation query per ancestor.
+     *
+     * @return the separator, or null if the pair's ancestors do not m-separate it (the graph is not a MAG).
+     */
+    private static Set<Node> ancestorSeparator(Graph mag, Node x, Node z) {
+        Set<Node> d = new HashSet<>(mag.paths().getAncestors(List.of(x, z)));
+        d.remove(x);
+        d.remove(z);
+        if (!mag.paths().isMSeparatedFrom(x, z, d, false)) return null;
+
+        List<Node> order = new ArrayList<>(d);
+        order.sort(Comparator.comparing(Node::getName));
+
+        for (Node n : order) {
+            d.remove(n);
+            if (!mag.paths().isMSeparatedFrom(x, z, d, false)) d.add(n);
+        }
+
+        return d;
     }
 
     // ---- Score step internals ----

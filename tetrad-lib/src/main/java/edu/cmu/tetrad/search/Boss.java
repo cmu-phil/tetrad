@@ -26,6 +26,7 @@ import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.utils.BesPermutation;
 import edu.cmu.tetrad.search.utils.GrowShrinkTree;
+import edu.cmu.tetrad.search.utils.RequiredEdgeOrder;
 import edu.cmu.tetrad.util.RandomUtil;
 import edu.cmu.tetrad.util.TetradLogger;
 
@@ -555,9 +556,14 @@ public class Boss implements SuborderSearch {
 
         for (int j = lastValidIndex; j >= 0; j--) {
 
-            // Constraint: neighborNode must precede nodeToMove.
-            if (j < suborder.size()) {
-                Node neighborNode = suborder.get(j);
+            // Constraint: neighborNode must precede nodeToMove. Slot j means "before the j-th of the other nodes",
+            // so the neighbor in question is the j-th node not counting nodeToMove: at or past nodeToMove's own
+            // place that is one further along the list. (The list used to be indexed by j itself, which to the
+            // right of nodeToMove named the node before the slot. In an order that respects the knowledge no node
+            // to the right is required to precede nodeToMove, so the wrong node was never one that mattered.)
+            int neighborIndex = j < originalPosition ? j : j + 1;
+            if (neighborIndex < suborder.size()) {
+                Node neighborNode = suborder.get(neighborIndex);
                 if (this.knowledge.isRequired(neighborNode.getName(), nodeToMove.getName())) break;
             }
 
@@ -566,8 +572,12 @@ public class Boss implements SuborderSearch {
 
         if (insertionScores[originalPosition] + 1e-6 > insertionScores[bestPosition]) return false;
 
-        if (bestPosition > originalPosition) bestPosition--;
-
+        // No adjustment of bestPosition here. In this method the node being moved has no slot of its own: the
+        // forward scan passes over it without advancing the index, so slot j means "before the j-th of the other
+        // nodes", which is exactly where add(j, ...) puts the node once it has been removed. (The sequential
+        // method counts the node's own place as a slot, and so must step back by one when moving right.) From
+        // 2026-3-9 to 2026-11-25 the sequential method's adjustment was applied here too, which put every
+        // rightward move one place short of the slot just found to be best, sometimes lowering the score.
         suborder.remove(nodeToMove);
         suborder.add(bestPosition, nodeToMove);
 
@@ -676,6 +686,11 @@ public class Boss implements SuborderSearch {
         Graph graph = PermutationSearch.getGraph(all, this.parents, this.knowledge, true);
         this.bes.bes(graph, all, suborder);
         graph.paths().makeValidOrder(suborder);
+
+        // BES does not delete a required edge, and a valid order of the graph keeps a parent ahead of its child, so
+        // the order should still honor the required edges. That rests on the Meek rules having oriented every one
+        // of them, which they do only "if possible". Make it certain; an order already sound is left as it is.
+        RequiredEdgeOrder.repair(suborder, this.knowledge);
     }
 
     /**
@@ -740,6 +755,10 @@ public class Boss implements SuborderSearch {
                 }
             }
         }
+
+        // The pass above can leave a required edge broken, where moving one variable forward carries it past
+        // another that must precede it. Finish the job; an order already sound is left as it is.
+        RequiredEdgeOrder.repair(order, this.knowledge);
     }
 
 

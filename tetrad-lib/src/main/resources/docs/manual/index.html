@@ -2125,6 +2125,41 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         tier" is checked then edges from variables in Tier 1 to variables in Tier
         3 are forbidden.</p>
 
+    <h3>Two Readings of Tiers in Searches That Allow Latent Variables</h3>
+
+    <p>Added 2026-12. In a search that returns a PAG, a tier ordinarily says
+        only that a later variable is not a cause of an earlier one. The
+        search puts an arrowhead at the later variable of an adjacent pair,
+        so the edge comes out as A o-&gt; B, A --&gt; B or A &lt;-&gt; B. It
+        is left open that A is not a cause of B and the two are adjacent
+        only through a latent common cause.</p>
+
+    <p>The parameter <a href="#tieredBackgroundKnowledge">tieredBackgroundKnowledge</a>
+        selects the stronger reading of Andrews, Spirtes and Cooper (2020),
+        "On the Completeness of Causal Discovery in the Presence of Latent
+        Confounding with Tiered Background Knowledge" (AISTATS, PMLR 108,
+        pages 4002 to 4011): a variable in an earlier tier is an ancestor of
+        every variable in a later tier that it is adjacent to. Every edge
+        across tiers is then oriented A --&gt; B. (A directed edge does not
+        rule out a latent common cause of A and B in addition.) The paper's
+        examples are an instrument, variables for context and intervention,
+        and time-ordered data in which any latent confounding is within a
+        time. It is the wrong reading when something unmeasured may carry
+        over from one tier to the next and make an earlier and a later
+        variable adjacent without the earlier causing the later; the tails
+        it writes are then not warranted. The option requires that every
+        variable be in a tier, that there be at least two tiers, and that the
+        knowledge contain nothing else: no forbidden or required edges or
+        groups, no tier marked "Forbid Within Tier" or "Can cause only next
+        tier", and no Other Tiers. Otherwise the search stops and says why.
+        The paper assumes no selection bias, and its completeness result is
+        for an independence oracle. The paper's own procedure runs FCI once
+        for each tier, over that tier and the earlier ones; Tetrad applies
+        the same reading in a single run, which gave the same PAG under an
+        oracle on every model tried. The option is offered by FCI, FCI-Max,
+        CFCI, RFCI, GFCI, GRaSP-FCI, SP-FCI, BFCI, FCIT, FCIT-ZM, FCIT-SL,
+        FCIT-MC and LV-Heuristic.</p>
+
     <h3>Handling of Interventional Variables in Tiers</h3>
 
     <p>If you have annotated your variables with interventional status
@@ -3254,50 +3289,6 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         GRaSP.</p>
 
 
-    <h3>The FCIT Algorithm</h3>
-
-    <h4>Description</h4>
-
-    <div id="FCIT">
-        <p> FCIT starts with BOSS or GRaSP and gets a valid order and a DAG/CPDAG. It sets the initial state of the
-            estimted PAG to this CPDAG and orients as o-o and then copy all of the unshielded colliders from the CPDAG
-            to the PAG. It then performs a testing modified from the step in FGES-FCI that is more efficient. In GFCI,
-            an
-            edge x *-* y is removed from the graph is there is a subset S of adj(x) \ {y} or adj(y) \ {x} such that x
-            _||_ y | S. For FCIT we instead search outward from x for a set S using a novel procedure that blocks all
-            existing paths in the estimated PAG either unconditionally or conditionally. Bounds may be placed on the
-            lengths of the blocked paths to consider and the depth (maximum |S|). We also allow bounds on the time
-            spent on any testing step. As edges are removed in this way, any additional colliders are oriented given
-            these sepsets S. We then run the final FCI orientation rules, where for the discriminating path rule we use
-            the same "out of x" sepset finding idea. We optionally allow the user to request that a legal PAG be
-            returned using a novel procedure; this guarantee has been extended to all latent variable algorithms in
-            Tetrad that return partial ancestral graphs (PAGs).
-        </p>
-
-        <p>FCIT, along with BOSS-FCI, can produce highly accurate models in simulation. FCIT, in particular, is
-            highly scalable. A paper describing BOSS-FCI and FCIT in more detail is planned. We make both BOSS-FCI
-            and FCIT non-experimental for this version since requests have been made to use them.</p>
-        </p>
-
-        <p>Note: If one wants to analyze time series data using this algorithm, one may set the time lag parameter to a
-            value greater than 0, which will automatically apply the time lag transform. The same goes for any algorithm
-            that has this parameter available in the interface.</p>
-    </div>
-
-
-    <h4>Input Assumptions</h4>
-
-    <p>Same as for FCI.</p>
-
-    <h4>Output Format</h4>
-
-    <p>Same as for FCI.</p>
-
-    <h4>Parameters</h4>
-
-    <p>Uses all of the parameters of FCI (see Spirtes et al., 1993) and
-        GRaSP.</p>
-
     <h3>The BFCI (BOSS-FCI) Algorithm</h3>
 
     <h4>Description</h4>
@@ -3323,8 +3314,9 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             orientation. The fcitCorrectness parameter chooses the warrant the search relies on: 1 = Guarantee I-map
             (every committed state must be an I-map of the test at imapAlpha; the default), 2 = Score step (every
             removal must strictly improve a RICF BIC score on the Zhang MAG; continuous data with a SEM BIC score
-            required), or 3 = Saturating step (the configuration proved correct in the oracle under the GFCI
-            assumptions). Because the default is new and has not yet been measured at scale on real data, BFCI is
+            required), or 3 = Neither. Under option 3 the useSaturatingStep parameter says whether the saturating
+            step runs; with it on, the default, this is the configuration proved correct in the oracle under the GFCI
+            assumptions, and with it off the search has no correctness warrant. Because the default is new and has not yet been measured at scale on real data, BFCI is
             marked experimental in this version. The former BFCI-Bryan and BFCI-Bryan-Score entries are retired;
             they correspond to options 1 or 3 and to option 2 of this algorithm.</p>
 
@@ -3346,7 +3338,8 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
     <h4>Parameters</h4>
 
     <p>Uses all of the parameters of FCI (see Spirtes et al., 1993) and BOSS, together with
-        <a href="#fcitCorrectness">fcitCorrectness</a> and <a href="#imapAlpha">imapAlpha</a>.</p>
+        <a href="#fcitCorrectness">fcitCorrectness</a>, <a href="#useSaturatingStep">useSaturatingStep</a> and
+        <a href="#imapAlpha">imapAlpha</a>.</p>
 
     <h3>The BFCI-Bryan Algorithm</h3>
 
@@ -3356,7 +3349,7 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         <p>Retired in version 8.0.0. BFCI-Bryan was an experimental arm whose gated removal step, sepset re-selection,
             and I-map gate have been merged into the shipping BFCI and the rest of the *-FCI family (see BFCI, above).
             Its behavior with requireImapStates on is BFCI with fcitCorrectness = 1; with it off, BFCI with
-            fcitCorrectness = 3. The class is kept, unregistered, only so that sessions saved with it continue to
+            fcitCorrectness = 3 and the saturating step on. The class is kept, unregistered, only so that sessions saved with it continue to
             load; such a session re-runs through BFCI with the equivalent option. The usePass0 and reharvestSepsets
             options were not carried over and are ignored.</p>
     </div>
@@ -4445,13 +4438,13 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
 
     </div>
 
-    <h3>LV-BOSS</h3>
+    <h3>LV-BOSS-Experimental</h3>
 
     <h4>Description</h4>
 
-    <div id="lv-boss">
+    <div id="lv-boss-experimental">
 
-        <p>LV-BOSS is an experimental, fully score-based latent-variable search. It embeds a MAG
+        <p>LV-BOSS-Experimental is an experimental, fully score-based latent-variable search. It embeds a MAG
             projection inside a BOSS-style search over orders of the observed variables: each order is
             projected to a high-scoring ancestral graph (directed and bidirected edges, ancestrality
             enforced), scored by an exact Gaussian MAG BIC computed by maximum likelihood with RICF, and
@@ -4984,12 +4977,12 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
 
     <div id="fcit-zm">
         <p>FCIT-ZM is a variant of FCIT (see) in which every proposed change is judged on the MAG side. A score-based search (BOSS or GRaSP) supplies a seed CPDAG whose unshielded colliders are taken as sound and are recalled, rather than recomputed, throughout. A recursive path-blocking search then proposes single-edge deletions, each committed only when the candidate graph projects to a legal Zhang MAG; a final saturating pass removes any test-separable adjacency the single-edge phase left standing.</p>
-        <p>Two commit routes are available: reorienting the PAG directly, leaving endpoints as circles until a rule commits them (the default), or projecting through the Zhang MAG and back to its canonical PAG (the route described as FCIT-ZM in the reachability analysis). Either way the returned graph is certified as a legal PAG, modulo background knowledge when knowledge is supplied: its implied MAG is legal and the graph equals the canonical PAG of that MAG. As of version 8.0.0 FCIT-ZM also takes the fcitCorrectness choice shared with FCIT and the *-FCI family: 1 = Guarantee I-map (the default), 2 = Score step, or 3 = Saturating step; the saturating pass runs only under option 3. Requires both a test and a score. Experimental.</p>
+        <p>Two commit routes are available: reorienting the PAG directly, leaving endpoints as circles until a rule commits them (the default), or projecting through the Zhang MAG and back to its canonical PAG (the route described as FCIT-ZM in the reachability analysis). Either way the returned graph is certified as a legal PAG, modulo background knowledge when knowledge is supplied: its implied MAG is legal and the graph equals the canonical PAG of that MAG. As of version 8.0.0 FCIT-ZM also takes the fcitCorrectness choice shared with FCIT and the *-FCI family: 1 = Guarantee I-map (the default), 2 = Score step, or 3 = Neither; the saturating pass runs only under option 3, and there only if useSaturatingStep is on (the default). Requires both a test and a score. Experimental.</p>
     </div>
 
     <h4>Parameters</h4>
 
-    <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, excludeSelectionBias, <a href="#fcitCorrectness">fcitCorrectness</a>, <a href="#imapAlpha">imapAlpha</a>, <a href="#testTimeout">testTimeout</a>, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
+    <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, excludeSelectionBias, <a href="#fcitCorrectness">fcitCorrectness</a>, <a href="#useSaturatingStep">useSaturatingStep</a>, <a href="#imapAlpha">imapAlpha</a>, <a href="#testTimeout">testTimeout</a>, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
 
     <h3>The FCIT-SL Algorithm</h3>
 
@@ -5003,11 +4996,66 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
 
     <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, <a href="#testTimeout">testTimeout</a>, lvHeuristicOnly, fcitSlAllowClassEscape, excludeSelectionBias, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
 
+    <h3>The FCIT-MC Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="fcit-mc">
+        <p>FCIT-MC is FCIT (see) with a Markov-check gate in place of FCIT's correctness choice. The search starts, as FCIT does, from the PAG of the BOSS result. The statistics of the Markov checker are computed for that graph, using the independence test given to the search and the implied independencies chosen by markovCheckGateConditioningSetType: those of the ordered local Markov property, which is the default and the Markov checker's own default, or those of recursive blocking. An edge is then removed only if the graph after the removal still does well on those statistics: the Anderson-Darling and Kolmogorov-Smirnov p-values of the implied independencies, and an upper-tail binomial p-value for the number judged dependent, must each be at least markovCheckGateThreshold, or no worse than before the removal.</p>
+        <p>If the starting graph passes the Markov check at the threshold, the returned graph does too, for the same independencies and test. This holds for the kind of independencies chosen and not for the other kind: to see it, run the Markov checker on the result with the same conditioning set type. If the starting graph fails, the search cannot repair it, since it only removes edges; it logs a warning and keeps the failing statistics from getting worse. A starting graph usually fails because the score left out true edges, and a smaller penalty discount usually helps. A vetoed removal keeps an edge that FCIT would have removed, so FCIT-MC can return a few more edges than FCIT.</p>
+        <p>Passing the Markov check is a check of fit and not a proof that the graph is right, and here the search has used the same data and the same statistics to choose the graph, so a pass is weaker evidence than a pass for a graph chosen some other way. The returned graph is a legal PAG. Requires both a test and a score. Experimental.</p>
+    </div>
+
+    <h4>Parameters</h4>
+
+    <p><a href="#useBes">useBes</a>, <a href="#useDataOrder">useDataOrder</a>, <a href="#numStarts">numStarts</a>, <a href="#fcitStartsWith">fcitStartsWith</a>, <a href="#completeRuleSetUsed">completeRuleSetUsed</a>, <a href="#depth">depth</a>, <a href="#maxDiscriminatingPathLength">maxDiscriminatingPathLength</a>, rbRadius, recursiveDepth, excludeSelectionBias, <a href="#testTimeout">testTimeout</a>, <a href="#fcitSweepNfMaxSize">fcitSweepNfMaxSize</a>, <a href="#fcitMaxMarkFlips">fcitMaxMarkFlips</a>, <a href="#fcitTrianglesOnly">fcitTrianglesOnly</a>, <a href="#markovCheckGateThreshold">markovCheckGateThreshold</a>, <a href="#markovCheckGateConditioningSetType">markovCheckGateConditioningSetType</a>, <a href="#timeLag">timeLag</a>, <a href="#verbose">verbose</a></p>
+
+    <h3>The BOSS-MD Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="boss-mag-descent">
+        <p>Deprecated as of 8.0.1 and no longer offered in the interface; see LV-GRaSP and LV-SP. The entry is kept for sessions saved with this search.</p>
+    </div>
+
+    <h3>The BOSS-MD-Staged Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="boss-md-staged">
+        <p>Deprecated as of 8.0.1 and no longer offered in the interface; see LV-GRaSP and LV-SP. The entry is kept for sessions saved with this search.</p>
+    </div>
+
+    <h3>The LV-GRaSP Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="lv-grasp">
+        <p>Experimental. No description yet.</p>
+    </div>
+
+    <h3>The LV-BOSS Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="lv-boss">
+        <p>Experimental. No description yet.</p>
+    </div>
+
+    <h3>The LV-SP Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="lv-sp">
+        <p>Experimental. No description yet.</p>
+    </div>
+
     <h3>The GMAS Algorithm</h3>
 
     <h4>Description</h4>
 
     <div id="gmas">
+        <p>Deprecated as of 8.0.1 and no longer offered in the interface: it is too slow beyond small models. The description is kept for sessions saved with GMAS.</p>
         <p>GMAS (Greedy MAG Search) is a latent-variable search that uses no independence tests. A BOSS CPDAG is projected to a PAG and then to its Zhang MAG, and that MAG is improved by steepest-ascent greedy search under a Gaussian MAG BIC (likelihood from RICF, with one parameter per directed or bidirected edge plus one error variance per variable), moving only among legal MAGs. The move set from the current MAG is: delete an edge; reverse a directed edge; change a directed edge to bidirected or a bidirected edge to directed (either orientation); and, when gmasAllowAdditions is on (the default), add a directed or bidirected edge between a non-adjacent pair. The highest-scoring improving legal candidate is applied and the sweep repeats until no move improves the score. The final MAG is projected back to a PAG.</p>
         <p>The motivation is that the GFCI/BFCI template can only delete from its initial CPDAG and cannot express pure confounding without a directed edge; working in MAG space with type-change and addition moves lifts both limits. The MAG BIC is invariant across a Markov equivalence class of MAGs, so the output should be read as a class, which is what the final projection to a PAG reports.</p>
         <p>This is a local search with no consistency guarantee: the move set is not known to connect an arbitrary starting MAG to the true MAG's class, so the search can stop at local optima. It is offered as a prototype for measuring whether score-only moves find anything the test-driven template misses, not as a correct latent-variable search. Related published approaches include Claassen and Bucur (2022) and the score-based MAG searches of Triantafillou and Tsamardinos and of Ali and Richardson. Requires a score. Experimental.</p>
@@ -5042,6 +5090,20 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
     <h4>Parameters</h4>
 
     <p><a href="#penaltyDiscount">penaltyDiscount</a></p>
+
+    <h3>The LCD-NOD Algorithm</h3>
+
+    <h4>Description</h4>
+
+    <div id="lcd-nod">
+        <p>LCD-NOD (Dong, Dai, Ng, Spirtes, and Zhang, "Identifying Partially Observed Causal Models from Heterogeneous/Nonstationary Data", ICML 2026) learns a latent-variable model from data pooled over domains (batches, sites, cohorts, countries) in which every mechanism may differ across domains, and says which mechanisms do differ. Give it a data set holding the measured variables and a domain column, and name the column with domainColumn (if there is exactly one discrete column it is used without being named). The domain column may be discrete, or continuous with whole-number values; every other column must be continuous. It runs in two phases. Phase 1 is RLCD in stratified mode: every rank test computes its statistic within each domain and pools across domains, so the structure is valid under changes in coefficients, intercepts, and noise across domains. The RLCD parameters apply to this phase, except that the pooled-imputation, testwise and stability options are not offered. Missing values are handled within each domain by missingDataPolicy: "em" (recommended; an EM covariance within each domain), "pairwise" or "listwise"; with rlcdCensorCeiling on, values at the ceiling rlcdCeilingValue are treated as censored and the covariance within each domain comes from the censored model, with missing values handled as missing at random inside it. With missing values and no policy the run is refused with a message naming the options. The per-domain matrices so estimated drive both phases: the pooled rank tests of RLCD, scaled by the effective sample size chosen with missingEssMode, and the fits of Phase 2. Since there are then no complete rows to resample, Phase 2's change test uses a parametric bootstrap, drawing rows from a normal distribution with each domain's covariance, which reflects sampling variability given the covariance but not the added uncertainty of the covariance estimate itself, so its p-values run somewhat small; the report says so. Phase 2 decides which mechanisms change. The paper establishes this step (its Theorem 8) for one-factor models only, so it is applied to the one-factor part of the RLCD graph: the latents with at least two pure indicators (measured children whose only neighbor is that latent), measured by those indicators. The result is the RLCD graph with the domain variable added and a directed edge from it to each changing latent and each changing pure indicator. What Phase 2 cannot assess is left as RLCD found it and listed in the log: impure measured variables, latents without two pure indicators, and edges among measured variables. The log also holds the full Phase 2 report.</p>
+        <p>In Phase 2 the one-factor model is fit by maximum likelihood within each domain, giving loadings, residual variances, and the correlation matrix of the latents. An indicator changes if its residual variance changes across domains (the paper's Assumption A2 ties a changed measurement to a changed residual variance). The scale of each latent is arbitrary within a domain and, following the paper's Assumption A1, is fixed by an anchor indicator assumed to have an invariant loading; since under A1 and A2 an indicator with an invariant residual variance is an unchanged measurement, the anchor is the most reliable of the latent's indicators that were not found to change (every indicator is a candidate if none is invariant, and the report says so). Multiplying a latent's conditional variance given other latents by the anchor's squared loading, and a coefficient on another latent by the ratio of the two anchors' loadings, puts these quantities in the same units in every domain. When every RLCD latent is assessed, the structure among the latents is RLCD's, and, following the paper's implementation notes (Section C.3), each DAG in its equivalence class is considered: in it a latent changes if its conditional distribution given its parents changes across domains, and the DAGs with the fewest changing latents are the minimal explanations. A latent is marked as changing if it changes in any minimal explanation; when the minimal explanations disagree the report lists them, because second-order information cannot then tell which latent changed. An error in RLCD's latent structure, such as a missing edge, can add a spurious latent change. When some RLCD latent is not assessed, or the equivalence class has more than 14 undirected edges, the paper's Theorem 8 rule is used instead: a latent changes only if its calibrated conditional distribution given every subset of the other assessed latents changes.</p>
+        <p>The paper does not say how a finite-sample change is declared. By default a within-domain bootstrap (lcdNodBootstraps resamples) gives a standard error for each quantity in each domain, Cochran's Q statistic for equality across domains is referred to a chi-square distribution, and a conditional distribution with m coefficients is declared to change when any of its m + 1 components has a p-value below lcdNodChangeAlpha divided by m + 1. Each indicator is tested at lcdNodChangeAlpha with no correction across indicators, so with many indicators expect some false changes at the usual levels. With lcdNodBootstraps set to zero, a variance changes when its largest per-domain estimate exceeds its smallest by more than lcdNodChangeRatio, and coefficients are not examined. Domains with fewer rows than indicators plus two are dropped from Phase 2 with a note, and at least two must remain; mean shifts across domains do not matter, since each domain's covariance is taken about its own mean. A change that leaves every second-order conditional quantity the same cannot be seen, and a latent uncorrelated with all others has an unidentified scale, as the paper notes. RLCD is slow on wide data; see its entry.</p>
+    </div>
+
+    <h4>Parameters</h4>
+
+    <p><a href="#domainColumn">domainColumn</a>, <a href="#alpha">alpha</a>, <a href="#rlcdMaxK">rlcdMaxK</a>, <a href="#rlcdAllowNonLeafX">rlcdAllowNonLeafX</a>, <a href="#rlcdUnfoldCovers">rlcdUnfoldCovers</a>, <a href="#rlcdCheckV">rlcdCheckV</a>, <a href="#rlcdLatentGate">rlcdLatentGate</a>, <a href="#rlcdResolveTwoIndicatorLatents">rlcdResolveTwoIndicatorLatents</a>, <a href="#rlcdKnowledgeInStage1">rlcdKnowledgeInStage1</a>, <a href="#rlcdQualifyObservedCauses">rlcdQualifyObservedCauses</a>, <a href="#rlcdObservedExplanationCheck">rlcdObservedExplanationCheck</a>, <a href="#rlcdObservedExplanationAlpha">rlcdObservedExplanationAlpha</a>, <a href="#rlcdPartitionCliqueThreshold">rlcdPartitionCliqueThreshold</a>, <a href="#rlcdStage1Fges">rlcdStage1Fges</a>, <a href="#rlcdStage1None">rlcdStage1None</a>, <a href="#penaltyDiscountDefault1">penaltyDiscountDefault1</a>, <a href="#missingDataPolicy">missingDataPolicy</a>, <a href="#missingEssMode">missingEssMode</a>, <a href="#missingEmRidge">missingEmRidge</a>, <a href="#missingEmTolerance">missingEmTolerance</a>, <a href="#missingEmMaxIterations">missingEmMaxIterations</a>, <a href="#rlcdCensorCeiling">rlcdCensorCeiling</a>, <a href="#rlcdCeilingValue">rlcdCeilingValue</a>, <a href="#lcdNodChangeAlpha">lcdNodChangeAlpha</a>, <a href="#lcdNodBootstraps">lcdNodBootstraps</a>, <a href="#lcdNodChangeRatio">lcdNodChangeRatio</a>, <a href="#seed">seed</a>, <a href="#verbose">verbose</a></p>
 
     <h3>The PC-AR Algorithm</h3>
 
@@ -5129,6 +5191,15 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             (1991), which shrinks the statistic by the disagreement among the imputations. The combining rule is an
             approximation; it assumes values missing at random, and stage 1 still scores at the full sample
             size.</p>
+        <p>With stratifyByDomain on, RLCD runs in stratified (domain-pooled) mode, the Phase 1 setting of LCD-NOD
+            (Dong et al., ICML 2026): the rows are split by the column named by domainColumn, which is removed from
+            the searched variables, every rank statistic is computed within each domain and pooled across domains,
+            and stage 1 is scored on the within-domain covariance, so that the structure is valid even when
+            coefficients, means and noise differ across domains. The domain column may be discrete, in which case
+            the data set is of mixed type and RLCD recodes the column to its category indices; every other column
+            must be continuous. Missing values are then handled within each domain by missingDataPolicy (em,
+            pairwise or listwise), or by rlcdCensorCeiling, with the testwise and multiple-imputation policies not
+            available in this mode.</p>
         <p>RLCD is marked experimental in version 8.0.0: the clique-based stage 1 and the merge and finish rules
             depart from the paper, so its identifiability theorem does not transfer to the implementation as written,
             and several of the newer options are unit-tested but not yet measured at scale.</p>
@@ -5412,7 +5483,8 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         that is calculated using a conditional Gaussian assumption. See Andrews,
         B., Ramsey, J., & Cooper, G. F. (2019). Learning high-dimensional
         directed acyclic graphs with mixed data-types. Proceedings of machine
-        learning research, 104, 4. </p></div>
+        learning research, 104, 4. </p>
+        <p>Each discrete variable is represented by an indicator column for each of its categories but one, and the statistic is the Gaussian likelihood ratio for the two variables' columns given the conditioning columns, with one degree of freedom for each pair of a column of one variable and a column of the other. This is the likelihood the Degenerate Gaussian BIC score uses. The result is the same whichever of the two variables is named first and does not depend on the order of a variable's categories. In versions before 8.0.1 the statistic for a discrete variable of three or more categories named first was computed differently, and results for such tests have changed.</p></div>
 
     <h4>Parameters</h4>
 
@@ -5719,13 +5791,14 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
     <h3>BF-LRT (Basis Function Likelihood Ratio) Test</h3>
 
     <div id="bf-lr-test">
-        <p>BF-LRT is a conditional independence test for the same basis-expanded model as the BF-BIC score (see): each continuous variable is represented by its Legendre polynomial expansion up to truncationLimit, and each discrete variable by indicator columns, so that nonlinear and mixed dependence becomes linear dependence among blocks of columns. The test of X _||_ Y | Z is a block-level test, using the Wilks' lambda / Bartlett chi-square statistic for the regression of the Y block on the X and Z blocks against the Z block alone, with degrees of freedom equal to the product of the (rank-aware) block sizes. The statistic is symmetric in X and Y, and its p-values are uniformly distributed under the null, which matters for consumers of p-values such as PC-Max sepset selection and the Markov Checker.</p>
+        <p>BF-LRT is a conditional independence test for the same basis-expanded model as the BF-BIC score (see): each continuous variable is represented by its Legendre polynomial expansion up to truncationLimit, and each discrete variable by indicator columns, so that nonlinear and mixed dependence becomes linear dependence among blocks of columns. The test of X _||_ Y | Z is a block-level test, using the Wilks' lambda / Bartlett chi-square statistic for the regression of the Y block on the X and Z blocks against the Z block alone, with degrees of freedom equal to the product of the (rank-aware) block sizes. The statistic is symmetric in X and Y.</p>
+        <p>Added 2026-12: the block test treats every basis column of X and of Y as a response, and so needs the mean of each higher-order column, given Z, to be a sum of functions of the variables in Z one at a time. In general it is not. If X is a sum of two variables in Z plus noise, the square of X contains their product. When X and Y both depend on two or more variables in Z, the test therefore rejects true independencies, even for linear, Gaussian data, and a correct graph can fail the Markov Checker; with one variable in Z it over-rejects to a lesser degree, because the higher-order residuals are heteroskedastic. The doOneEquationOnly option tests only the residual cross-moments in which at least one side is a raw variable, with a variance estimate that allows for heteroskedasticity. Its p-values are close to uniform under the null whenever the means of the raw X and the raw Y given Z are sums of functions, within the reach of the basis, of the variables in Z one at a time; that covers linear models whatever the noise. It keeps power against dependence in the mean of either variable given the other, linear or not, and gives up power against dependence in the spread alone. The option is off by default, which is the test as published.</p>
         <p>Changed 2026-8: an earlier implementation referred a trace-averaged residual-variance ratio to a chi-square with |Y-block| degrees of freedom; that was not a likelihood ratio for the block regression and its p-values were not uniform under the null. Near-singularity is handled by rank-aware whitening with an internal ridge, so the former singularityLambda setting no longer applies. Supports an effective sample size. Mixed data.</p>
     </div>
 
     <h4>Parameters</h4>
 
-    <p><a href="#alpha">alpha</a>, <a href="#truncationLimit">truncationLimit</a>, adaptiveBasisSelection, <a href="#effectiveSampleSize">effectiveSampleSize</a>, missingDataPolicy</p>
+    <p><a href="#alpha">alpha</a>, <a href="#truncationLimit">truncationLimit</a>, adaptiveBasisSelection, <a href="#doOneEquationOnly">doOneEquationOnly</a>, <a href="#effectiveSampleSize">effectiveSampleSize</a>, missingDataPolicy</p>
 
     <h3>Blocks-Test-TS (Trek Separation)</h3>
 
@@ -5916,11 +5989,12 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         G. F. (2019). Learning high-dimensional directed acyclic graphs with
         mixed data-types. Proceedings of machine learning research, 104, 4.
         Note that BIC is calculated as 2L - k ln N, so "higher is better."</p>
+        <p>An edge between two discrete variables has a parameter for each pair of their categories, less one each, so BIC asks much stronger evidence for it than for an edge between two continuous variables, and such edges are missed more often. The option penaltyPerEdge charges the penalty for each edge instead, at one level of evidence for every edge. It is off by default and is not part of the published score.</p>
     </div>
 
     <h4>Parameters</h4>
 
-    <p><a href="#structurePrior">structurePrior</a></p>
+    <p><a href="#structurePrior">structurePrior</a>, <a href="#penaltyPerEdge">penaltyPerEdge</a></p>
 
     <h3>DG-BGe (Degenerate Gaussian BGe) Score</h3>
 
@@ -6199,13 +6273,14 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
     <h3>BF-BIC (Basis Function BIC) Score</h3>
 
     <div id="bf-bic-score">
-        <p>BF-BIC generalizes the Degenerate Gaussian BIC score (see) from linear to nonlinear relationships. Each continuous variable is represented by its Legendre polynomial basis functions up to truncationLimit, and each discrete variable by one indicator column per category, as in the Degenerate Gaussian score. A conditional Gaussian likelihood is then computed over these expanded columns from their covariance matrix, and the score is BIC = 2L - c k ln N, where c is the penalty discount and k the number of parameters in the expansion, so "higher is better." With adaptive basis selection on, uninformative higher-order basis columns are dropped by a BIC-crossing screen. The doOneEquationOnly option fits a single pooled equation per expansion rather than one per expanded column; singularityLambda adds a ridge to the covariance diagonal (or, if negative, uses a pseudoinverse).</p>
+        <p>BF-BIC generalizes the Degenerate Gaussian BIC score (see) from linear to nonlinear relationships. Each continuous variable is represented by its Legendre polynomial basis functions up to truncationLimit, and each discrete variable by one indicator column per category, as in the Degenerate Gaussian score. A conditional Gaussian likelihood is then computed over these expanded columns from their covariance matrix, and the score is BIC = 2L - c k ln N, where c is the penalty discount and k the number of parameters in the expansion, so "higher is better." With adaptive basis selection on, uninformative higher-order basis columns are dropped by a BIC-crossing screen. The doOneEquationOnly option uses only the raw variable as the response, regressed on the expanded columns of its parents, rather than every expanded column of the variable; singularityLambda adds a ridge to the covariance diagonal (or, if negative, uses a pseudoinverse).</p>
         <p>Because the penalty charges the full block of expanded parameters while the likelihood gain from a weak linear edge comes mostly from its first equation, BF-BIC is conservative relative to SEM BIC on linear data; its advantage is on data with nonlinear or mixed dependence. Its companion test is BF-LRT. Mixed data. Experimental.</p>
+        <p>Added 2026-12: as published, the score treats every expanded column of a variable as a response. The likelihood of a higher-order column given the parents is misspecified when the variable has two or more parents, for the reason given under BF-LRT, and the score then adds edges between variables that share parents; on nonlinear data the effect is large and grows with the sample size. doOneEquationOnly avoids it. With doOneEquationOnly a discrete variable keeps all of its indicator columns as responses; before 2026-12 it kept only the first. The penaltyPerEdge option charges the penalty for each edge, at one level of evidence, instead of for each parameter, which recovers weak edges that the penalty on a whole block of parameters leaves out. Use it with doOneEquationOnly: without, it makes the edges added by the misspecification more numerous. Both options are off by default, which is the score as published.</p>
     </div>
 
     <h4>Parameters</h4>
 
-    <p><a href="#truncationLimit">truncationLimit</a>, adaptiveBasisSelection, <a href="#penaltyDiscount">penaltyDiscount</a>, <a href="#singularityLambda">singularityLambda</a>, <a href="#doOneEquationOnly">doOneEquationOnly</a>, missingDataPolicy</p>
+    <p><a href="#truncationLimit">truncationLimit</a>, adaptiveBasisSelection, <a href="#penaltyDiscount">penaltyDiscount</a>, <a href="#singularityLambda">singularityLambda</a>, <a href="#doOneEquationOnly">doOneEquationOnly</a>, <a href="#penaltyPerEdge">penaltyPerEdge</a>, missingDataPolicy</p>
 
     <h3>BF-BGe (Basis Function BGe) Score</h3>
 
@@ -6695,7 +6770,6 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         </span></li>
             <li>Long Description: <span
                     id="basisType_long_desc">
-                    id="basisType_short_desc">
                     Basis type (0 = Polynomial, 1 = Legendre, 2 = Hermite, 3=Chebyshev)
                     </span></li>
             <li>Default
@@ -6716,7 +6790,6 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
         </span></li>
             <li>Long Description: <span
                     id="basisScale_long_desc">
-                    id="basisScale_short_desc">
                     Variables are scaled to [-b, b] for this b (0 = standardized)
                     </span></li>
             <li>Default
@@ -8649,8 +8722,7 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             </span></li>
             <li>Long Description: <span
                     id="mnarNumVariablesWithMissing_long_desc">
-                         id="mnarNumVariablesWithMissing_short_desc">
-                MNAR: The number of variables with missing values.
+                         MNAR: The number of variables with missing values.
                 </span></li>
             <li>Default
                 Value: <span
@@ -8675,8 +8747,7 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             </span></li>
             <li>Long Description: <span
                     id="mnarNumExtraInfluences_long_desc">
-                         id="mnarNumExtraInfluences_short_desc">
-                MNAR: The number of extra influences on missing value selection.
+                         MNAR: The number of extra influences on missing value selection.
             </span></li>
             <li>Default
                 Value: <span
@@ -8699,8 +8770,7 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             </span></li>
             <li>Long Description: <span
                     id="mnarThreshold_long_desc">
-                         id="mnarThreshold_short_desc">
-               MNAR: Remove this fraction upper tail values for columns with missing values
+                         MNAR: Remove this fraction upper tail values for columns with missing values
                  </span></li>
             <li>Default
                 Value: <span
@@ -9039,8 +9109,7 @@ raf mek pip2    erk akt cd3_s   cd3_v   icam
             </span></li>
             <li>Long Description: <span
                     id="amEnsureInvertibility_long_desc">
-                         id="amEnsureInvertibility_short_desc">
-                Ensure that functions are invertible
+                         Ensure that functions are invertible
                 </span></li>
             <li>Default
                 Value: <span

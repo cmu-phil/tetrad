@@ -49,7 +49,7 @@ public class TrueDagTruePositiveTails implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "DTPT";
+        return "Tail-TP-DAG";
     }
 
     /**
@@ -57,7 +57,7 @@ public class TrueDagTruePositiveTails implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "True Positives for Tails compared to true DAG";
+        return "Number of tails X--*Y in the estimated PAG for which X is an ancestor of Y in the true DAG";
     }
 
     /**

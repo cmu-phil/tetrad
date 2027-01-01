@@ -74,6 +74,10 @@ public final class SimulationTypes {
      */
     public static final String ADDITIVE_NOISE_SEM = "Additive Noise SEM (Deep Net)";
     /**
+     * Constant <code>ALGEBRAIC_NONLINEAR_SEM="Algebraic Nonlinear SEM"</code>
+     */
+    public static final String ALGEBRAIC_NONLINEAR_SEM = "Algebraic Nonlinear SEM";
+    /**
      * Constant <code>LG_MNAR_SIMULATION="LG MNAR Simulation"</code>
      */
     public static final String LG_MNAR_SIMULATION = "LG MNAR Simulation";

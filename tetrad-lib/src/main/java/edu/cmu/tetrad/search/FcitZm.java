@@ -36,6 +36,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+
+import static edu.cmu.tetrad.search.utils.SearchCancellation.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -59,20 +61,48 @@ import java.util.concurrent.ConcurrentHashMap;
  * per-step guarantee is therefore carried by the saturating pass and the terminal identity
  * (the spurious-free skeleton forces the true PAG), not by the legality gate.
  *
- * <p><b>What the gate does guarantee.</b> Every committed state projects to a legal Zhang
- * MAG, and the RETURNED graph is certified as a legal PAG in the full sense of
- * {@link PagLegalityCheck#isLegalPag} (modulo knowledge when knowledge is present): its
- * implied MAG is legal AND the graph equals the canonical PAG of that MAG. These are
- * properties of the reorientation referring neither to the true PAG nor to faithfulness,
- * hence surviving the passage from oracle to finite sample. The final test-based
- * reorientation can leave the graph strictly between its MAG and that MAG's completed
- * PAG (e.g., when R4 declines for want of a confirmable separator); in that case the
- * canonical PAG of the certified MAG is returned in its place (see {@code search()}).
+ * <p><b>What the gate does guarantee.</b> Every committed state, and the returned graph,
+ * is a legal PAG -- a property of the reorientation referring neither to the true PAG nor
+ * to faithfulness, hence surviving the passage from oracle to finite sample. The final
+ * reorientation is itself gated (see {@code search()}); if it fails, the last gated state
+ * is returned instead.
  *
  * <p><b>Seed soundness.</b> The soundness argument consumes exactly one orientation
  * premise: that the seed's unshielded colliders are sound. Every reorientation performed
  * here therefore recalls that seed collider set rather than recomputing colliders from the
  * current graph, which could re-derive marks stamped unsoundly at an earlier step.
+ *
+ * <p><b>NAME.</b> Until Tetrad 8.0.1 this class was named {@code FcitZmKeepKnowledgeOrientations}. Its
+ * present name then belonged to the class it was derived from, which kept no knowledge orientations
+ * and was removed in 8.0.1. Below, "the earlier class" means that removed class.
+ *
+ * <p><b>KEEP-KNOWLEDGE VARIANT.</b> This is the knowledge-orientation-keeping variant of the
+ * earlier class (as repaired), parallel to the knowledge-keeping variants once made of *-FCI, FCIT
+ * and FCIT-SL. Two things differ from those, both consequences of this
+ * algorithm's MAG-side gate:
+ * <ol>
+ *   <li><b>No certificate change is needed.</b> The other variants had to weaken a strict
+ *       PAG-legality certificate (whose final step is exact equality with the canonical PAG of
+ *       the implied Zhang MAG) to equality MODULO knowledge, because knowledge marks beyond
+ *       the invariant marks always failed that equality. FCIT-ZM gates on
+ *       {@code PagLegalityCheck.isLegalMag} of the candidate Zhang MAG instead, and a
+ *       knowledge-refined PAG still implies a legal MAG -- the MAG completion orients
+ *       everything regardless. So the gate admits knowledge marks as it stands, and both
+ *       commit gates here are left exactly as in the earlier class.</li>
+ *   <li><b>The whole fix is orientation plumbing.</b> Knowledge entered only through the
+ *       initial knowledge-aware {@code dagToPag} and was then dropped at every reorientation:
+ *       the MAG-route commits converted through a knowledge-free {@code MagToPag}, and
+ *       {@code coldReorient} recalled colliders and ran {@code finalOrientation} (R1-R10)
+ *       without ever calling {@code fciOrientbk}. Both now carry the knowledge. The candidate
+ *       reorientation already did, via {@code FciOrient.orient}, whose {@code ruleR0} applies
+ *       {@code fciOrientbk} internally.</li>
+ * </ol>
+ * A final "knowledge never degrades legality" rung is added: if the knowledge-refined final
+ * reorientation fails the MAG-legality check, it is recomputed knowledge-free and that
+ * rendering is preferred when legal, with a loud log. As in the other variants, knowledge
+ * therefore loses conservatively when it conflicts with data-derived structure -- a
+ * deliberate, contestable modeling choice. With empty knowledge this class behaves exactly
+ * like the earlier class.
  *
  * <p><b>Reach repair (2026-8).</b> The separator search and the loop structure were narrower
  * than Fcit's, in four ways that an exhaustive enumeration over small observed sizes is
@@ -118,6 +148,19 @@ public final class FcitZm implements IGraphSearch {
     /** Max flip hypotheses tried per pair; -1 unlimited. Hypotheses are name-sorted. */
     private int maxMarkFlips = -1;
     private final SepsetMap sepsets = new SepsetMap();
+    /**
+     * The two optional per-commit gates, the I-map gate and the score step, shared with the *-FCI family and FCIT
+     * through {@link CorrectnessGates}; see that class for what each guarantees. Both are judged on the same
+     * candidate Zhang MAG this class's own legality gate judges, after it. The seeding style here is FCIT's: the
+     * sepset map starts empty, and the start DAG's separators are entered as known separators only when the test
+     * confirms them.
+     */
+    private final CorrectnessGates gates;
+    /**
+     * Whether the saturating pass runs (default true). The three-way correctness choice keys it off whenever one of
+     * the gates is on; see {@link #setCorrectnessOption(int, double)}.
+     */
+    private boolean useSaturatingStep = true;
     /**
      * The list of selection nodes in the graph.
      */
@@ -184,6 +227,13 @@ public final class FcitZm implements IGraphSearch {
      * True iff verbose output should be printed.
      */
     private boolean superVerbose = false;
+    /**
+     * Whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). OR'd with superVerbose for the engine only, so it can be
+     * enabled from the interface without the full superVerbose narration, and superVerbose
+     * alone behaves exactly as before.
+     */
+    private boolean logFinalOrientations = false;
     /**
      * Specifies the orientation rules or procedures used in the FCIT algorithm for orienting edges in a PAG (Partial
      * Ancestral Graph). This variable determines how unshielded colliders, discriminating paths, and other structural
@@ -302,6 +352,7 @@ public final class FcitZm implements IGraphSearch {
 
         this.test = test;
         this.score = score;
+        this.gates = new CorrectnessGates(test);
 
         this.selection = this.test.getVariables().stream()
                 .filter(node -> node.getNodeType() == NodeType.SELECTION).toList();
@@ -351,6 +402,18 @@ public final class FcitZm implements IGraphSearch {
      * this each commit removes any reliance on prior colliders persisting through the
      * PAG<->MAG round trip. Null sepsets and still-adjacent pairs are skipped.
      */
+    /**
+     * MAG-to-PAG conversion that carries the background knowledge, so {@code fciOrientbk}
+     * runs during the conversion and the knowledge marks survive a MAG-route commit.
+     * Identity in behavior to the knowledge-free conversion when knowledge is empty.
+     */
+    private Graph magToPagWithKnowledge(Graph mag, boolean excludeSelectionBias) {
+        MagToPag magToPag = new MagToPag(mag);
+        magToPag.setKnowledge(knowledge);
+        magToPag.setRecursiveDepth(recursiveDepth);
+        return magToPag.convert(false, excludeSelectionBias);
+    }
+
     /**
      * R0 from the recorded separators, PAG side: for every recorded pair now non-adjacent,
      * each common neighbor absent from the recorded set is oriented as a collider. The
@@ -428,12 +491,12 @@ public final class FcitZm implements IGraphSearch {
 
         R0R4StrategyTestBased strategy = new R0R4StrategyTestBased(test, timeout);
         strategy.setSepsetMap(sepsets);
-        strategy.setVerbose(superVerbose);
+        strategy.setVerbose(superVerbose || logFinalOrientations);
         strategy.setBlockingType(R0R4StrategyTestBased.BlockingType.RECURSIVE);
         strategy.setDepth(depth);
 
         fciOrient = new FciOrient(new SepsetBackfillR0R4Strategy(strategy));
-        fciOrient.setVerbose(superVerbose);
+        fciOrient.setVerbose(superVerbose || logFinalOrientations);
         fciOrient.setParallel(false); // We're doing parallel lookahead.
         fciOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
         fciOrient.setRecursiveDepth(recursiveDepth);
@@ -589,6 +652,22 @@ public final class FcitZm implements IGraphSearch {
 
         this.interimPags.add(pag);
 
+        // Correctness gates: declare the start DAG's test-confirmed separators, give the score step its score,
+        // and take the start state's baseline.
+        gates.reset();
+        gates.setVerbose(verbose);
+        if (gates.requireImapStates()) {
+            seedKnownSeparators(dag, pag);
+        }
+        if (gates.useScoreStep()) {
+            if (replicatingGraph) {
+                throw new IllegalArgumentException("The score step does not support the time-lag "
+                                                   + "replicating-graph wrapper.");
+            }
+            gates.setGateScore(score);
+        }
+        gates.beginRun(pag, sepsets);
+
         // The seed colliders: computed ONCE from the PAG of the score-based DAG, and
         // recalled at every subsequent reorientation. Soundness of this set is the single
         // orientation premise the argument consumes.
@@ -611,6 +690,7 @@ public final class FcitZm implements IGraphSearch {
             progressed = false;
 
             do {
+                checkInterrupted();
                 TetradLogger.getInstance().log("\nRound: " + (++round));
             } while (removeEdgesRecursively(excludeSelectionBias));
 
@@ -618,10 +698,12 @@ public final class FcitZm implements IGraphSearch {
             // two or more. A lone survivor means the single-edge phase proposed and REVERTED
             // it, which is exactly the case worth re-attempting in batch; skipping it would
             // return a graph carrying an adjacency already certified absent.
-            List<Edge> spurious = findSpuriousEdges(interimPags.getLast());
-            TetradLogger.getInstance().log(spurious.isEmpty()
-                    ? "\nNo spurious edges remain."
-                    : "\n" + spurious.size() + " spurious edge(s) remain: " + spurious);
+            List<Edge> spurious = useSaturatingStep ? findSpuriousEdges(interimPags.getLast()) : new ArrayList<>();
+            if (useSaturatingStep) {
+                TetradLogger.getInstance().log(spurious.isEmpty()
+                        ? "\nNo spurious edges remain."
+                        : "\n" + spurious.size() + " spurious edge(s) remain: " + spurious);
+            }
 
             if (!spurious.isEmpty()) {
                 boolean removed = tryToModifyGraph(spurious, excludeSelectionBias);
@@ -666,57 +748,43 @@ public final class FcitZm implements IGraphSearch {
                 PagLegalityCheck.isLegalMag(finalMag, new LinkedHashSet<>(selection));
 
         if (!finalLegal.isLegalMag()) {
-            TetradLogger.getInstance().log("\nFinal reorientation is not legal ("
-                    + finalLegal.getReason() + "); returning the last gated PAG instead.");
-            finalPag = interimPags.getLast();
-            finalMag = GraphTransforms.zhangMagFromPag(new EdgeListGraph(finalPag));
-            finalLegal = PagLegalityCheck.isLegalMag(finalMag, new LinkedHashSet<>(selection));
-        }
+            // KEEP-KNOWLEDGE: knowledge must never degrade legality. Before falling back to
+            // the last gated PAG, check whether the knowledge refinement is what broke the
+            // final reorientation by recomputing it knowledge-free; if that rendering is
+            // legal, it is preferred, and the conflict is logged loudly. (With empty
+            // knowledge the recomputation is identical to finalPag and this rung is inert.)
+            boolean recovered = false;
 
-        // MAG legality is necessary but NOT sufficient for PAG-hood: the certificate the
-        // rest of the codebase applies (PagLegalityCheck.isLegalPag, the one behind the GUI
-        // check and the one Fcit gates on) additionally requires that the graph EQUAL the
-        // canonical PAG of its implied MAG. coldReorient is a test-based reorientation --
-        // its R4 declines when no separator can be confirmed from sample, and the
-        // discriminating-path search may be bounded -- so its output can sit strictly
-        // between the MAG and its completed PAG: MAG-legal, yet failing the certificate.
-        // (The interim fallback, MAG-gated on the PAG commit route, has the same exposure.)
-        // Certify here with the modulo-knowledge certificate (identical to the strict one
-        // when knowledge is empty), and on a round-trip failure HEAL rather than merely
-        // report: substitute the canonical PAG of the already-certified MAG -- the ZM
-        // projection this class is named for -- knowledge-refined and re-closed when
-        // knowledge is present, mirroring the certificate's own reconstitution so the
-        // substitute passes it by construction. The skeleton is untouched; only endpoint
-        // marks the test-based pass left uncommitted (or stamped non-invariantly) change.
-        if (finalLegal.isLegalMag()) {
-            PagLegalityCheck.LegalPagRet finalPagLegal =
-                    PagLegalityCheck.isLegalPagModuloKnowledge(finalPag,
-                            new LinkedHashSet<>(selection), knowledge, fciOrient, excludeSelectionBias);
+            if (knowledge != null && !knowledge.isEmpty()) {
+                TetradLogger.getInstance().log("\nFinal reorientation is not legal ("
+                        + finalLegal.getReason() + "); recomputing it without knowledge to "
+                        + "check for a knowledge/data conflict.");
 
-            if (!finalPagLegal.isLegalPag()) {
-                TetradLogger.getInstance().log("\nFinal graph is MAG-legal but not a legal PAG ("
-                        + finalPagLegal.getReason()
-                        + "); substituting the canonical PAG of the certified MAG.");
-
-                Graph completed = new MagToPag(finalMag).convert(false, false);
-
-                if (knowledge != null && !knowledge.isEmpty()) {
-                    fciOrient.fciOrientbk(knowledge, completed, completed.getNodes(), excludeSelectionBias);
-                    fciOrient.finalOrientation(completed, excludeSelectionBias);
+                Knowledge saved = this.knowledge;
+                Graph canonicalPag;
+                try {
+                    this.knowledge = new Knowledge();
+                    canonicalPag = coldReorient(interimPags.getLast());
+                } finally {
+                    this.knowledge = saved;
                 }
 
-                finalPag = completed;
+                Graph canonicalMag = GraphTransforms.zhangMagFromPag(new EdgeListGraph(canonicalPag));
 
-                // Tripwire, not control flow: if the mirrored reconstitution still fails the
-                // certificate, something deeper than under-orientation is wrong; say so
-                // loudly instead of emitting an uncertified graph silently.
-                PagLegalityCheck.LegalPagRet recheck =
-                        PagLegalityCheck.isLegalPagModuloKnowledge(finalPag,
-                                new LinkedHashSet<>(selection), knowledge, fciOrient, excludeSelectionBias);
-                if (!recheck.isLegalPag()) {
-                    TetradLogger.getInstance().warn("\nhealed graph still fails the PAG certificate ("
-                            + recheck.getReason() + "). Returning it anyway; please report this case.");
+                if (PagLegalityCheck.isLegalMag(canonicalMag, new LinkedHashSet<>(selection)).isLegalMag()) {
+                    TetradLogger.getInstance().log("KNOWLEDGE/DATA CONFLICT: the knowledge-refined "
+                            + "final reorientation is not legal while the knowledge-free rendering "
+                            + "is. Returning the knowledge-free rendering; the conflicting knowledge "
+                            + "orientations are dropped.");
+                    finalPag = canonicalPag;
+                    recovered = true;
                 }
+            }
+
+            if (!recovered) {
+                TetradLogger.getInstance().log("\nFinal reorientation is not legal ("
+                        + finalLegal.getReason() + "); returning the last gated PAG instead.");
+                finalPag = interimPags.getLast();
             }
         }
 
@@ -737,6 +805,7 @@ public final class FcitZm implements IGraphSearch {
 
         reportColliderGenuineness(finalPag);
 
+        gates.logSummary("FCIT-ZM", true);
         TetradLogger.getInstance().log("\nFCIT-ZM finished.");
         TetradLogger.getInstance().log("BOSS/GRaSP time: " + (stop1 - start1) + " ms.");
         TetradLogger.getInstance().log("Collider orientation and _edge removal time: " + (stop2 - start2) + " ms.");
@@ -773,6 +842,10 @@ public final class FcitZm implements IGraphSearch {
         boolean sawIndeterminate = false;
 
         for (DiscriminatingPath dd : ddps) {
+            // Many legs are answered from a cache without entering the sweep, so this loop can run a
+            // long way without reaching any code that checks for itself.
+            checkInterrupted();
+
             List<Node> colliderPath = dd.getColliderPath();
 
             List<Node> spine = new ArrayList<>(colliderPath);
@@ -1029,7 +1102,8 @@ public final class FcitZm implements IGraphSearch {
      */
     // The seed collider set is read from the `initialColliders` field by the commit step,
     // so it is no longer threaded through here as an unused parameter.
-    private boolean removeEdgesRecursively(boolean excludeSelectionBias) {
+    private boolean removeEdgesRecursively(boolean excludeSelectionBias)
+            throws InterruptedException {
 
         // This version does parallel lookahead, so that the only time graph rebuilding is done is when
         // edge removals are attempted.
@@ -1041,17 +1115,28 @@ public final class FcitZm implements IGraphSearch {
         List<Edge> edgeList = new ArrayList<>(this.interimPags.getLast().getEdges());
         int from = 0;
 
+        // The thread the stop button interrupts; the lookahead tasks poll its flag. See SearchCancellation.
+        final Thread owner = Thread.currentThread();
+
         while (from < edgeList.size()) {
+            checkInterrupted();
+
             final int start = from;
 
             // Parallel search over the tail [start, end). findFirst on an ordered
             // parallel stream returns the LOWEST-index removable edge deterministically,
             // independent of which thread finishes first. Each search reads the live
             // PAG; nothing mutates it during this phase, so concurrent reads are safe.
-            Optional<RemovalHit> hit =
-                    java.util.stream.IntStream.range(start, edgeList.size())
+            Optional<RemovalHit> hit;
+
+            try {
+                hit = java.util.stream.IntStream.range(start, edgeList.size())
                             .parallel()
                             .mapToObj(i -> {
+                                // Cooperative cancellation for the pool; see SearchCancellation. A worker cannot
+                                // see the stop through its own thread, so poll the submitting thread's flag.
+                                checkOwner(owner);
+
                                 Edge e = edgeList.get(i);
                                 Node x = e.getNode1();
                                 Node y = e.getNode2();
@@ -1059,6 +1144,12 @@ public final class FcitZm implements IGraphSearch {
                                 // Eligibility filters (read-only).
                                 if (!this.interimPags.getLast().isAdjacentTo(x, y)) return null;
                                 if (sepsets.get(x, y) != null) return null;
+                                // An edge the background knowledge requires is never removed. Skipping
+                                // the pair here also keeps it out of foundSepsets, so the saturating step
+                                // leaves it alone.
+                                if (knowledge != null
+                                        && (knowledge.isRequired(x.getName(), y.getName())
+                                        || knowledge.isRequired(y.getName(), x.getName()))) return null;
                                 if (!(knowledge == null || !Edges.isDirectedEdge(e)
                                         || !knowledge.isForbidden(x.getName(), y.getName()))) return null;
 
@@ -1067,12 +1158,16 @@ public final class FcitZm implements IGraphSearch {
                                     if (check == null) return null;
                                     return new RemovalHit(i, e, check.cond(), check.pValue());
                                 } catch (InterruptedException ie) {
-                                    Thread.currentThread().interrupt();
-                                    throw new RuntimeException(ie);
+                                    // Not Thread.currentThread().interrupt(): that would poison a shared pool
+                                    // worker. See SearchCancellation.
+                                    throw new InterruptedInLookahead(ie);
                                 }
                             })
                             .filter(Objects::nonNull)
                             .findFirst();
+            } catch (InterruptedInLookahead ex) {
+                throw asInterrupted(ex);
+            }
 
             if (hit.isEmpty()) {
                 break;  // no removable edge in the tail — sweep complete
@@ -1458,6 +1553,15 @@ public final class FcitZm implements IGraphSearch {
             return false;
         }
 
+        if (gates.anyGateOn() && !gateAccepts(_mag, "removal of " + _edge + ", sepset = " + b)) {
+            if (verbose) {
+                TetradLogger.getInstance().log("\tTried removing " + _edge
+                        + ", legal MAG, but a correctness gate vetoed it; sepset = " + b);
+            }
+            sepsets.set(x, y, prevSepset);
+            return false;
+        }
+
         if (verbose) {
             TetradLogger.getInstance().log("Removing " + _edge + ", sepset = " + b
                     + (Double.isNaN(pValue) ? "" : ", p = " + pValue));
@@ -1468,13 +1572,69 @@ public final class FcitZm implements IGraphSearch {
         //     directly, leaving endpoints as circles until a rule commits them. The gate
         //     above is identical either way. ---
         if (commitRoute == COMMIT_ROUTE.MAG) {
-            pushPag(new MagToPag(_mag).convert(false, excludeSelectionBias));
+            // KEEP-KNOWLEDGE: MagToPag applies fciOrientbk during conversion, but only if it
+            // is given the knowledge. A knowledge-free MagToPag returns the canonical PAG of
+            // the class and the knowledge marks vanish at every MAG-route commit.
+            pushPag(magToPagWithKnowledge(_mag, excludeSelectionBias));
+            gateCommitted();
             return true;
         }
 
         // PAG route: carry forward the very graph the gate just certified.
         pushPag(_pag);
+        gateCommitted();
         return true;
+    }
+
+    /**
+     * The gates' verdict on a candidate MAG, with the interruption handling the removal loops here use: an
+     * interruption re-sets the thread's flag and counts as a veto, so the loop winds down through its normal
+     * revert path.
+     */
+    private boolean gateAccepts(Graph candidateMag, String what) {
+        try {
+            return gates.accepts(candidateMag, sepsets, what);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /**
+     * Records the commit of {@code interimPags.getLast()} with the gates.
+     */
+    private void gateCommitted() {
+        try {
+            gates.committed(interimPags.getLast(), sepsets);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Seeds known separators from the start DAG, FCIT-style: for each nonadjacent pair, the parent set that
+     * d-separates it in D, kept iff the test confirms it at imapAlpha.
+     */
+    private void seedKnownSeparators(Graph dag, Graph pag) throws InterruptedException {
+        List<Node> ns = dag.getNodes();
+        for (int i = 0; i < ns.size(); i++) {
+            for (int j = i + 1; j < ns.size(); j++) {
+                Node a = ns.get(i), b = ns.get(j);
+                if (dag.isAdjacentTo(a, b)) continue;
+                Set<Node> paA = new HashSet<>(dag.getParents(a));
+                Set<Node> sep = dag.paths().isMSeparatedFrom(a, b, paA, false) ? paA : new HashSet<>(dag.getParents(b));
+                Node x = pag.getNode(a.getName()), z = pag.getNode(b.getName());
+                if (x == null || z == null) continue;
+                Set<Node> mapped = new HashSet<>();
+                for (Node n : sep) {
+                    Node own = pag.getNode(n.getName());
+                    if (own != null) mapped.add(own);
+                }
+                if (gates.judgedIndependent(x, z, mapped)) {
+                    gates.addKnownSeparator(x, z, mapped);
+                }
+            }
+        }
     }
 
     /**
@@ -1546,17 +1706,31 @@ public final class FcitZm implements IGraphSearch {
             return false;
         }
 
+        if (gates.anyGateOn() && !gateAccepts(_mag, "joint removal of " + edges)) {
+            if (verbose) {
+                TetradLogger.getInstance().log("\tTried removing " + edges
+                        + " (multi-edge), legal MAG, but a correctness gate vetoed it");
+            }
+            for (Edge edge : edges) {
+                sepsets.set(edge.getNode1(), edge.getNode2(), prev.get(edge));
+            }
+            return false;
+        }
+
         if (verbose) {
             TetradLogger.getInstance().log("Removing " + edges + " (multi-edge), reached a PAG");
         }
 
         if (commitRoute == COMMIT_ROUTE.MAG) {
-            pushPag(new MagToPag(_mag).convert(false, excludeSelectionBias));
+            // KEEP-KNOWLEDGE: see the single-edge commit.
+            pushPag(magToPagWithKnowledge(_mag, excludeSelectionBias));
+            gateCommitted();
             return true;
         }
 
         // PAG route: carry forward the very graph the gate just certified.
         pushPag(_pag);
+        gateCommitted();
         return true;
     }
 
@@ -1635,21 +1809,7 @@ public final class FcitZm implements IGraphSearch {
         strategy.setBlockingType(R0R4StrategyTestBased.BlockingType.RECURSIVE);
         strategy.setDepth(depth);
 
-        FciOrient fciOrient = new FciOrient(strategy);
-        fciOrient.setVerbose(false);
-        fciOrient.setParallel(false);
-        fciOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
-        fciOrient.setRecursiveDepth(recursiveDepth);
-        fciOrient.setMaxDiscriminatingPathLength(maxDiscriminatingPathLength);
-        fciOrient.setUseR4(true);
-        fciOrient.setKnowledge(knowledge);
-
         finalPag.reorientAllWith(Endpoint.CIRCLE);
-        // Re-apply background-knowledge endpoint marks before recalling colliders, mirroring
-        // ruleR0's ordering. Previously this cold pass discarded the knowledge marks placed by
-        // dagToPag and never restored them (reorientCandidate does, via fciOrient.orient), so
-        // the returned graph ignored tier knowledge entirely.
-        fciOrient.fciOrientbk(knowledge, finalPag, finalPag.getNodes(), excludeSelectionBias);
         GraphUtils.recallInitialColliders(finalPag, initialColliders, knowledge);
 
         // Stamp R0 from the RECORDED separators. Change from the pre-2026 implementation:
@@ -1663,6 +1823,22 @@ public final class FcitZm implements IGraphSearch {
         // deletion), never re-derived from the current graph, matching Fcit's
         // adjustForExtraSepsets.
         adjustForExtraSepsets(sepsets, finalPag);
+
+        FciOrient fciOrient = new FciOrient(strategy);
+        fciOrient.setVerbose(false);
+        fciOrient.setParallel(false);
+        fciOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
+        fciOrient.setRecursiveDepth(recursiveDepth);
+        fciOrient.setMaxDiscriminatingPathLength(maxDiscriminatingPathLength);
+        fciOrient.setUseR4(true);
+        fciOrient.setKnowledge(knowledge);
+
+        // KEEP-KNOWLEDGE: apply the background-knowledge orientations before the final rules.
+        // finalOrientation applies R1-R10 but never fciOrientbk (only FciOrient.ruleR0 does
+        // that internally, and coldReorient does not go through ruleR0), so without this the
+        // knowledge marks are absent from the returned graph even though they were present in
+        // the initial knowledge-aware dagToPag.
+        fciOrient.fciOrientbk(knowledge, finalPag, finalPag.getNodes(), excludeSelectionBias);
 
         fciOrient.finalOrientation(finalPag);   // R1-R10; R0 stamped above from the recorded sepsets
 
@@ -1694,6 +1870,17 @@ public final class FcitZm implements IGraphSearch {
      */
     public void setSuperVerbose(boolean superVerbose) {
         this.superVerbose = superVerbose;
+    }
+
+    /**
+     * Sets whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). Independent of verbose; OR'd with superVerbose for the
+     * engine, so superVerbose alone behaves as before.
+     *
+     * @param logFinalOrientations True, if so.
+     */
+    public void setLogFinalOrientations(boolean logFinalOrientations) {
+        this.logFinalOrientations = logFinalOrientations;
     }
 
     /**
@@ -1812,9 +1999,9 @@ public final class FcitZm implements IGraphSearch {
     }
 
     /**
-     * Sets the radius value for the rbRadius property.
+     * Sets the radius for RB (Recursive Blocking) algorithm.
      *
-     * @param rbRadius the radius value to be set, typically a positive integer.
+     * @param rbRadius the radius for RB algorithm to be set
      */
     public void setRbRadius(int rbRadius) {
         this.rbRadius = rbRadius;
@@ -1878,6 +2065,68 @@ public final class FcitZm implements IGraphSearch {
             this.interimPags.clear();
             this.interimPags.add(last);
         }
+    }
+
+    /**
+     * Sets whether the I-map gate is on (option 1 of the three-way correctness choice). Default false.
+     *
+     * @param requireImapStates true to require every committed state to be an I-map of the test.
+     */
+    public void setRequireImapStates(boolean requireImapStates) {
+        gates.setRequireImapStates(requireImapStates);
+    }
+
+    /**
+     * Sets the significance level of the I-map gate's tests. Default 0.001.
+     *
+     * @param imapAlpha a value in (0, 1).
+     */
+    public void setImapAlpha(double imapAlpha) {
+        gates.setImapAlpha(imapAlpha);
+    }
+
+    /**
+     * Sets whether the score step is on (option 2 of the three-way correctness choice). The score given at
+     * construction must then be a SEM BIC score on a covariance matrix with zero structure prior. Default false.
+     *
+     * @param useScoreStep true to require each committed removal to improve the RICF BIC of the implied MAG.
+     */
+    public void setUseScoreStep(boolean useScoreStep) {
+        gates.setUseScoreStep(useScoreStep);
+    }
+
+    /**
+     * Sets whether the saturating pass runs. Default true.
+     *
+     * @param useSaturatingStep true to run it.
+     */
+    public void setUseSaturatingStep(boolean useSaturatingStep) {
+        this.useSaturatingStep = useSaturatingStep;
+    }
+
+    /**
+     * Applies one of the three correctness options shared with FCIT and the *-FCI family, with the saturating pass
+     * on under option 3; see {@link #setCorrectnessOption(int, double, boolean)}.
+     *
+     * @param option    1, 2, or 3.
+     * @param imapAlpha the I-map gate alpha, consulted only for option 1.
+     */
+    public void setCorrectnessOption(int option, double imapAlpha) {
+        setCorrectnessOption(option, imapAlpha, true);
+    }
+
+    /**
+     * Applies one of the three correctness options shared with FCIT and the *-FCI family: 1 = Guarantee I-map
+     * (I-map gate on, saturating pass off), 2 = Score step (score step on, saturating pass off), 3 = Neither
+     * (both gates off, saturating pass as given). The score step uses the score given at construction.
+     *
+     * @param option         1, 2, or 3.
+     * @param imapAlpha      the I-map gate alpha, consulted only for option 1.
+     * @param saturatingStep whether the saturating pass runs, consulted only for option 3. Option 3 with false
+     *                       has no correctness warrant.
+     */
+    public void setCorrectnessOption(int option, double imapAlpha, boolean saturatingStep) {
+        this.useSaturatingStep = gates.applyOption(option, score, imapAlpha) && saturatingStep;
     }
 
     /**

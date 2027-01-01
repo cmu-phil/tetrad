@@ -28,6 +28,7 @@ import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.score.Score;
 import edu.cmu.tetrad.search.utils.BesPermutation;
 import edu.cmu.tetrad.search.utils.GrowShrinkTree;
+import edu.cmu.tetrad.search.utils.RequiredEdgeOrder;
 import edu.cmu.tetrad.util.TetradLogger;
 
 import java.util.*;
@@ -188,6 +189,11 @@ public class BossTopK implements SuborderSearchTopK {
      */
     private boolean optimalAcrossBranches = false;
     /**
+     * If true (the default), a placement that ties with the one being pursued is set aside when splitting, like other
+     * near-tied placements. If false, ties are left out. See {@link #isNearTie(double, double, double, boolean)}.
+     */
+    private boolean deferTies = true;
+    /**
      * The bounded sorted set of top models, ordered by score ascending (so first() is the current worst).
      */
     private TreeSet<ScoredPermutation> topK;
@@ -221,6 +227,10 @@ public class BossTopK implements SuborderSearchTopK {
      * The number of hill-climb runs performed in the current search.
      */
     private int runCount = 0;
+    /**
+     * Whether, in the current search, the cap on runs kept an ordering that was to be set aside from being searched.
+     */
+    private boolean stoppedByMaxRuns = false;
 
 
     /**
@@ -270,6 +280,7 @@ public class BossTopK implements SuborderSearchTopK {
         this.enqueued = new HashSet<>();
         this.ranked = new ArrayList<>();
         this.runCount = 0;
+        this.stoppedByMaxRuns = false;
 
         List<Node> bestSuborder = null;
         double score, bestScore = Double.NEGATIVE_INFINITY;
@@ -278,11 +289,15 @@ public class BossTopK implements SuborderSearchTopK {
 
         try {
             // ---- Initial restarts (as in ordinary BOSS), each seeding the top-k / deferred machinery. ----
+            // One list is carried from start to start, as in Boss, so that each start after the first shuffles the
+            // order the last one ended at. Shuffling a fresh copy of the incoming order each time is just as random,
+            // but turns the same random draws into a different order, and so with one model kept and no splitting
+            // the result differed from BOSS's whenever there was more than one start.
+            List<Node> start = new ArrayList<>(suborder);
+
             for (int i = 0; i < this.numStarts; i++) {
 
                 double time = System.currentTimeMillis();
-
-                List<Node> start = new ArrayList<>(suborder);
 
                 if ((i == 0 && !this.useDataOrder) || i > 0) {
                     shuffle(start);
@@ -324,14 +339,24 @@ public class BossTopK implements SuborderSearchTopK {
                 this.enqueued.remove(key);
                 if (this.visited.contains(key)) continue;
 
-                List<Node> start = suborderFromPerm(d.perm);
-                makeValidKnowledgeOrder(start);
+                List<Node> branch = suborderFromPerm(d.perm);
+                makeValidKnowledgeOrder(branch);
 
-                score = runOneHillClimb(prefix, start);
+                score = runOneHillClimb(prefix, branch);
 
                 if (score > bestScore) {
-                    bestSuborder = new ArrayList<>(start);
+                    bestSuborder = new ArrayList<>(branch);
                     bestScore = score;
+                }
+            }
+
+            // Anything still set aside and not searched from was left by the cap.
+            if (!this.stoppedByMaxRuns) {
+                for (ScoredPermutation d : this.deferred) {
+                    if (!this.visited.contains(key(d.perm))) {
+                        this.stoppedByMaxRuns = true;
+                        break;
+                    }
                 }
             }
         } finally {
@@ -586,6 +611,30 @@ public class BossTopK implements SuborderSearchTopK {
      * {@inheritDoc}
      */
     @Override
+    public void setDeferTies(boolean deferTies) {
+        this.deferTies = deferTies;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public int getNumRuns() {
+        return this.runCount;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean isStoppedByMaxRuns() {
+        return this.stoppedByMaxRuns;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public int getNumTopK() {
         return this.ranked.size();
     }
@@ -703,40 +752,95 @@ public class BossTopK implements SuborderSearchTopK {
     }
 
     /**
-     * The split predicate, isolated so it can be retuned in one place. Given the per-slot total scores computed by a
-     * betterMutation step (before the best slot is applied), enqueue every alternative insertion slot whose total is
-     * strictly below the pursued best by less than delta. The pursued best slot and the "stay" (original) slot are
-     * excluded; the latter because re-running from the pre-move ordering would deterministically redo this move.
+     * How close to the pursued best a slot's total must be to count as tied with it. This is the tolerance the moves
+     * themselves use when comparing slots.
+     */
+    static final double TIE_TOLERANCE = 1e-6;
+
+    /**
+     * The split predicate, isolated so it can be retuned in one place: whether an alternative slot is set aside to be
+     * run later. It is when its total is below the pursued best by less than delta. A slot within
+     * {@link #TIE_TOLERANCE} of the best, on either side, is a tie with it, and is set aside or not as deferTies says.
+     * <p>
+     * Ties are common: moving a node past nodes it is not adjacent to leaves the total unchanged. A tied ordering is
+     * the same model but a different place to start a run from. With a test of "below by more than zero", rounding
+     * decided which ties were set aside, since an exact tie can come out a hair below the best in floating point. The
+     * choice is now explicit.
+     * <p>
+     * It is a trade. In trials on simulated data (20 data sets of 12 and 25 variables, at caps of 200 and 3000 runs),
+     * setting ties aside reached the best score found by any rule in 35 of 40 searches and leaving them out in 27 of
+     * 40, where leaving them out took a third to a half as many runs and setting them aside up to eight times as
+     * many. Where the cap on runs is reached, setting ties aside can do worse. See the project note on BOSS threads
+     * and the Top-K split.
+     *
+     * @param best      the total of the pursued best slot
+     * @param slot      the total of the alternative slot
+     * @param delta     the split width
+     * @param deferTies true if a slot that ties with the best is set aside too
+     * @return true if the alternative is to be set aside
+     */
+    static boolean isNearTie(double best, double slot, double delta, boolean deferTies) {
+        double diff = best - slot;
+        return diff > (deferTies ? -TIE_TOLERANCE : TIE_TOLERANCE) && diff < delta;
+    }
+
+    /**
+     * Applies the split. Given the per-slot total scores computed by a betterMutation step (before the best slot is
+     * applied), enqueue every alternative insertion slot that {@link #isNearTie(double, double, double, boolean)}
+     * accepts: below the pursued best by less than delta, and, if ties are not being deferred, not tied with it. The
+     * pursued best slot and the "stay" (original) slot are excluded; the latter because re-running from the pre-move
+     * ordering would deterministically redo this move.
      *
      * @param prefix       The fixed prefix.
      * @param suborder     The current order (node to move still in place).
      * @param nodeToMove   The node being moved.
      * @param slotScores   Total permutation scores indexed by insertion slot.
+     * @param firstValidSlot The lowest valid slot index. Slots below it would put the node ahead of one that
+     *                     knowledge requires to precede it; the sequential method does not complete their totals.
      * @param lastValidSlot The highest valid slot index.
      * @param originalSlot The slot the node currently occupies.
      * @param bestSlot     The pursued best slot (unadjusted).
+     * @param ownSlot      True if the node's own place counts as a slot, as in the sequential betterMutation, so
+     *                     that a slot to the right of it is one more than the position to insert at once the node
+     *                     has been removed; false if it does not, as in betterMutationAsync, where a slot is that
+     *                     position already.
      */
     private void maybeDefer(List<Node> prefix, List<Node> suborder, Node nodeToMove,
-                            double[] slotScores, int lastValidSlot, int originalSlot, int bestSlot) {
+                            double[] slotScores, int firstValidSlot, int lastValidSlot, int originalSlot,
+                            int bestSlot, boolean ownSlot) {
         if (this.delta <= 0.0) return;
-        if (this.runCount >= this.maxRuns) return;
+
+        // At the cap nothing more is set aside. Whether something would have been is still worked out, until the
+        // first such ordering is found, so that the search can say that the cap stopped it.
+        boolean atCap = this.runCount >= this.maxRuns;
+        if (atCap && this.stoppedByMaxRuns) return;
 
         double best = slotScores[bestSlot];
 
-        for (int j = 0; j <= lastValidSlot; j++) {
+        for (int j = firstValidSlot; j <= lastValidSlot; j++) {
             if (j == bestSlot || j == originalSlot) continue;
 
-            double diff = best - slotScores[j];
-            if (diff > 0.0 && diff < this.delta) {
+            // Where the node has a slot of its own, the slot just after it is the same ordering again: the node
+            // stays where it is. It is excluded like the original slot, for the same reason.
+            if (ownSlot && j == originalSlot + 1) continue;
+
+            if (isNearTie(best, slotScores[j], this.delta, this.deferTies)) {
                 // Build the alternative ordering with nodeToMove at slot j (mirroring the move's index adjustment).
                 List<Node> alt = new ArrayList<>(suborder);
                 alt.remove(nodeToMove);
-                int pos = (j > originalSlot) ? j - 1 : j;
+                int pos = (ownSlot && j > originalSlot) ? j - 1 : j;
                 if (pos < 0) pos = 0;
                 if (pos > alt.size()) pos = alt.size();
                 alt.add(pos, nodeToMove);
 
-                enqueueDeferred(prefix, alt, slotScores[j]);
+                if (atCap) {
+                    if (!this.visited.contains(key(fullPerm(alt)))) {
+                        this.stoppedByMaxRuns = true;
+                        return;
+                    }
+                } else {
+                    enqueueDeferred(prefix, alt, slotScores[j]);
+                }
             }
         }
     }
@@ -870,29 +974,44 @@ public class BossTopK implements SuborderSearchTopK {
 
         if (this.resetAfterBM) this.gsts.get(nodeToMove).reset();
 
-        // ---- Accumulate relative scores from right (with nodeToMove) ----
-        double runningScoreSum = 0.0;
-        for (int j = lastValidIndex - 1; j >= 0; j--) {
-            runningScoreSum += scoreWithNode[j];
-            insertionScores[j] += runningScoreSum;
-        }
+        // The two running sums are added to each slot in the order the sequential method adds them: the nodes to
+        // the left first, then the nodes to the right. Floating-point addition depends on the order, and the split
+        // (maybeDefer) compares slot totals exactly and ranks the deferred orderings by them, so with the sums
+        // added the other way round the two methods deferred different orderings and ran them in a different
+        // order. The totals are now the same to the last bit whatever the number of threads.
 
         // ---- Accumulate relative scores from left (without nodeToMove) ----
-        runningScoreSum = 0.0;
+        double runningScoreSum = 0.0;
         for (int j = 0; j < lastValidIndex; j++) {
             runningScoreSum += scoreWithoutNode[j];
             insertionScores[j + 1] += runningScoreSum;
         }
 
+        // ---- Accumulate relative scores from right (with nodeToMove) ----
+        runningScoreSum = 0.0;
+        for (int j = lastValidIndex - 1; j >= 0; j--) {
+            runningScoreSum += scoreWithNode[j];
+            insertionScores[j] += runningScoreSum;
+        }
+
         // ---- Backward constraint scan to find the best insertion position ----
         int bestPosition = originalPosition;
+        int firstValidIndex = 0; // the lowest slot the knowledge allows
 
         for (int j = lastValidIndex; j >= 0; j--) {
 
-            // Constraint: neighborNode must precede nodeToMove.
-            if (j < suborder.size()) {
-                Node neighborNode = suborder.get(j);
-                if (this.knowledge.isRequired(neighborNode.getName(), nodeToMove.getName())) break;
+            // Constraint: neighborNode must precede nodeToMove. Slot j means "before the j-th of the other nodes",
+            // so the neighbor in question is the j-th node not counting nodeToMove: at or past nodeToMove's own
+            // place that is one further along the list. (The list used to be indexed by j itself, which to the
+            // right of nodeToMove named the node before the slot. In an order that respects the knowledge no node
+            // to the right is required to precede nodeToMove, so the wrong node was never one that mattered.)
+            int neighborIndex = j < originalPosition ? j : j + 1;
+            if (neighborIndex < suborder.size()) {
+                Node neighborNode = suborder.get(neighborIndex);
+                if (this.knowledge.isRequired(neighborNode.getName(), nodeToMove.getName())) {
+                    firstValidIndex = j + 1;
+                    break;
+                }
             }
 
             if (insertionScores[j] + 1e-6 > insertionScores[bestPosition]) bestPosition = j;
@@ -900,11 +1019,17 @@ public class BossTopK implements SuborderSearchTopK {
 
         if (insertionScores[originalPosition] + 1e-6 > insertionScores[bestPosition]) return false;
 
-        // Split: defer near-tied alternative orderings (uses unadjusted slot indices).
-        maybeDefer(prefix, suborder, nodeToMove, insertionScores, lastValidIndex, originalPosition, bestPosition);
+        // Split: defer near-tied alternative orderings. In this method the node being moved has no slot of its
+        // own, hence the "false"; see below.
+        maybeDefer(prefix, suborder, nodeToMove, insertionScores, firstValidIndex, lastValidIndex, originalPosition,
+                bestPosition, false);
 
-        if (bestPosition > originalPosition) bestPosition--;
-
+        // No adjustment of bestPosition here. In this method the node being moved has no slot of its own: the
+        // forward scan passes over it without advancing the index, so slot j means "before the j-th of the other
+        // nodes", which is exactly where add(j, ...) puts the node once it has been removed. (The sequential
+        // method counts the node's own place as a slot, and so must step back by one when moving right.) Until
+        // 2026-11-25 the sequential method's adjustment was applied here too, which put every rightward move one
+        // place short of the slot just found to be best; the same error was in Boss, from which this was copied.
         suborder.remove(nodeToMove);
         suborder.add(bestPosition, nodeToMove);
 
@@ -985,8 +1110,15 @@ public class BossTopK implements SuborderSearchTopK {
             return false;
         }
 
-        // Split: defer near-tied alternative orderings (uses unadjusted slot indices).
-        maybeDefer(prefix, suborder, nodeToMove, scores, lastValidIndex, originalPosition, bestPosition);
+        // The backward pass stopped at 'index', either at slot 0 or at the first slot to the right of a node that
+        // knowledge requires to precede nodeToMove. Slots below it are ruled out, and their totals were never
+        // completed.
+        int firstValidIndex = index;
+
+        // Split: defer near-tied alternative orderings (uses unadjusted slot indices). In this method the node
+        // being moved has a slot of its own, hence the "true".
+        maybeDefer(prefix, suborder, nodeToMove, scores, firstValidIndex, lastValidIndex, originalPosition,
+                bestPosition, true);
 
         if (bestPosition > originalPosition) {
             bestPosition--;
@@ -1009,9 +1141,20 @@ public class BossTopK implements SuborderSearchTopK {
         List<Node> all = new ArrayList<>(prefix);
         all.addAll(suborder);
 
+        // Bring this.parents up to date with the current suborder, so that BES starts from the graph this run
+        // arrived at, as in Boss. Without this BES was run on the graph of whichever order was last scored, the
+        // starting order on the first run and the previous run's result after that, and the order was then
+        // rearranged to fit that graph.
+        update(prefix, suborder);
+
         Graph graph = PermutationSearchTopK.getGraph(all, this.parents, this.knowledge, true);
         this.bes.bes(graph, all, suborder);
         graph.paths().makeValidOrder(suborder);
+
+        // BES does not delete a required edge, and a valid order of the graph keeps a parent ahead of its child, so
+        // the order should still honor the required edges. That rests on the Meek rules having oriented every one
+        // of them, which they do only "if possible". Make it certain; an order already sound is left as it is.
+        RequiredEdgeOrder.repair(suborder, this.knowledge);
     }
 
     /**
@@ -1076,6 +1219,10 @@ public class BossTopK implements SuborderSearchTopK {
                 }
             }
         }
+
+        // The pass above can leave a required edge broken, where moving one variable forward carries it past
+        // another that must precede it. Finish the job; an order already sound is left as it is.
+        RequiredEdgeOrder.repair(order, this.knowledge);
     }
 
 

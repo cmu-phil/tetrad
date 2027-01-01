@@ -87,6 +87,9 @@ public final class FcitZmOracleSpotCheck {
 
     private static Graph runZm(Graph trueMag, FcitZm.COMMIT_ROUTE route) {
         try {
+            // 2026-12-08 and 12-09: the class that was named FcitZm when this was written was removed, and
+            // FcitZmKeepKnowledgeOrientations, the class behind FCIT-ZM, was given the name. The two differ in
+            // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
             FcitZm f = new FcitZm(new MsepTest(new EdgeListGraph(trueMag)),
                     new GraphScore(new EdgeListGraph(trueMag)));
             f.setKnowledge(new Knowledge());

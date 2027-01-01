@@ -56,7 +56,7 @@ public class ParameterTab extends JPanel {
      * The graph type items.
      */
     public static final String[] GRAPH_TYPE_ITEMS = {
-            GraphTypes.RANDOM_FOWARD_DAG,
+            GraphTypes.RANDOM_FORWARD_DAG,
             GraphTypes.ERDOS_RENYI_DAG,
             GraphTypes.SCALE_FREE_DAG,
             GraphTypes.CYCLIC_CONSTRUCTED_FROM_SMALL_LOOPS,
@@ -78,6 +78,7 @@ public class ParameterTab extends JPanel {
             SimulationTypes.GENERAL_ADDITIVE_MODEL,
             SimulationTypes.GENERAL_NOISE_SEM,
             SimulationTypes.ADDITIVE_NOISE_SEM,
+            SimulationTypes.ALGEBRAIC_NONLINEAR_SEM,
             SimulationTypes.DESIGNED_EXPERIMENT,
             SimulationTypes.OBSERVATIONAL_STUDY,
 //            SimulationTypes.POST_NONLINEAR_MODEL,
@@ -230,7 +231,7 @@ public class ParameterTab extends JPanel {
             persistGraphSelection(graphItem);
 
             randomGraph = switch (graphItem) {
-                case GraphTypes.RANDOM_FOWARD_DAG -> new RandomForward();
+                case GraphTypes.RANDOM_FORWARD_DAG -> new RandomForward();
                 case GraphTypes.ERDOS_RENYI_DAG -> new ErdosRenyi();
                 case GraphTypes.SCALE_FREE_DAG -> new ScaleFree();
                 case GraphTypes.CYCLIC_CONSTRUCTED_FROM_SMALL_LOOPS -> new Cyclic();
@@ -274,6 +275,9 @@ public class ParameterTab extends JPanel {
                         break;
                     case SimulationTypes.ADDITIVE_NOISE_SEM:
                         this.simulation.setSimulation(new AdditiveNoiseSimulation(randomGraph), this.simulation.getParams());
+                        break;
+                    case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM:
+                        this.simulation.setSimulation(new AlgebraicNonlinearSemSimulation(randomGraph), this.simulation.getParams());
                         break;
                     case SimulationTypes.DESIGNED_EXPERIMENT:
                         this.simulation.setSimulation(new DesignedExperimentSimulation(randomGraph), this.simulation.getParams());
@@ -347,6 +351,9 @@ public class ParameterTab extends JPanel {
                     case SimulationTypes.ADDITIVE_NOISE_SEM:
                         this.simulation.setSimulation(new AdditiveNoiseSimulation(randomGraph), this.simulation.getParams());
                         break;
+                    case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM:
+                        this.simulation.setSimulation(new AlgebraicNonlinearSemSimulation(randomGraph), this.simulation.getParams());
+                        break;
                     case SimulationTypes.DESIGNED_EXPERIMENT:
                         this.simulation.setSimulation(new DesignedExperimentSimulation(randomGraph), this.simulation.getParams());
                         break;
@@ -371,7 +378,10 @@ public class ParameterTab extends JPanel {
                     case SimulationTypes.TRAINED_DAG_SIMULATION:
                         this.simulation.setSimulation(new TrainedDagModel(new SingleGraph(simulation.getInputGraph()),
                                 simulation.getInputData()), this.simulation.getParams());
-
+                        break;
+                    case SimulationTypes.DAO_SIMULATION:
+                        this.simulation.setSimulation(new DaoSimulation(randomGraph), this.simulation.getParams());
+                        break;
                 }
             }
         }

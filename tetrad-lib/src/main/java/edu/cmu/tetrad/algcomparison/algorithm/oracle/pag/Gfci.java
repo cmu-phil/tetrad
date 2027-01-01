@@ -119,7 +119,8 @@ public class Gfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         edu.cmu.tetrad.search.Gfci search = new edu.cmu.tetrad.search.Gfci(test1, score);
         search.setDepth(parameters.getInt(Params.DEPTH));
         search.setMaxDegree(parameters.getInt(Params.MAX_DEGREE));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
         search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
@@ -128,7 +129,7 @@ public class Gfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
         search.setUsePossibleDsep(parameters.getBoolean(Params.DO_POSSIBLE_DSEP));
         search.setCorrectnessOption(parameters.getInt(Params.FCIT_CORRECTNESS), score,
-                parameters.getDouble(Params.IMAP_ALPHA));
+                parameters.getDouble(Params.IMAP_ALPHA), parameters.getBoolean(Params.USE_SATURATING_STEP));
         search.setNumThreads(parameters.getInt(Params.NUM_THREADS));
         search.setOut(System.out);
 
@@ -185,10 +186,12 @@ public class Gfci extends AbstractBootstrapAlgorithm implements Algorithm, Accep
         parameters.add(Params.EXCLUDE_SELECTION_BIAS);
         parameters.add(Params.DO_POSSIBLE_DSEP);
         parameters.add(Params.FCIT_CORRECTNESS);
+        parameters.add(Params.USE_SATURATING_STEP);
         parameters.add(Params.IMAP_ALPHA);
         parameters.add(Params.TIME_LAG);
         parameters.add(Params.NUM_THREADS);
 
+        parameters.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         parameters.add(Params.VERBOSE);
         parameters.add(Params.LOG_FINAL_ORIENTATIONS);
         return parameters;

@@ -21,6 +21,7 @@
 package edu.cmu.tetrad.search.unmix;
 
 import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.util.RandomUtil;
@@ -33,6 +34,10 @@ import java.util.stream.Collectors;
 /**
  * Builds a parent *superset* per node without assuming a single pooled DAG. Combines fast statistical screening (|corr|
  * or |Kendall τ) with an optional union of parents from several *shallow searches* run on subsamples ("bags").
+ * <p>
+ * If background knowledge is given, a variable that the knowledge forbids as a parent of the target (by tiers or by a
+ * forbidden edge) is never a candidate, and a variable that the knowledge requires as a parent of the target always
+ * is one.
  */
 public final class ParentSupersetBuilder {
     /**
@@ -56,6 +61,7 @@ public final class ParentSupersetBuilder {
         Objects.requireNonNull(data);
         List<Node> vars = data.getVariables();
         int p = vars.size();
+        Knowledge knowledge = cfg.knowledge;
 
         // 1) Fast per-target statistical screening
         Map<Node, List<Node>> superset = new HashMap<>();
@@ -69,8 +75,16 @@ public final class ParentSupersetBuilder {
             double[] scores = new double[p];
             Arrays.fill(scores, 0.0);
 
+            // Candidates the knowledge forbids as parents of the target are left out of the screening.
+            boolean[] forbidden = new boolean[p];
+
             for (int k = 0; k < p; k++)
                 if (k != j) {
+                    if (knowledge != null && knowledge.isForbidden(vars.get(k).getName(), target.getName())) {
+                        forbidden[k] = true;
+                        continue;
+                    }
+
                     double s = switch (cfg.scoreType) {
                         case PEARSON -> TMath.abs(pearson(column(X, k), y));
                         case SPEARMAN -> TMath.abs(spearman(column(X, k), y));
@@ -81,7 +95,20 @@ public final class ParentSupersetBuilder {
 
             // take topM indices by score
             int m = TMath.min(cfg.topM, TMath.max(0, p - 1));
-            List<Integer> idxs = argTopK(scores, m, j);
+            List<Integer> idxs = argTopK(scores, m, j, forbidden);
+
+            // Parents the knowledge requires are candidates whatever their score.
+            if (knowledge != null) {
+                for (int k = 0; k < p; k++) {
+                    if (k != j && !idxs.contains(k)
+                        && knowledge.isRequired(vars.get(k).getName(), target.getName())) {
+                        idxs.add(k);
+                    }
+                }
+
+                Collections.sort(idxs);
+            }
+
             List<Node> cand = idxs.stream().map(vars::get).collect(Collectors.toList());
             superset.put(target, cand);
         }
@@ -100,6 +127,7 @@ public final class ParentSupersetBuilder {
                     List<Node> union = new ArrayList<>(superset.get(v));
                     Set<Node> set = new LinkedHashSet<>(union);
                     for (Node pa : G.getParents(v)) {
+                        if (knowledge != null && knowledge.isForbidden(pa.getName(), v.getName())) continue;
                         if (vars.contains(pa) && !pa.equals(v)) set.add(pa);
                     }
                     superset.put(v, new ArrayList<>(set));
@@ -124,10 +152,10 @@ public final class ParentSupersetBuilder {
 
     // ---------- helpers ----------
 
-    private static List<Integer> argTopK(double[] s, int k, int skipIdx) {
+    private static List<Integer> argTopK(double[] s, int k, int skipIdx, boolean[] skip) {
         PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingDouble(a -> a[1]));
         for (int i = 0; i < s.length; i++) {
-            if (i == skipIdx) continue;
+            if (i == skipIdx || skip[i]) continue;
             int scoreScaled = (int) TMath.round(s[i] * 1_000_000.0);
             if (pq.size() < k) {
                 pq.offer(new int[]{i, scoreScaled});
@@ -272,6 +300,12 @@ public final class ParentSupersetBuilder {
          * or simulations.
          */
         public long seed = 13L;
+        /**
+         * Background knowledge restricting the candidates, or null (the default) for none. A variable the knowledge
+         * forbids as a parent of a target, by tiers or by a forbidden edge, is not a candidate for that target; a
+         * variable it requires as a parent is always one, beyond the top M.
+         */
+        public Knowledge knowledge = null;
 
         /**
          * Constructs a new instance of the Config class with default settings.

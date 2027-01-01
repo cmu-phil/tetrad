@@ -26,12 +26,14 @@ import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.util.Matrix;
 
 import java.lang.ref.SoftReference;
+import java.util.AbstractList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Test-wise (family-wise) covariance estimation for components whose local calculations consume a covariance
@@ -71,6 +73,21 @@ public final class TestwiseCovariance {
      * Cache of family statistics keyed by the sorted column set, for the all-rows case.
      */
     private final Map<ColumnKey, Family> cache = new ConcurrentHashMap<>();
+
+    /**
+     * The most matrix entries the cache may hold, at eight bytes each: a sixteenth of the largest heap the virtual
+     * machine will use, and no less than sixteen megabytes' worth. When a request finds the cache over this, the
+     * cache is emptied and refilled as requests arrive. Before 2026-12-03 it had no bound; see
+     * {@link TestwiseRows} for what that cost.
+     */
+    private static final long MAX_CACHED_ENTRIES
+            = Math.max(2L << 20, Runtime.getRuntime().maxMemory() / 128);
+
+    /**
+     * The number of matrix entries now held in the cache, approximately, with an allowance for each family's
+     * fixed overhead.
+     */
+    private final AtomicLong cachedEntries = new AtomicLong();
 
     /**
      * Constructs the helper over a data matrix.
@@ -119,7 +136,7 @@ public final class TestwiseCovariance {
     public static void invalidate(Matrix matrix) {
         SoftReference<TestwiseCovariance> ref = MATRIX_REGISTRY.remove(matrix);
         TestwiseCovariance removed = ref == null ? null : ref.get();
-        if (removed != null) removed.cache.clear();
+        if (removed != null) removed.clearCache();
     }
 
     /**
@@ -176,7 +193,17 @@ public final class TestwiseCovariance {
         // covariance aligned with their own column array.
         int[] sorted = columns.clone();
         Arrays.sort(sorted);
-        Family stored = this.cache.computeIfAbsent(new ColumnKey(sorted), key -> compute(sorted, null));
+
+        // Emptied here and not inside the mapping function, which must not modify the map.
+        if (this.cachedEntries.get() > MAX_CACHED_ENTRIES) {
+            clearCache();
+        }
+
+        Family stored = this.cache.computeIfAbsent(new ColumnKey(sorted), key -> {
+            Family computed = compute(sorted, null);
+            this.cachedEntries.addAndGet((long) sorted.length * sorted.length + 32);
+            return new Family(computed.cov(), computed.n(), rowsOnDemand(sorted, computed.n()));
+        });
 
         if (Arrays.equals(sorted, columns)) {
             return stored;
@@ -251,11 +278,32 @@ public final class TestwiseCovariance {
      */
     public void clearCache() {
         this.cache.clear();
+        this.cachedEntries.set(0);
+    }
+
+    /**
+     * The rows complete on the given columns, fetched from {@link TestwiseRows} when read. A cached family holds
+     * this in place of the row list itself, which would otherwise stay in memory for as long as the family does,
+     * outside the bound on either cache.
+     */
+    private List<Integer> rowsOnDemand(int[] columns, int n) {
+        return new AbstractList<>() {
+            @Override
+            public Integer get(int index) {
+                return TestwiseRows.forMatrix(TestwiseCovariance.this.data).validRows(columns).get(index);
+            }
+
+            @Override
+            public int size() {
+                return n;
+            }
+        };
     }
 
     private Family compute(int[] columns, List<Integer> candidateRows) {
-        List<Integer> rows = TestwiseRows.forMatrix(this.data).validRows(columns, candidateRows);
-        int n = rows.size();
+        List<Integer> rowList = TestwiseRows.forMatrix(this.data).validRows(columns, candidateRows);
+        int[] rows = TestwiseRows.asArray(rowList);
+        int n = rows.length;
         int k = columns.length;
 
         double[] means = new double[k];
@@ -299,7 +347,7 @@ public final class TestwiseCovariance {
             }
         }
 
-        return new Family(cov, n, rows);
+        return new Family(cov, n, rowList);
     }
 
     /**

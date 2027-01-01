@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The filtering and labeling rules behind {@link GuidedAlgorithmCard}, kept free of Swing so they can be unit tested.
@@ -45,6 +46,17 @@ import java.util.Locale;
  * {@code AcceptsKnowledge}, {@code @Experimental}); no new metadata is needed.
  */
 public final class AlgorithmChooserLogic {
+
+    /**
+     * Names algorithms were listed under in earlier versions, each with the name it is listed under now. A saved
+     * session remembers the algorithm chosen in a Search box by its name, so a renamed algorithm needs an entry
+     * here for such a session to reopen on it; see {@link #currentName(String)}. Kept here, and not as an element
+     * of the {@code Algorithm} annotation, because Grid Search sessions hold serialized instances of that
+     * annotation, and an element added to it would be missing from them.
+     */
+    private static final Map<String, String> FORMER_NAMES = Map.of(
+            "BOSS-MAG Descent", "BOSS-MD"
+    );
 
     private AlgorithmChooserLogic() {
     }
@@ -359,5 +371,16 @@ public final class AlgorithmChooserLogic {
         }
         if (best < 0) return d;
         return d.substring(0, best).trim();
+    }
+
+    /**
+     * The name an algorithm is listed under now, given a name remembered from a saved session, which may be a name
+     * it was listed under in an earlier version.
+     *
+     * @param savedName the remembered name; may be null.
+     * @return the current name for a former name, and the given name otherwise.
+     */
+    public static String currentName(String savedName) {
+        return savedName == null ? null : FORMER_NAMES.getOrDefault(savedName, savedName);
     }
 }

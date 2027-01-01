@@ -51,7 +51,7 @@ public class F1Circle implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "F1Circle";
+        return "Circle-F1";
     }
 
     /**
@@ -59,7 +59,7 @@ public class F1Circle implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "F1 statistic for circles";
+        return "F1 of circle endpoint precision and recall for the estimated PAG against the reference graph";
     }
 
     /**

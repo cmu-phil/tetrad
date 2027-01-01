@@ -751,6 +751,9 @@ public final class PhantomKernelEnumerator11 {
 
         Graph terminal;
         try {
+            // 2026-12-08 and 12-09: the class that was named FcitSl when this was written was removed, and
+            // FcitSlKeepKnowledgeOrientations, the class behind FCIT-SL, was given the name. The two differ in
+            // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
             FcitSl fcit = new FcitSl(test, scoreObj);
             fcit.setKnowledge(new Knowledge());
             fcit.setExcludeSelectionBias(EXCLUDE_SELECTION_BIAS);

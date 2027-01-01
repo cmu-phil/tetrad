@@ -173,8 +173,8 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
      */
     private List<DisplayNode> dragNodes;
     /**
-     * True if the selected nodes have been moved as a group since the current drag started, so that releasing
-     * the mouse snaps the group to the grid only after an actual drag.
+     * True if the mouse has moved a node, or the selected nodes as a group, since the current drag started, so
+     * that releasing the mouse snaps to the grid only after an actual drag and a plain click moves nothing.
      */
     private boolean dragGroupMoved;
     /**
@@ -317,12 +317,18 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
             }
         }
 
-        LayoutUtil.defaultLayoutConditional(graph);
-
-        // The display nodes were created by setGraph above, before the default layout assigned positions. If the
-        // default layout ran (Richard's layout), re-run it with the display nodes' real label sizes and place
-        // them; a graph that arrived with positions (e.g., from a saved session) is left as is.
+        // A graph that arrives with positions (e.g., from a saved session, or a search result shown before) is
+        // left as it is. One that arrives without them is laid out by the default layout with the display nodes'
+        // real label sizes; the display nodes were created by setGraph above. The default layout used to be run
+        // twice for such a graph, first with estimated sizes and then with the real ones. Richard's layout and
+        // the causal order layout work from the graph alone, so their first run was thrown away by the second,
+        // and for a large graph it took as long; it is now run only for the other default layouts, which start
+        // from, or can read, the positions the nodes have. Changed 2026-12-8.
         if (unpositioned) {
+            if (!LayoutUtil.defaultLayoutIgnoresPositions()) {
+                LayoutUtil.defaultLayoutConditional(graph);
+            }
+
             widenDefaultLayout();
         }
     }
@@ -2178,9 +2184,9 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
 
         this.graph = graph;
 
-        if (pagEdgeSpecializationMarked) {
-            GraphUtils.addEdgeSpecializationMarkup(new EdgeListGraph(graph));
-        }
+        // The PAG edge specialization markups were computed here on a copy of the graph that was then dropped; a
+        // copy has edge objects of its own, so nothing was marked by it, and for a large PAG it took as long as
+        // the marking that counts, in markPagEdgeSpecializations. Removed 2026-12-8.
 
         this.modelEdgesToDisplay = new HashMap<>();
         this.modelNodesToDisplay = new HashMap<>();
@@ -3206,11 +3212,14 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
                 break;
 
             case AbstractWorkbench.ADD_NODE:
-                if (!isAllowDoubleClickActions()) {
-                    return;
-                }
+                if (source instanceof DisplayNode) {
 
-                if (source == this) {
+                    // A node may be dragged in this mode too (see handleMouseDragged), so its drag has to be
+                    // started here. It was not, and the drag then ran on the click point and the drag group left
+                    // over from the last drag in SELECT_MOVE: the first mouse movement threw the node by the
+                    // difference between the two click points, and could carry the old group along with it.
+                    startNodeDrag(loc);
+                } else if (source == this && isAllowDoubleClickActions()) {
                     addNode(loc);
                 }
 
@@ -3257,8 +3266,14 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
 
     private void handleMouseReleased(MouseEvent e) {
         Object source = e.getSource();
+        int mode = this.workbenchMode;
 
-        switch (this.workbenchMode) {
+        // A node dragged in ADD_NODE mode (see handleMousePressed) is dropped the way it is in SELECT_MOVE.
+        if (mode == AbstractWorkbench.ADD_NODE && source instanceof DisplayNode) {
+            mode = AbstractWorkbench.SELECT_MOVE;
+        }
+
+        switch (mode) {
             case AbstractWorkbench.SELECT_MOVE:
                 if (source == this) {
                     finishRubberband();
@@ -3270,7 +3285,14 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
                     // nodes were selected was not snapped.
                     if (dragNodes != null && !dragNodes.contains(source)) {
                         snapSingleNodeFromNegative(source);
-                        snapNodeToGrid((DisplayNode) source);
+
+                        // Only after an actual drag, as for a group below, so that a plain click on a node that
+                        // is off the grid (a pasted or cloned node, say) does not move it.
+                        if (this.dragGroupMoved) {
+                            snapNodeToGrid((DisplayNode) source);
+                            this.dragGroupMoved = false;
+                        }
+
                         scrollRectToVisible(((DisplayNode) source).getBounds());
                     } else if (dragNodes != null) {
                         snapDragGroupFromNegative();
@@ -3304,6 +3326,11 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
                     }
 
                     this.layoutBeforeDrag = null;
+
+                    // The drag is over. Nothing of it is kept, so that mouse movement can only ever move nodes
+                    // between a press that started a drag and its release; see dragNodes().
+                    this.dragNodes = null;
+                    this.clickPoint = null;
                 }
                 break;
 
@@ -3574,6 +3601,7 @@ public abstract class AbstractWorkbench extends JComponent implements WorkbenchM
         int newY = node.getLocation().y + deltaY;
 
         node.setLocation(newX, newY);
+        this.dragGroupMoved = true;
     }
 
     /**

@@ -48,7 +48,7 @@ public class LegalPag implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "PAG";
+        return "PAG-Legal";
     }
 
     /**
@@ -56,7 +56,7 @@ public class LegalPag implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the estimated graph is Legal PAG, 0 if not";
+        return "1 if the estimated graph is a legal PAG, 0 if not";
     }
 
     /**

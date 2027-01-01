@@ -71,6 +71,9 @@ public final class ReproPke14Violation {
 
         // ---- Run FcitZm verbose and watch the V2/V5 decisions. ----
         System.out.println("\n-- FcitZm (MAG route), verbose --");
+        // 2026-12-08 and 12-09: the class that was named FcitZm when this was written was removed, and
+        // FcitZmKeepKnowledgeOrientations, the class behind FCIT-ZM, was given the name. The two differ in
+        // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
         FcitZm zm = new FcitZm(new MsepTest(new EdgeListGraph(mag)),
                 new GraphScore(new EdgeListGraph(mag)));
         zm.setKnowledge(new Knowledge());

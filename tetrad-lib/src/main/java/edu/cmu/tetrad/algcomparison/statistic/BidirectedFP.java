@@ -51,7 +51,7 @@ public class BidirectedFP implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "BFP";
+        return "Bidir-FP-PAG";
     }
 
     /**
@@ -59,7 +59,7 @@ public class BidirectedFP implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of false positive bidirected edges";
+        return "Number of bidirected edges X<->Y in the estimated graph that are not bidirected in the true PAG";
     }
 
     /**

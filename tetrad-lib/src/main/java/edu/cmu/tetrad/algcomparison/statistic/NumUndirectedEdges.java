@@ -50,7 +50,7 @@ public class NumUndirectedEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X---Y";
+        return "Undirected-N";
     }
 
     /**
@@ -58,7 +58,7 @@ public class NumUndirectedEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of X---Y in est";
+        return "Number of undirected edges X---Y in the estimated graph (PAG, MAG or CPDAG)";
     }
 
     /**

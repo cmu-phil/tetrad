@@ -34,6 +34,9 @@ import edu.cmu.tetrad.util.TetradLogger;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.Consumer;
+
+import static edu.cmu.tetrad.search.utils.SearchCancellation.*;
 
 /**
  * The FCI Targeted Testing (FCIT) algorithm: learns a PAG from observational data
@@ -92,6 +95,14 @@ import java.util.*;
  *     each parallel lookahead phase records its separator, so the recorded
  *     separator for a pair is a deterministic function of the committed history --
  *     the one-canonical-separator convention.</li>
+ *
+ * <li><b>Cancellation.</b> The search is interruptible, and interruption is reported
+ *     as an {@link InterruptedException} rather than as any kind of search result. The
+ *     caller's interrupt flag is the single source of truth: the sequential phases
+ *     check their own thread at each loop head, and the parallel lookahead's tasks
+ *     poll the flag of the thread that called {@link #search()}, since a pool worker
+ *     cannot observe another thread's interrupt through {@code Thread.currentThread()}.
+ *     No phase converts an interrupt into a legality verdict or memoizes one.</li>
  * </ol>
  *
  * @author josephramsey
@@ -154,6 +165,29 @@ public final class Fcit implements IGraphSearch {
      * parallel lookahead.
      */
     private final Map<Set<Node>, Long> sweepFailedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * The positive counterpart of {@link #sweepFailedAt}: pairs whose search found a separator, with the separator
+     * and the graph version at which it was found. The search is a function of the graph, so while the version is
+     * unchanged a repeat search returns this same separator, and reading it back changes no result. It matters
+     * after a reverted removal, when the rest of the edge list is searched again on an unchanged graph: without
+     * this, every speculative search that found a separator but lost to an earlier edge is repeated in full,
+     * mark-flip views included. An entry is a fact about one graph version only, never a cross-round record;
+     * {@link #foundSepsets} remains winner-only. Concurrent because the parallel lookahead writes it, one task
+     * per pair. Cleared at the start of each search. With a wall-clock timeout a repeat search is not reproducible
+     * in any case; the stored separator is still test-confirmed.
+     */
+    private final Map<Set<Node>, FoundAt> sweepFoundAt = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Per pair, the universes U = (blocking set) union (common neighbors) whose every subset (up to the depth cap)
+     * has been tested and found dependent for that pair. Unlike {@link #sweepFailedAt} this is a fact about the
+     * data, not the graph: it survives commits and holds on every mark-flip view. With the add and remove caps
+     * unlimited, the candidates the sweep generates for one blocking set are exactly the subsets of its universe,
+     * so a blocking set whose universe is contained in a recorded one can only propose sets already known
+     * dependent, and skipping it leaves the first confirmed separator in canonical order unchanged. Only maximal
+     * universes are kept. Cleared at the start of each search, since the depth cap may change between runs.
+     * Written from the parallel lookahead, one task per pair; the list type covers the sequential callers too.
+     */
+    private final Map<Set<Node>, List<Set<Node>>> exhaustedUniverses = new java.util.concurrent.ConcurrentHashMap<>();
     /**
      * Memo of candidate states already found ILLEGAL, keyed by
      * (skeleton signature, sepset signature). The from-scratch reorientation and
@@ -220,6 +254,13 @@ public final class Fcit implements IGraphSearch {
      * True iff verbose output should be printed.
      */
     private boolean superVerbose = false;
+    /**
+     * Whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). OR'd with superVerbose for the engine only, so it can be
+     * enabled from the interface without the full superVerbose narration, and superVerbose
+     * alone behaves exactly as before.
+     */
+    private boolean logFinalOrientations = false;
     /**
      * The final-orientation machinery (R0-R10 with the test-based R0/R4 strategy).
      */
@@ -318,9 +359,9 @@ public final class Fcit implements IGraphSearch {
      * Whether, after a gated single-edge removal reverts, the search continues
      * through the pair's remaining data-valid separators in canonical order
      * until one commits or the family exhausts (see
-     * {@link #retrySepsetsUntilCommit}). Default false: the certified
-     * configuration attempts only the first-found canonical separator per pair
-     * and relies on the saturating pass for discharge.
+     * {@link #retrySepsetsUntilCommit}). With it
+     * off, only the first-found canonical separator per pair is attempted and
+     * discharge is left to the saturating pass (if used).
      */
     private boolean retrySepsetsOnRevert = false;
     /**
@@ -330,6 +371,12 @@ public final class Fcit implements IGraphSearch {
      * removed.
      */
     private boolean detectionEnabled = true;
+    /**
+     * Diagnostic observer of committed states, or null. Called once after every commit (single-edge removal or
+     * saturating pass) with a copy of the committed PAG. Observation only: it cannot veto or alter a commit. Used
+     * by the oracle harnesses to audit intermediate states against the truth.
+     */
+    private Consumer<Graph> commitListener = null;
     /**
      * Before invoking recursive blocking for a pair, test subsets of the pair's
      * common neighborhood by increasing size up to this cap; -1 disables the
@@ -355,11 +402,33 @@ public final class Fcit implements IGraphSearch {
      */
     private boolean useMarkFlipEscalation = true;
     /**
+     * The two optional per-commit gates, the I-map gate and the score step, shared with the *-FCI family and
+     * FCIT-ZM through {@link CorrectnessGates}; see that class for what each gate guarantees. Both are off by
+     * default, and with both off this class behaves exactly as it did before they were added. Configured through
+     * {@link #setRequireImapStates(boolean)}, {@link #setImapAlpha(double)} and {@link #setRequireNoScoreDrop(boolean)}.
+     * The seeding style here is FCIT's: the sepset map starts empty, and the start DAG's separators are entered as
+     * known separators only when the test confirms them ({@link #seedKnownSeparators(Graph)}).
+     */
+    private final CorrectnessGates gates;
+    /**
      * Cap on flip hypotheses (single marks) tried per pair by the mark-flip
      * escalation; -1 unlimited. Hypotheses are name-sorted for determinism, so
      * the cap keeps a deterministic prefix.
      */
     private int maxMarkFlips = 16;
+    /**
+     * If true, an adjacency is searched for a separator only if it lies in a triangle of the initial graph G_0,
+     * that is, only if its two nodes have a common neighbour in G_0. See {@link #setTrianglesOnly(boolean)} for the
+     * warrant and its limits. False by default.
+     */
+    private boolean trianglesOnly = false;
+    /**
+     * The pairs adjacent in G_0 with no common neighbour in G_0, when {@link #trianglesOnly} is set; empty
+     * otherwise. Fixed at the start of the search and only read after that, including by the parallel lookahead.
+     * The triangles are those of G_0 and not of the current graph on purpose: a spurious adjacency can lose its
+     * triangle when another spurious adjacency is removed first, and must stay eligible.
+     */
+    private Set<Set<Node>> noInitialTriangle = Set.of();
 
     /**
      * FCIT constructor.
@@ -386,6 +455,7 @@ public final class Fcit implements IGraphSearch {
                 ? new CachedIndependenceQueries(test)
                 : test;
         this.score = score;
+        this.gates = new CorrectnessGates(this.test);
 
         this.selection = this.test.getVariables().stream()
                 .filter(node -> node.getNodeType() == NodeType.SELECTION).toList();
@@ -585,14 +655,14 @@ public final class Fcit implements IGraphSearch {
 
         R0R4StrategyTestBased strategy = new R0R4StrategyTestBased(test, timeout);
         strategy.setSepsetMap(sepsets);
-        strategy.setVerbose(superVerbose);
+        strategy.setVerbose(superVerbose || logFinalOrientations);
         strategy.setBlockingType(R0R4StrategyTestBased.BlockingType.RECURSIVE);
         strategy.setDepth(depth);
         strategy.setDdpMaxP(false);
         this.r0r4Strategy = strategy;
 
         fciOrient = new FciOrient(strategy);
-        fciOrient.setVerbose(superVerbose);
+        fciOrient.setVerbose(superVerbose || logFinalOrientations);
         fciOrient.setParallel(false); // We're doing parallel lookahead.
         fciOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
         fciOrient.setRecursiveDepth(recursiveDepth);
@@ -733,11 +803,38 @@ public final class Fcit implements IGraphSearch {
 
         this.initialColliders = noteInitialColliders(pag.getNodes(), pag);
 
+        this.noInitialTriangle = trianglesOnly ? pairsInNoTriangle(this.pag) : Set.of();
+
+        if (trianglesOnly && verbose) {
+            TetradLogger.getInstance().log("Triangles only: " + noInitialTriangle.size() + " of "
+                                           + this.pag.getNumEdges() + " initial adjacencies lie in no triangle of the"
+                                           + " initial graph and will not be tested for removal.");
+        }
+
         // P1 ("recorded, not live"): unrecorded R4 endpoint separators are
         // computed against the frozen initial Markov PAG G_0, never the live
         // mid-reorientation graph. Such pairs are exactly the ones non-adjacent
         // from the CPDAG on; deleted pairs always carry a recorded sepset.
         strategy.setSepsetGraph(new EdgeListGraph(this.pag));
+
+        exhaustedUniverses.clear();
+        sweepFoundAt.clear();
+        gates.reset();
+        gates.setVerbose(verbose);
+
+        if (gates.requireImapStates()) {
+            seedKnownSeparators(dag);
+        }
+
+        if (gates.useScoreStep()) {
+            if (replicatingGraph) {
+                throw new IllegalArgumentException("The score step does not support the time-lag "
+                                                   + "replicating-graph wrapper.");
+            }
+            gates.setGateScore(score);
+        }
+
+        gates.beginRun(this.pag, this.sepsets);
 
         // ---------------------------------------------------------------------
         // Thm. algorithm: phase 1 (legality-gated single-edge deletions) to
@@ -752,9 +849,12 @@ public final class Fcit implements IGraphSearch {
         NongenuineScan lastScan = null;
 
         do {
+            checkInterrupted();
+
             progressed = false;
 
             do {
+                checkInterrupted();
                 TetradLogger.getInstance().log("\nRound: " + (++round));
             } while (removeEdgesRecursively(excludeSelectionBias, initialColliders));
 
@@ -802,6 +902,8 @@ public final class Fcit implements IGraphSearch {
             TetradLogger.getInstance().log("\nNo non-genuine DDPs detected in the final graph.");
         }
 
+        gates.logSummary("FCIT", true);
+
         TetradLogger.getInstance().log("\nFCIT finished.");
         TetradLogger.getInstance().log("BOSS/GRaSP time: " + (stop1 - start1) + " ms.");
         TetradLogger.getInstance().log("Collider orientation and edge removal time: " + (stop2 - start2) + " ms.");
@@ -839,16 +941,27 @@ public final class Fcit implements IGraphSearch {
         edgeList.sort(EDGE_ORDER);
         int from = 0;
 
+        // The thread the stop button interrupts; the lookahead tasks poll its flag. See SearchCancellation.
+        final Thread owner = Thread.currentThread();
+
         while (from < edgeList.size()) {
+            checkInterrupted();
+
             final int start = from;
 
             // Parallel search over the tail [start, end). findFirst on an ordered
             // parallel stream returns the LOWEST-index removable edge
             // deterministically, independent of which thread finishes first.
-            java.util.Optional<RemovalHit> hit =
-                    java.util.stream.IntStream.range(start, edgeList.size())
+            java.util.Optional<RemovalHit> hit;
+
+            try {
+                hit = java.util.stream.IntStream.range(start, edgeList.size())
                             .parallel()
                             .mapToObj(i -> {
+                                // Cooperative cancellation for the pool; see SearchCancellation. A worker cannot
+                                // see the stop through its own thread, so poll the submitting thread's flag.
+                                checkOwner(owner);
+
                                 Edge e = edgeList.get(i);
                                 Node x = e.getNode1();
                                 Node y = e.getNode2();
@@ -864,12 +977,16 @@ public final class Fcit implements IGraphSearch {
                                     if (check == null) return null;
                                     return new RemovalHit(i, e, check.cond());
                                 } catch (InterruptedException ie) {
-                                    Thread.currentThread().interrupt();
-                                    throw new RuntimeException(ie);
+                                    // Not Thread.currentThread().interrupt(): that would poison a shared pool
+                                    // worker. See SearchCancellation.
+                                    throw new InterruptedInLookahead(ie);
                                 }
                             })
                             .filter(Objects::nonNull)
                             .findFirst();
+            } catch (InterruptedInLookahead ex) {
+                throw asInterrupted(ex);
+            }
 
             if (hit.isEmpty()) {
                 break;  // no removable edge in the tail -- sweep complete
@@ -911,6 +1028,7 @@ public final class Fcit implements IGraphSearch {
         return changedThisSweep;
     }
 
+
     // -------------------------------------------------------------------------
     // The shared sweep (Def. rb-step): one implementation, used by the removal
     // phase and by the detection scan.
@@ -924,6 +1042,11 @@ public final class Fcit implements IGraphSearch {
     private IndependenceCheck findIndependenceCheckRecursive(Edge edge) throws InterruptedException {
         final Node x = edge.getNode1();
         final Node y = edge.getNode2();
+
+        // Triangles only: an adjacency in no triangle of G_0 is taken as genuine and never searched.
+        if (noInitialTriangle.contains(Set.of(x, y))) {
+            return null;
+        }
 
         // A committed sepset for a still-adjacent pair should be impossible
         // (pairs never re-adjoin, and scratch discipline discards reverted
@@ -949,6 +1072,14 @@ public final class Fcit implements IGraphSearch {
             return null;
         }
 
+        // Likewise if it already found a separator at this graph version: the repeat search would return the
+        // same set. This is what a losing speculative search leaves behind for the next phase after a revert.
+        FoundAt foundAt = sweepFoundAt.get(Set.of(x, y));
+        if (foundAt != null && foundAt.version() == graphVersion) {
+            checkCounter.increment("separator search (reused, graph unchanged)");
+            return new IndependenceCheck(edge, foundAt.sepset());
+        }
+
         // Per-edge deadline: at most `timeout` ms spent separating THIS edge,
         // shared across every RB call and every view below.
         final long deadline = (timeout < 0L)
@@ -959,8 +1090,9 @@ public final class Fcit implements IGraphSearch {
         // the nested enumerations can arrive at the same S by different routes.
         Set<Set<Node>> tried = new HashSet<>();
 
-        SweepOutcome out = searchForSepset(x, y, deadline, tried);
+        SweepOutcome out = searchForSepset(x, y, deadline, tried, true);
         if (out.sepset() != null) {
+            sweepFoundAt.put(Set.of(x, y), new FoundAt(graphVersion, out.sepset()));
             return new IndependenceCheck(edge, out.sepset());
         }
 
@@ -983,7 +1115,8 @@ public final class Fcit implements IGraphSearch {
      * data-valid separator in the canonical enumeration -- which is what the
      * sepset-retry loop relies on.
      */
-    private SweepOutcome searchForSepset(Node x, Node y, long deadline, Set<Set<Node>> tried)
+    private SweepOutcome searchForSepset(Node x, Node y, long deadline, Set<Set<Node>> tried,
+                                         boolean recordExhaustion)
             throws InterruptedException {
 
         // Shortcut pass: small subsets of the common neighborhood, by increasing
@@ -1004,12 +1137,12 @@ public final class Fcit implements IGraphSearch {
         if (useMarkFlipEscalation) {
             RecursiveBlocking.beginConflictCollection();
             try {
-                live = sweepForSepset(this.pag, x, y, deadline, tried);
+                live = sweepForSepset(this.pag, x, y, deadline, tried, recordExhaustion);
             } finally {
                 conflicts = RecursiveBlocking.endConflictCollection();
             }
         } else {
-            live = sweepForSepset(this.pag, x, y, deadline, tried);
+            live = sweepForSepset(this.pag, x, y, deadline, tried, recordExhaustion);
         }
         if (live.sepset() != null) {
             return live;
@@ -1019,7 +1152,7 @@ public final class Fcit implements IGraphSearch {
         // walk nominates the marks (Rem. mark-flip).
         SweepOutcome flip = new SweepOutcome(null, false);
         if (useMarkFlipEscalation && conflicts != null && !conflicts.isEmpty()) {
-            flip = markFlipEscalation(x, y, conflicts, deadline, tried);
+            flip = markFlipEscalation(x, y, conflicts, deadline, tried, recordExhaustion);
             if (flip.sepset() != null) {
                 return flip;
             }
@@ -1038,15 +1171,20 @@ public final class Fcit implements IGraphSearch {
      * becomes "first in canonical order that both separates AND commits" --
      * still a deterministic function of the committed history.
      *
-     * <p>Rationale: the reachability theorem guarantees that SOME legal
-     * orientation of the reduced skeleton exists, but the reorientation here is
-     * a function of the recorded separators, so the one orientation induced by
-     * the first-found separator can fail the gate while the orientation induced
-     * by a different data-valid separator passes it. This loop searches the
-     * pair's separator family instead of giving up after the first. It
-     * realizes the existential over THIS pair's separators only; separators
-     * committed for other pairs stay fixed, so it narrows, not closes, the gap
-     * between existence and realization.</p>
+     * <p>Rationale: the weak form of the generalized Meek conjecture (unproved;
+     * see {@link CorrectnessGates}) says that from an I-map state SOME single
+     * removal admits an I-map orientation of the reduced skeleton. The
+     * reorientation here is a function of the recorded separators, so the one
+     * orientation induced by the first-found separator can fail the gate while
+     * the orientation induced by a different data-valid separator passes it.
+     * This loop searches the pair's separator family instead of giving up
+     * after the first. It realizes the existential over THIS pair's separators
+     * only; separators committed for other pairs stay fixed, so it narrows, not
+     * closes, the gap between existence and realization. The conjecture does
+     * not say that THIS pair's removal has an I-map orientation at the current
+     * state: a pair with a data-valid separator can have none until another
+     * edge is removed first, so exhausting the family is not by itself a
+     * defect.</p>
      *
      * <p>A definite exhaustion here is deliberately NOT cached in
      * {@link #sweepFailedAt}: separators for the pair exist -- none of them
@@ -1063,7 +1201,9 @@ public final class Fcit implements IGraphSearch {
         tried.add(firstRejected);
 
         while (true) {
-            SweepOutcome next = searchForSepset(x, y, deadline, tried);
+            // false: `tried` is seeded with separators that are independent but gate-rejected, so a
+            // universe swept here is not known to be all-dependent and must not be recorded as such.
+            SweepOutcome next = searchForSepset(x, y, deadline, tried, false);
 
             if (next.sepset() == null) {
                 return false;  // exhausted (or budget-truncated); the edge stays for now
@@ -1096,14 +1236,19 @@ public final class Fcit implements IGraphSearch {
      * traversal and from the tested set -- the coverage-bearing core of the
      * progress lemma.</p>
      */
-    private SweepOutcome sweepForSepset(Graph view, Node x, Node y, long deadline, Set<Set<Node>> tried)
+    private SweepOutcome sweepForSepset(Graph view, Node x, Node y, long deadline, Set<Set<Node>> tried,
+                                        boolean recordExhaustion)
             throws InterruptedException {
 
         boolean sawIndeterminate = false;
 
-        // Seed blocking set with no forbidden nodes.
+        // Nodes the tiers place later than both x and y: withheld from traversal and from every tested set. Empty
+        // without tiers, in which case nothing below differs from the search without this filter.
+        final Set<Node> later = laterThanBoth(view, x, y);
+
+        // Seed blocking set with no forbidden nodes (other than the later-tier ones).
         RecursiveBlocking.BlockingResult b0 = RecursiveBlocking.blockPathsRecursively(
-                view, x, y, Set.of(), Set.of(), recursiveDepth, this.depth, rbRadius, 1, true,
+                view, x, y, Set.of(), later, recursiveDepth, this.depth, rbRadius, 1, true,
                 deadline);
         if (b0.indeterminate()) {
             sawIndeterminate = true;
@@ -1111,6 +1256,7 @@ public final class Fcit implements IGraphSearch {
 
         List<Node> common = new ArrayList<>(view.getAdjacentNodes(x));
         common.retainAll(view.getAdjacentNodes(y));
+        common.removeAll(later);
         common.sort(NODE_ORDER);
 
         // NF candidates: ambiguous nodes -- those with at least one circle
@@ -1152,9 +1298,18 @@ public final class Fcit implements IGraphSearch {
             Set<Node> notFollowed = GraphUtils.asSet(nfChoice, nfCand);
 
             RecursiveBlocking.BlockingResult result;
-            result = notFollowed.isEmpty() ? b0 : RecursiveBlocking.blockPathsRecursively(
-                    view, x, y, Set.of(), notFollowed, recursiveDepth, this.depth, rbRadius, 1, true,
-                    deadline);
+            if (notFollowed.isEmpty()) {
+                result = b0;
+            } else {
+                if (!later.isEmpty()) {
+                    notFollowed = new HashSet<>(notFollowed);
+                    notFollowed.addAll(later);
+                }
+
+                result = RecursiveBlocking.blockPathsRecursively(
+                        view, x, y, Set.of(), notFollowed, recursiveDepth, this.depth, rbRadius, 1, true,
+                        deadline);
+            }
 
             if (result.indeterminate()) {
                 sawIndeterminate = true;
@@ -1167,6 +1322,25 @@ public final class Fcit implements IGraphSearch {
             }
 
             Set<Node> base = new LinkedHashSet<>(B);
+
+            // The walk never visits a later-tier node, so it should never put one in B; this makes the guarantee
+            // that none is tested independent of the walk.
+            base.removeAll(later);
+
+            // Exhausted-universe skip (see exhaustedUniverses). Exact only when the family for a blocking set is
+            // the full power set of its universe (add and remove caps unlimited), when no test budget is counting
+            // `tried`, and when the test answers a repeated query identically (the query cache).
+            final boolean universeMemo = sweepAddMaxSize < 0 && sweepRemoveMaxSize < 0 && maxTestsPerPair < 0
+                    && this.test instanceof CachedIndependenceQueries;
+            Set<Node> universe = null;
+            if (universeMemo) {
+                universe = new HashSet<>(base);
+                universe.addAll(common);
+                if (universeExhausted(x, y, universe)) {
+                    checkCounter.increment("sepset sweep (universe skipped, known exhausted)");
+                    continue;
+                }
+            }
 
             // Removal candidates: the whole base, common neighbors first, each
             // block name-sorted. Removing a common neighbor from the tested set
@@ -1230,9 +1404,59 @@ public final class Fcit implements IGraphSearch {
                     }
                 }
             }
+
+            // Reached only when both loops ran to completion: every exit for a found separator, the deadline or
+            // the budget returns above. So every subset of the universe within the depth cap is now known
+            // dependent, provided `tried` held nothing but dependent sets on entry (recordExhaustion).
+            if (universeMemo && recordExhaustion) {
+                recordExhaustedUniverse(x, y, universe);
+            }
         }
 
         return new SweepOutcome(null, sawIndeterminate);
+    }
+
+    /**
+     * The nodes of the view that the tiers of the background knowledge place in a later tier than both x and y; see
+     * {@link StarFci#laterThanBoth(Knowledge, Node, Node, Node)}, whose rule this is. Empty when there is no
+     * knowledge. A variable in no tier is never included.
+     *
+     * <p>The separator search withholds these nodes both from the tested sets and from the recursive-blocking
+     * traversal. Argued, not machine-checked, assuming the tiers are true and no selection bias: such a node z is
+     * an ancestor of neither x nor y, so no descendant of z is one either. If x and y are not adjacent in the true
+     * MAG, a set S of ancestors of x or y separates them. On any path between x and y through z, either z is a
+     * collider, or the path leaves z by a directed edge and, since z causes neither end, meets a collider that is
+     * a descendant of z. Neither z nor any descendant of it is in S, so that path is blocked without help. The
+     * walk therefore loses nothing by not following z. Every returned set is still confirmed by the test.</p>
+     */
+    private Set<Node> laterThanBoth(Graph view, Node x, Node y) {
+        if (knowledge == null || knowledge.isEmpty()) return Set.of();
+
+        Set<Node> later = new HashSet<>();
+
+        for (Node z : view.getNodes()) {
+            if (z != x && z != y && StarFci.laterThanBoth(knowledge, z, x, y)) later.add(z);
+        }
+
+        return later;
+    }
+
+    /** True iff a recorded exhausted universe for the pair contains the given one. */
+    private boolean universeExhausted(Node x, Node y, Set<Node> universe) {
+        List<Set<Node>> recorded = exhaustedUniverses.get(Set.of(x, y));
+        if (recorded == null) return false;
+        for (Set<Node> e : recorded) {
+            if (e.containsAll(universe)) return true;
+        }
+        return false;
+    }
+
+    /** Records an exhausted universe for the pair, keeping only maximal ones. */
+    private void recordExhaustedUniverse(Node x, Node y, Set<Node> universe) {
+        List<Set<Node>> recorded = exhaustedUniverses.computeIfAbsent(Set.of(x, y),
+                k -> new java.util.concurrent.CopyOnWriteArrayList<>());
+        recorded.removeIf(universe::containsAll);
+        recorded.add(universe);
     }
 
     /**
@@ -1246,6 +1470,7 @@ public final class Fcit implements IGraphSearch {
             throws InterruptedException {
         List<Node> common = new ArrayList<>(this.pag.getAdjacentNodes(x));
         common.retainAll(this.pag.getAdjacentNodes(y));
+        common.removeAll(laterThanBoth(this.pag, x, y));
         common.sort(NODE_ORDER);
 
         int max = Math.min(quickSubsetDepth, common.size());
@@ -1289,7 +1514,7 @@ public final class Fcit implements IGraphSearch {
      * untouched.</p>
      */
     private SweepOutcome markFlipEscalation(Node x, Node y, Set<RecursiveBlocking.Mark> conflicts,
-                                            long deadline, Set<Set<Node>> tried)
+                                            long deadline, Set<Set<Node>> tried, boolean recordExhaustion)
             throws InterruptedException {
         List<RecursiveBlocking.Mark> marks = new ArrayList<>(conflicts);
         marks.sort(Comparator
@@ -1310,7 +1535,7 @@ public final class Fcit implements IGraphSearch {
 
             checkCounter.increment("mark-flip escalation (view swept)");
 
-            SweepOutcome out = sweepForSepset(flipped, x, y, deadline, tried);
+            SweepOutcome out = sweepForSepset(flipped, x, y, deadline, tried, recordExhaustion);
             if (out.sepset() != null) {
                 TetradLogger.getInstance().log("MARK-FLIP: separator for " + x + " *-* " + y
                         + " found under distrust of the arrowhead at " + m.at()
@@ -1336,7 +1561,9 @@ public final class Fcit implements IGraphSearch {
      * complete) is treated as a failed candidate and reverted, not a crash.
      */
     private boolean tryToModifyGraph(Node x, Node y, Set<Node> b, String type, boolean excludeSelectionBias,
-                                     Set<Triple> initialColliders) {
+                                     Set<Triple> initialColliders) throws InterruptedException {
+        checkInterrupted();
+
         Edge _edge = pag.getEdge(x, y);
         if (_edge == null) {
             return false;
@@ -1390,9 +1617,15 @@ public final class Fcit implements IGraphSearch {
                 legalPagQuiet = PagLegalityCheck.isLegalPagModuloKnowledge(this.pag, new HashSet<>(selection),
                         knowledge, fciOrient, excludeSelectionBias);
             } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                orientationFailed = true;
-                failureReason = "interrupted during legality check";
+                // An interrupt is not a legality verdict. Treating it as one did two things: the sweep carried on
+                // as though the removal had been refused, and the interrupted state was written into
+                // illegalStates, where a later round reads it back as a genuine illegality and refuses a removal
+                // that was never actually tested. Restore the graph and let the stop propagate.
+                restorePag(_pag);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                throw ie;
             }
         }
 
@@ -1423,16 +1656,74 @@ public final class Fcit implements IGraphSearch {
                     + "trusting the memo.");
         }
 
+        if (gates.anyGateOn()) {
+            boolean accepted;
+            try {
+                accepted = gates.accepts(this.pag, CorrectnessGates.tryZhangMag(this.pag), scratch,
+                        "removal of " + _edge + " | " + b);
+            } catch (InterruptedException ie) {
+                // Not a gate verdict: restore and let the stop propagate (see SearchCancellation).
+                restorePag(_pag);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                throw ie;
+            }
+
+            if (!accepted) {
+                // Gate veto: revert exactly as for an illegal state, but do not memoize (the verdict depends on
+                // the committed baseline or score, which change).
+                if (verbose) {
+                    TetradLogger.getInstance().log("\tTried removing " + _edge + ", legal PAG, but a correctness "
+                            + "gate vetoed it; sepset = " + b);
+                }
+                restorePag(_pag);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                return false;
+            }
+        }
+
         // Commit: adopt the scratch map wholesale. The strategy already points
         // at it.
         this.sepsets = scratch;
         graphVersion++;
+        gates.committed(this.pag, this.sepsets);
+        if (commitListener != null) commitListener.accept(new EdgeListGraph(this.pag));
 
         if (verbose) {
             TetradLogger.getInstance().log("Removing " + _edge + " (" + type + "), sepset = " + b);
         }
 
         return true;
+    }
+
+    /**
+     * Seeds known separators from the initial DAG for the I-map gate: for each nonadjacent pair, the parent set
+     * that d-separates it in D, kept iff the test confirms it at imapAlpha.
+     */
+    private void seedKnownSeparators(Graph dag) throws InterruptedException {
+        List<Node> ns = dag.getNodes();
+        for (int i = 0; i < ns.size(); i++) {
+            checkInterrupted();
+            for (int j = i + 1; j < ns.size(); j++) {
+                Node a = ns.get(i), b = ns.get(j);
+                if (dag.isAdjacentTo(a, b)) continue;
+                Set<Node> paA = new HashSet<>(dag.getParents(a));
+                Set<Node> sep = dag.paths().isMSeparatedFrom(a, b, paA, false) ? paA : new HashSet<>(dag.getParents(b));
+                Node x = this.pag.getNode(a.getName()), z = this.pag.getNode(b.getName());
+                if (x == null || z == null) continue;
+                Set<Node> mapped = new HashSet<>();
+                for (Node n : sep) {
+                    Node own = this.pag.getNode(n.getName());
+                    if (own != null) mapped.add(own);
+                }
+                if (gates.judgedIndependent(x, z, mapped)) {
+                    gates.addKnownSeparator(x, z, mapped);
+                }
+            }
+        }
     }
 
     /**
@@ -1461,7 +1752,10 @@ public final class Fcit implements IGraphSearch {
      *
      * @return true iff the saturating step committed (removed at least one edge)
      */
-    private boolean saturatingPass(boolean excludeSelectionBias, Set<Triple> initialColliders) {
+    private boolean saturatingPass(boolean excludeSelectionBias, Set<Triple> initialColliders)
+            throws InterruptedException {
+        checkInterrupted();
+
         List<Edge> confirmed = new ArrayList<>();
 
         for (Edge e : this.pag.getEdges()) {
@@ -1529,8 +1823,14 @@ public final class Fcit implements IGraphSearch {
                 legal = PagLegalityCheck.isLegalPagModuloKnowledge(this.pag, new HashSet<>(selection),
                         knowledge, fciOrient, excludeSelectionBias);
             } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                orientationFailed = true;
+                // As in tryToModifyGraph: not a legality verdict. Converting it into one also reached the
+                // SATURATION REVERTED warning below, which told the user to investigate a bug -- with a null
+                // reason, since failureReason was never set on this path -- when all that had happened was a stop.
+                restorePag(backup);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                throw ie;
             }
         }
 
@@ -1550,8 +1850,35 @@ public final class Fcit implements IGraphSearch {
             return false;
         }
 
+        if (gates.anyGateOn()) {
+            boolean accepted;
+            try {
+                accepted = gates.accepts(this.pag, CorrectnessGates.tryZhangMag(this.pag), scratch,
+                        "saturating batch of " + confirmed.size() + " edge(s)");
+            } catch (InterruptedException ie) {
+                restorePag(backup);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                throw ie;
+            }
+
+            if (!accepted) {
+                restorePag(backup);
+                if (r0r4Strategy != null) {
+                    r0r4Strategy.setSepsetMap(this.sepsets);
+                }
+                TetradLogger.getInstance().warn("SATURATION REVERTED by a correctness gate: the joint removal is a "
+                        + "legal PAG but either asserts an independence the test judges false at imapAlpha, or "
+                        + "does not improve the MAG score.");
+                return false;
+            }
+        }
+
         this.sepsets = scratch;
         graphVersion++;
+        gates.committed(this.pag, this.sepsets);
+        if (commitListener != null) commitListener.accept(new EdgeListGraph(this.pag));
 
         TetradLogger.getInstance().log("Saturating step committed: " + confirmed.size()
                 + " edge(s) removed.");
@@ -1589,6 +1916,10 @@ public final class Fcit implements IGraphSearch {
         Edge firstConfirmed = null;
 
         for (DiscriminatingPath dd : ddps) {
+            // Many legs are answered from verdictCache or foundSepsets without entering the sweep, so this loop
+            // can run a long way without reaching any code that checks for itself.
+            checkInterrupted();
+
             List<Node> colliderPath = dd.getColliderPath();
 
             List<Node> spine = new ArrayList<>(colliderPath);
@@ -1644,6 +1975,11 @@ public final class Fcit implements IGraphSearch {
 
         Set<Node> key = Set.of(m, n);
 
+        // Triangles only: as in the removal phase, an adjacency in no triangle of G_0 is taken as genuine.
+        if (noInitialTriangle.contains(key)) {
+            return LegVerdict.NOT_SPURIOUS;
+        }
+
         // Cheapest signal first: a separator already confirmed for this pair is
         // a data fact; the adjacency is spurious.
         if (foundSepsets.containsKey(key)) {
@@ -1657,7 +1993,7 @@ public final class Fcit implements IGraphSearch {
 
         Set<Set<Node>> tried = new HashSet<>();
 
-        SweepOutcome live = sweepForSepset(this.pag, m, n, deadlineMs, tried);
+        SweepOutcome live = sweepForSepset(this.pag, m, n, deadlineMs, tried, true);
 
         Set<Node> found = live.sepset();
 
@@ -1743,6 +2079,17 @@ public final class Fcit implements IGraphSearch {
      */
     public void setSuperVerbose(boolean superVerbose) {
         this.superVerbose = superVerbose;
+    }
+
+    /**
+     * Sets whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). Independent of verbose; OR'd with superVerbose for the
+     * engine, so superVerbose alone behaves as before.
+     *
+     * @param logFinalOrientations True, if so.
+     */
+    public void setLogFinalOrientations(boolean logFinalOrientations) {
+        this.logFinalOrientations = logFinalOrientations;
     }
 
     /**
@@ -1938,6 +2285,18 @@ public final class Fcit implements IGraphSearch {
     }
 
     /**
+     * Sets a diagnostic observer that receives a copy of the PAG after every commit (each single-edge removal and
+     * each saturating pass that commits). Observation only: the observer cannot veto or change a commit, and the
+     * default is none. The oracle harnesses use it to audit intermediate states, e.g. whether each committed state
+     * is an I-map of the truth.
+     *
+     * @param commitListener the observer, or null for none.
+     */
+    public void setCommitListener(Consumer<Graph> commitListener) {
+        this.commitListener = commitListener;
+    }
+
+    /**
      * Sets whether the saturating pass (joint removal of all test-confirmed
      * spurious pairs when no single-edge removal commits) runs. With it off,
      * such pairs are reported by the final scan as undischarged rather than
@@ -1955,7 +2314,7 @@ public final class Fcit implements IGraphSearch {
      * Changes trajectories; re-certify (PKE12) before trusting a configuration
      * with this on.
      *
-     * @param retrySepsetsOnRevert false by default.
+     * @param retrySepsetsOnRevert true by default.
      */
     public void setRetrySepsetsOnRevert(boolean retrySepsetsOnRevert) {
         this.retrySepsetsOnRevert = retrySepsetsOnRevert;
@@ -1969,6 +2328,100 @@ public final class Fcit implements IGraphSearch {
      */
     public void setQuickSubsetDepth(int quickSubsetDepth) {
         this.quickSubsetDepth = quickSubsetDepth;
+    }
+
+    /**
+     * Turns the I-map gate on or off (default off); see {@link CorrectnessGates#setRequireImapStates(boolean)}.
+     *
+     * @param requireImapStates true to require every committed state to introduce no uncertified independence.
+     */
+    public void setRequireImapStates(boolean requireImapStates) {
+        gates.setRequireImapStates(requireImapStates);
+    }
+
+    /**
+     * Turns the score step on or off (default off). Kept under its historical name; the rule is the one shared
+     * with the *-FCI family through {@link CorrectnessGates}: a legal candidate's Zhang MAG must score STRICTLY
+     * above the committed state's by more than {@code SCORE_EPSILON}, not merely not drop. Requires a SemBicScore
+     * built on a covariance matrix with zero structure prior; refused with the time-lag replicating-graph wrapper.
+     *
+     * @param requireNoScoreDrop true to turn the score step on.
+     */
+    public void setRequireNoScoreDrop(boolean requireNoScoreDrop) {
+        gates.setUseScoreStep(requireNoScoreDrop);
+    }
+
+    /**
+     * Sets the significance level of the I-map gate's tests (default 0.001); see
+     * {@link CorrectnessGates#setImapAlpha(double)}.
+     *
+     * @param imapAlpha a level in [0, 1].
+     */
+    public void setImapAlpha(double imapAlpha) {
+        gates.setImapAlpha(imapAlpha);
+    }
+
+    /**
+     * Sets how the I-map gate picks the separator it tests; see
+     * {@link CorrectnessGates#setRecursiveBlockingSeparators(boolean)}. True (the default) is the behavior before
+     * this option existed; false always uses the pair's pruned ancestor set, which is bounded and deterministic.
+     *
+     * @param recursiveBlockingSeparators false to use the pruned ancestor set only. Default true.
+     */
+    public void setImapRecursiveBlockingSeparators(boolean recursiveBlockingSeparators) {
+        gates.setRecursiveBlockingSeparators(recursiveBlockingSeparators);
+    }
+
+    /**
+     * Turns the Markov-check gate on or off (default off). With it on, the Markov checker's statistics are
+     * computed for the start graph, and a removal is committed only if the resulting graph's statistics satisfy
+     * the rule of {@link MarkovCheckGate}: each stays at or above the threshold, or is no worse than before the
+     * removal. Independent of the I-map gate and the score step, and applied to the saturating batch as well.
+     *
+     * @param markovCheckGate true to turn the Markov-check gate on.
+     * @see #setMarkovCheckGateThreshold(double)
+     */
+    public void setMarkovCheckGate(boolean markovCheckGate) {
+        gates.setUseMarkovCheckGate(markovCheckGate);
+    }
+
+    /**
+     * Sets the threshold of the Markov-check gate (default 0.05); see {@link MarkovCheckGate#setThreshold(double)}.
+     *
+     * @param threshold a threshold in (0, 1).
+     */
+    public void setMarkovCheckGateThreshold(double threshold) {
+        gates.markovCheckGate().setThreshold(threshold);
+    }
+
+    /**
+     * Sets which implied independencies the Markov-check gate tests, by the Markov checker's conditioning set
+     * type (default the ordered local Markov property); see
+     * {@link MarkovCheckGate#setConditioningSetType(ConditioningSetType)}. The gate's guarantee is for the type
+     * it is given: a result that passes for one type can fail the Markov checker run with another.
+     *
+     * @param setType the conditioning set type.
+     */
+    public void setMarkovCheckGateConditioningSetType(ConditioningSetType setType) {
+        gates.markovCheckGate().setConditioningSetType(setType);
+    }
+
+    /**
+     * Returns the Markov-check gate's summary of the start graph of the last search.
+     *
+     * @return the summary, or null if the gate was off or no search has run.
+     */
+    public MarkovCheckGate.Summary getMarkovCheckStartSummary() {
+        return gates.markovCheckGate().startSummary();
+    }
+
+    /**
+     * Returns the Markov-check gate's summary of the graph the last search returned.
+     *
+     * @return the summary, or null if the gate was off or no search has run.
+     */
+    public MarkovCheckGate.Summary getMarkovCheckFinalSummary() {
+        return gates.markovCheckGate().committedSummary();
     }
 
     /**
@@ -1990,6 +2443,51 @@ public final class Fcit implements IGraphSearch {
      */
     public void setMaxMarkFlips(int maxMarkFlips) {
         this.maxMarkFlips = maxMarkFlips;
+    }
+
+    /**
+     * Sets whether an adjacency is searched for a separator only if it lies in a triangle of the initial graph
+     * G_0 (the PAG of the start DAG), that is, only if its two nodes have a common neighbour there.
+     *
+     * <p>Warrant. PROVED (project note fcit-triangle-restriction, November 2026; not yet independently checked):
+     * if the distribution is faithful to a MAG without selection bias and the start DAG is a minimal I-map of it,
+     * then every adjacency of the start DAG that is not in the MAG lies in a triangle of the start DAG. So an
+     * adjacency in no triangle of G_0 is genuine, and under an oracle skipping it changes nothing but the time
+     * spent. CHECKED: no exception in 24,341 extra adjacencies over 6,000 random models and orderings under the
+     * m-separation oracle.
+     *
+     * <p>Limits. The triangles must be those of G_0, not of the current graph. On data the premise is only
+     * approximate: the start DAG need not be a minimal I-map, and the restriction then also stops the tests from
+     * removing a genuine-looking adjacency that a test would call independent, so results can differ from the
+     * unrestricted search. The proof does not cover background knowledge, which can keep the start DAG from being
+     * a minimal I-map, or selection bias. With the complete-graph start every adjacency is in a triangle and the
+     * setting has no effect.
+     *
+     * @param trianglesOnly true to restrict the separator search to triangles of the initial graph; false by
+     *                      default.
+     */
+    public void setTrianglesOnly(boolean trianglesOnly) {
+        this.trianglesOnly = trianglesOnly;
+    }
+
+    /**
+     * The adjacent pairs of the given graph whose two nodes have no common neighbour in it.
+     */
+    private static Set<Set<Node>> pairsInNoTriangle(Graph graph) {
+        Set<Set<Node>> pairs = new HashSet<>();
+
+        for (Edge edge : graph.getEdges()) {
+            Node x = edge.getNode1();
+            Node y = edge.getNode2();
+            Set<Node> common = new HashSet<>(graph.getAdjacentNodes(x));
+            common.retainAll(graph.getAdjacentNodes(y));
+
+            if (common.isEmpty()) {
+                pairs.add(Set.of(x, y));
+            }
+        }
+
+        return Set.copyOf(pairs);
     }
 
     /**
@@ -2039,6 +2537,12 @@ public final class Fcit implements IGraphSearch {
     }
 
     private record IndependenceCheck(Edge edge, Set<Node> cond) {
+    }
+
+    /**
+     * A separator found for a pair, and the graph version it was found at; see {@link #sweepFoundAt}.
+     */
+    private record FoundAt(long version, Set<Node> sepset) {
     }
 
     /**

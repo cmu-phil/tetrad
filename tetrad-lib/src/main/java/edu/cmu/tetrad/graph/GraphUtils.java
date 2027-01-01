@@ -558,8 +558,8 @@ public final class GraphUtils {
     /**
      * Returns a copy of the graph whose nodes are fresh objects (see {@link #copyNode}), equal to the originals and
      * in the same positions, with the same edges (including their properties, edge type probabilities, and display
-     * attributes), underlines, ambiguous triples, and graph attributes. Unlike {@link #replaceNodes}, latent nodes
-     * are copied too.
+     * attributes), underlines, ambiguous triples, graph attributes, and ancillary graphs (detached onto the same node
+     * copies). Unlike {@link #replaceNodes}, latent nodes are copied too.
      *
      * <p>Use this on a graph that is about to become the graph of a session box and whose nodes are shared with
      * something else: a search result, whose nodes are usually the data set's variable objects, or the graph of
@@ -571,19 +571,37 @@ public final class GraphUtils {
      * @return the copy
      */
     public static Graph detachNodes(Graph graph) {
-        Map<String, Node> copies = new HashMap<>();
-        Graph detached = new EdgeListGraph();
+        return detachNodes(graph, new HashMap<>());
+    }
+
+    /**
+     * Detaches the graph onto the given node copies, by name, making a copy for any node not yet in the map. The
+     * ancillary graphs of the graph are detached onto the same copies, so that the whole family shares one set of
+     * node objects, as it did before detaching.
+     */
+    private static Graph detachNodes(Graph graph, Map<String, Node> copies) {
+        EdgeListGraph detached = new EdgeListGraph();
 
         for (Node node : graph.getNodes()) {
-            Node copy = copyNode(node);
-            copies.put(node.getName(), copy);
+            Node copy = copies.get(node.getName());
+
+            if (copy == null) {
+                copy = copyNode(node);
+                copies.put(node.getName(), copy);
+            }
+
             detached.addNode(copy);
         }
 
         for (Edge edge : graph.getEdges()) {
             Node a = copies.get(edge.getNode1().getName());
             Node b = copies.get(edge.getNode2().getName());
-            Edge newEdge = new Edge(a, b, edge.getEndpoint1(), edge.getEndpoint2());
+
+            // An edge's type probabilities are listed relative to its node 1 and node 2, so an edge that carries
+            // them must not be flipped here; the edges of a bootstrap sampling graph are built unflipped and many
+            // of them point left.
+            boolean resampled = !edge.getEdgeTypeProbabilities().isEmpty();
+            Edge newEdge = new Edge(a, b, edge.getEndpoint1(), edge.getEndpoint2(), !resampled);
 
             for (Property property : edge.getProperties()) {
                 newEdge.addProperty(property);
@@ -612,6 +630,16 @@ public final class GraphUtils {
         for (Triple t : graph.getAmbiguousTriples()) {
             detached.addAmbiguousTriple(copies.get(t.getX().getName()), copies.get(t.getY().getName()),
                     copies.get(t.getZ().getName()));
+        }
+
+        // The ancillary graphs: for a bootstrap search result, the sampling graph and the median member graph that
+        // the Ensemble Display menu works from. They used to be dropped here, which left that menu with nothing to
+        // show for any search result in the interface. Each stored ancillary graph is a copy made when it was set,
+        // so this recursion ends.
+        if (graph instanceof EdgeListGraph source) {
+            for (String name : source.getAncillaryGraphNames()) {
+                detached.setAncillaryGraph(name, detachNodes(source.getAncillaryGraph(name), copies));
+            }
         }
 
         detached.transferAttributes(graph);
@@ -1291,10 +1319,20 @@ public final class GraphUtils {
 
     /**
      * Adds markups for edge specializations for the edges in the given graph. This used to be called PAG coloring.
+     * <p>
+     * Only the properties of the graph's edges are changed; its nodes and edges are left as they are. The markup of
+     * an edge needs the graph with that edge taken out, and this used to take each directed edge out of the given
+     * graph itself and put it back, twice, which sent four edge events per edge to the graph's listeners. A
+     * workbench showing the graph answered each event by rebuilding the edge's display and saving a copy of the
+     * whole graph for Undo, so marking up a large PAG in a workbench was very slow (27 seconds for 545 nodes and
+     * 1256 edges, each time its search box was opened) and filled the Undo stack with copies. The same steps are
+     * now done on a private copy that nobody listens to. Changed 2026-12-8.
      *
      * @param graph The graph to which PAG edge specialization markups will be added.
      */
     public static void addEdgeSpecializationMarkup(Graph graph) {
+        Graph scratch = new EdgeListGraph(graph);
+
         for (Edge edge : graph.getEdges()) {
             edge.getProperties().clear();
 
@@ -1305,29 +1343,28 @@ public final class GraphUtils {
             Node x = Edges.getDirectedEdgeTail(edge);
             Node y = Edges.getDirectedEdgeHead(edge);
 
-            graph.removeEdge(edge);
-            graph.addEdge(edge);
+            scratch.removeEdge(edge);
+            scratch.addEdge(edge);
 
-            Edge xyEdge = graph.getEdge(x, y);
-            graph.removeEdge(xyEdge);
+            Edge xyEdge = scratch.getEdge(x, y);
+            scratch.removeEdge(xyEdge);
 
-            boolean existsPotentiallyDirected;
+            boolean existsPotentiallyDirected = scratch.existsPotentiallyDirectedPath(x, y);
 
-            if (graph instanceof EdgeListGraph) {
-                existsPotentiallyDirected = graph.existsPotentiallyDirectedPath(x, y);
-            } else {
-                existsPotentiallyDirected = new Paths(graph).existsPotentiallyDirectedPath(x, y);
-            }
-
+            // With the edge itself taken out, a potentially directed path from x to y means x may reach y through
+            // other measured variables, so the edge is only possibly direct. With no such path, every directed path
+            // from x to y in the true DAG runs through latents alone, so the edge is definitely direct. These two
+            // labels were the wrong way round from 2024-11-20 (commit 6c44af16c, which dropped the negation) until
+            // 2026-12-10.
             if (existsPotentiallyDirected) {
-                edge.addProperty(Property.dd); // green.
+                edge.addProperty(Property.pd);
             } else {
-                edge.addProperty(Property.pd); // blue
+                edge.addProperty(Property.dd);
             }
 
-            graph.addEdge(xyEdge);
+            scratch.addEdge(xyEdge);
 
-            Paths paths = graph.paths();
+            Paths paths = scratch.paths();
             if (paths.defVisiblePag(edge.getNode1(), edge.getNode2())) {
                 edge.addProperty(Property.nl); // solid.
             } else {
@@ -1984,14 +2021,20 @@ public final class GraphUtils {
     }
 
     /**
-     * Determines if two edges are compatible.
+     * Determines if two edges between the same pair of nodes are compatible: at each node the two endpoints are
+     * equal, or one of them is a circle. This is how an edge of an estimated PAG is judged against the edge of the
+     * true PAG.
+     * <p>
+     * An edge is not compatible with a missing edge. Until December 2026 a missing edge counted as compatible with
+     * anything, so a statistic that filtered estimated edges by compatibility with the true PAG let through every
+     * edge that the true PAG does not have. Two missing edges are compatible.
      *
-     * @param edge1 The first edge to compare.
-     * @param edge2 The second edge to compare.
+     * @param edge1 The first edge to compare, or null if there is none.
+     * @param edge2 The second edge to compare, or null if there is none.
      * @return true if the edges are compatible, false otherwise.
      */
     public static boolean compatible(Edge edge1, Edge edge2) {
-        if (edge1 == null || edge2 == null) return true;
+        if (edge1 == null || edge2 == null) return edge1 == null && edge2 == null;
 
         Node x = edge1.getNode1();
         Node y = edge1.getNode2();
@@ -2055,6 +2098,10 @@ public final class GraphUtils {
                 }
             }
         }
+
+        // A collider path can lead back to x (x <-> b <-> c with a second arrowhead into x), which adds x above
+        // as the middle or far node of a collider. A node is never in its own Markov blanket.
+        mb.remove(x);
 
         return mb;
     }

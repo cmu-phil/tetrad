@@ -782,6 +782,9 @@ public final class PhantomKernelEnumerator14 {
 
         Graph terminal;
         try {
+            // 2026-12-08 and 12-09: the class that was named FcitZm when this was written was removed, and
+            // FcitZmKeepKnowledgeOrientations, the class behind FCIT-ZM, was given the name. The two differ in
+            // how knowledge is kept. Results on record from before 2026-12-08 are of the removed class.
             FcitZm fcit = new FcitZm(test, scoreObj);
             fcit.setKnowledge(new Knowledge());
             fcit.setExcludeSelectionBias(EXCLUDE_SELECTION_BIAS);

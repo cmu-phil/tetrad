@@ -141,6 +141,24 @@ public class ParamDescription {
     }
 
     /**
+     * Constructs the description of a parameter whose value is a long, with the least and greatest values it may
+     * take. Without this constructor, bounds given as longs were taken by the constructor for decimal bounds, and
+     * {@link #getLowerBoundLong()} and {@link #getUpperBoundLong()} gave no limits whatever range was registered.
+     *
+     * @param paramName        the name of the parameter.
+     * @param shortDescription the short description of the parameter.
+     * @param longDescription  the long description of the parameter.
+     * @param defaultValue     the default value of the parameter.
+     * @param lowerBound       the least value the parameter may take.
+     * @param upperBound       the greatest value the parameter may take.
+     */
+    public ParamDescription(String paramName, String shortDescription, String longDescription, Serializable defaultValue, long lowerBound, long upperBound) {
+        this(paramName, shortDescription, longDescription, defaultValue);
+        this.lowerBoundLong = lowerBound;
+        this.upperBoundLong = upperBound;
+    }
+
+    /**
      * <p>Getter for the field <code>paramName</code>.</p>
      *
      * @return a {@link java.lang.String} object

@@ -35,6 +35,7 @@ import edu.cmu.tetrad.annotation.Score;
 import edu.cmu.tetrad.annotation.TestOfIndependence;
 import edu.cmu.tetrad.data.*;
 import edu.cmu.tetrad.graph.*;
+import edu.cmu.tetrad.search.ConditioningSetType;
 import edu.cmu.tetrad.util.*;
 import edu.cmu.tetradapp.editor.simulation.ParameterTab;
 import edu.cmu.tetradapp.model.GridSearchModel;
@@ -196,12 +197,6 @@ public class GridSearchEditor extends JPanel {
         setLayout(new BorderLayout());
         add(tabbedPane, BorderLayout.CENTER);
 
-        // Markov checker fact-set selection (for independence implications).
-        // Canonical key used by Grid Search evaluation.
-        model.getParameters().set(
-                "markovCheckerFactMode",
-                model.getParameters().getString("markovCheckerFactMode", "ORDERED_LOCAL_MARKOV")
-        );
         comparisonTextArea.setText(model.getLastComparisonText());
         verboseOutputTextArea.setText(model.getLastVerboseOutputText());
 
@@ -1123,6 +1118,7 @@ public class GridSearchEditor extends JPanel {
             case SimulationTypes.GENERAL_ADDITIVE_MODEL -> GeneralAdditiveModel.class;
             case SimulationTypes.GENERAL_NOISE_SEM -> GeneralNoiseSimulation.class;
             case SimulationTypes.ADDITIVE_NOISE_SEM -> AdditiveNoiseSimulation.class;
+            case SimulationTypes.ALGEBRAIC_NONLINEAR_SEM -> AlgebraicNonlinearSemSimulation.class;
             case SimulationTypes.DESIGNED_EXPERIMENT -> DesignedExperimentSimulation.class;
             case SimulationTypes.OBSERVATIONAL_STUDY -> ObservationalStudySimulation.class;
             case SimulationTypes.LEE_AND_HASTIE -> LeeHastieSimulation.class;
@@ -1550,7 +1546,8 @@ public class GridSearchEditor extends JPanel {
         populateAlgorithmDropdown();
 
         // restore last choice
-        String lastAlgorithmChoice = model.getLastAlgorithmChoice();
+        String lastAlgorithmChoice = edu.cmu.tetradapp.editor.search.AlgorithmChooserLogic.currentName(
+                model.getLastAlgorithmChoice());
         if (lastAlgorithmChoice != null) {
             for (int i = 0; i < algorithmDropdown.getItemCount(); i++) {
                 AlgorithmModel item = algorithmDropdown.getItemAt(i);
@@ -2042,15 +2039,40 @@ public class GridSearchEditor extends JPanel {
         configureMarkovChecker.addActionListener(e -> {
             JPanel p = createIndependenceWrapperParamsPanel(model.getMarkovCheckerParameters());
             JOptionPane dialog = new JOptionPane(p, JOptionPane.PLAIN_MESSAGE);
-            dialog.createDialog("Set Markov Checker Parameters").setVisible(true);
+            dialog.createDialog(GridSearchEditor.this, "Set Markov Checker Parameters").setVisible(true);
         });
         row2.add(configureMarkovChecker);
 
         row2.add(Box.createHorizontalGlue());
 
+        // ---------- Row 3: which independence facts the Markov checker tests ----------
+        Box row3 = Box.createHorizontalBox();
+
+        row3.add(new JLabel("Markov Checker Conditioning Sets:"));
+        row3.add(Box.createHorizontalStrut(8));
+
+        // The same choices as in the Markov Check box, showing the one this box is using.
+        JComboBox<ConditioningSetType> conditioningSetTypeComboBox = new JComboBox<>(ConditioningSetType.values());
+        conditioningSetTypeComboBox.setSelectedItem(model.getMarkovCheckerConditioningSetType());
+        conditioningSetTypeComboBox.setMaximumSize(conditioningSetTypeComboBox.getPreferredSize());
+        conditioningSetTypeComboBox.setToolTipText("Which independence facts of each graph the Markov checker "
+                                                   + "statistics test. All Subsets (Global Markov) grows "
+                                                   + "exponentially with the number of variables.");
+        conditioningSetTypeComboBox.addActionListener(e -> {
+            ConditioningSetType chosen = (ConditioningSetType) conditioningSetTypeComboBox.getSelectedItem();
+
+            if (chosen != null) {
+                model.setMarkovCheckerConditioningSetType(chosen);
+            }
+        });
+        row3.add(conditioningSetTypeComboBox);
+        row3.add(Box.createHorizontalGlue());
+
         outer.add(row1);
         outer.add(Box.createVerticalStrut(8));
         outer.add(row2);
+        outer.add(Box.createVerticalStrut(8));
+        outer.add(row3);
 
         return outer;
     }
@@ -2061,11 +2083,29 @@ public class GridSearchEditor extends JPanel {
         // 1) Populate with the allowed tests (your existing filtering logic)
         populateTestTypes(comboBox);
 
-        // 2) Select a persisted value (whatever you store in params / model)
+        // 2) Show the test the box is using, if it is on offer. Otherwise the box showed the test last chosen on
+        // this machine, in any box, while its Markov checker went on using its own; and a box rebuilt from a
+        // session description showed a test other than the one described.
+        IndependenceWrapper current = model.getMarkovCheckerIndependenceWrapper();
+        boolean shown = false;
+
+        for (int i = 0; current != null && i < comboBox.getItemCount(); i++) {
+            IndependenceTestModel m = comboBox.getItemAt(i);
+
+            if (m != null && m.getIndependenceTest().clazz() == current.getClass()) {
+                comboBox.setSelectedIndex(i);
+                shown = true;
+                break;
+            }
+        }
+
+        // Otherwise select a persisted value (whatever you store in params / model)
         // Adjust this key/name getter to match what you already use.
         String last = model.getLastMarkovCheckerTest(); // or params.getString("algcomparisonMarkovCheckerTest", null)
 
-        if (last != null) {
+        if (shown) {
+            // Nothing more to choose.
+        } else if (last != null) {
             for (int i = 0; i < comboBox.getItemCount(); i++) {
                 IndependenceTestModel m = comboBox.getItemAt(i);
                 if (m != null && last.equals(m.getName())) {
@@ -2643,7 +2683,7 @@ public class GridSearchEditor extends JPanel {
             dialog.dispose();
         });
 
-        Class<? extends RandomGraph> graphClazz = getGraphClazz(GraphTypes.RANDOM_FOWARD_DAG);
+        Class<? extends RandomGraph> graphClazz = getGraphClazz(GraphTypes.RANDOM_FORWARD_DAG);
         GridSearchModel.SimulationSpec spec = getSimulationSpec(SimulationTypes.BAYS_NET, graphClazz);
 
         model.removeLastSimulation();
@@ -2811,20 +2851,28 @@ public class GridSearchEditor extends JPanel {
 
             this.setLayout(new BorderLayout());
 
-            // Add the table to the left
-            JTable table = new JTable(columnSelectionTableModel);
+            // Add the table to the left. The column name and the description wrap onto as many lines as they need, so
+            // that neither is cut off.
+            WrappingTable table = new WrappingTable(columnSelectionTableModel, 2, 3);
             NumberFormat numberFormat = NumberFormatUtil.getInstance().getNumberFormat();
             IdaEditor.NumberFormatRenderer numberRenderer = new IdaEditor.NumberFormatRenderer(numberFormat);
             table.setDefaultRenderer(Double.class, numberRenderer);
             table.setAutoCreateRowSorter(true);
             table.setFillsViewportHeight(true);
-            ((TableColumnSelectionModel) table.getModel()).setTableRef(table); // Set the table reference
 
             DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
             centerRenderer.setHorizontalAlignment(JLabel.CENTER);
 
             TableColumnModel columnModel = table.getColumnModel();
-            columnModel.getColumn(0).setCellRenderer(centerRenderer);
+            columnModel.getColumn(1).setCellRenderer(centerRenderer);
+
+            // The checkbox and index columns are just as wide as they need to be; the rest of the width goes to the
+            // column name and the description.
+            int checkWidth = table.fitColumnToWidestCell(0);
+            int indexWidth = table.fitColumnToWidestCell(1);
+            int nameWidth = Math.min(table.widestCell(2), 320);
+            columnModel.getColumn(2).setPreferredWidth(nameWidth);
+            columnModel.getColumn(3).setPreferredWidth(480);
 
             this.add(new JScrollPane(table));
 
@@ -2854,13 +2902,21 @@ public class GridSearchEditor extends JPanel {
                         for (String part : textParts) {
                             try {
                                 String trim = part.trim();
-                                filters.add(RowFilter.regexFilter(trim));
+
+                                // An empty part, as after a trailing semicolon, would match every row.
+                                if (trim.isEmpty()) {
+                                    continue;
+                                }
+
+                                // Case is ignored. The checkbox column is left out, since its values would match as
+                                // the text "true" and "false".
+                                filters.add(RowFilter.regexFilter("(?i)" + trim, 1, 2, 3));
                             } catch (PatternSyntaxException e) {
                                 // ignore
                             }
                         }
 
-                        sorter.setRowFilter(RowFilter.orFilter(filters));
+                        sorter.setRowFilter(filters.isEmpty() ? null : RowFilter.orFilter(filters));
                     }
                 }
 
@@ -2900,7 +2956,7 @@ public class GridSearchEditor extends JPanel {
             panel.setLayout(new BorderLayout());
 
             Box vert1 = Box.createVerticalBox();
-            vert1.add(new JLabel("Choose new columns for your tables:"));
+            vert1.add(new JLabel("Check the columns to add to your tables:"));
 
             Box horiz2 = Box.createHorizontalBox();
             horiz2.add(label);
@@ -2923,16 +2979,38 @@ public class GridSearchEditor extends JPanel {
             JButton selectDefaultMarkovChecker = new JButton("Markov Check Columns");
             horiz3.add(selectDefaultMarkovChecker);
 
+            JButton checkVisible = new JButton("Check visible");
+            horiz3.add(checkVisible);
+
+            JButton uncheckVisible = new JButton("Uncheck visible");
+            horiz3.add(uncheckVisible);
+
             horiz3.add(Box.createHorizontalGlue());
 
             vert1.add(horiz3);
 
+            // These buttons check or uncheck among the rows that are showing, so "filter, then Check visible" works. A
+            // row's position on screen is not its position in the full list once the table is sorted or filtered, so
+            // each row is looked up through the table.
+            checkVisible.addActionListener(e1 -> {
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    columnSelectionTableModel.setChecked(table.convertRowIndexToModel(viewRow), true);
+                }
+            });
+
+            uncheckVisible.addActionListener(e1 -> {
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    columnSelectionTableModel.setChecked(table.convertRowIndexToModel(viewRow), false);
+                }
+            });
+
             selectUsedParameters.addActionListener(e1 -> {
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    int modelRow = table.convertRowIndexToModel(viewRow);
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(modelRow);
 
                     if (myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.PARAMETER && myTableColumn.isSetByUser()) {
-                        columnSelectionTableModel.selectRow(i);
+                        columnSelectionTableModel.setChecked(modelRow, true);
                     }
                 }
             });
@@ -2940,32 +3018,41 @@ public class GridSearchEditor extends JPanel {
             selectLastStatisticsUsed.addActionListener(e1 -> {
                 List<String> lastStatisticsUsed = model.getLastStatisticsUsed();
 
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    int modelRow = table.convertRowIndexToModel(viewRow);
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(modelRow);
 
                     if (myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.STATISTIC && lastStatisticsUsed.contains(myTableColumn.getColumnName())) {
-                        columnSelectionTableModel.selectRow(i);
+                        columnSelectionTableModel.setChecked(modelRow, true);
                     }
                 }
             });
 
             selectDefaultMarkovChecker.addActionListener(e1 -> {
+                // Parameters are matched by parameter name, not by column name. A parameter's column name is its short
+                // description, which carries its bounds ("Penalty discount (default = 2.0; min = 0.0)") and so changes.
                 List<String> defaultMcParams = new ArrayList<>();
-                defaultMcParams.add("Cutoff for p values (alpha)");
-                defaultMcParams.add("Penalty discount");
-                defaultMcParams.add("#EdgesEst");
-                defaultMcParams.add("MC-KSP");
-                defaultMcParams.add("MC-KSPass");
+                defaultMcParams.add("alpha");
+                defaultMcParams.add("penaltyDiscount");
+
+                List<String> defaultMcStatistics = new ArrayList<>();
+                defaultMcStatistics.add("#EdgesEst");
+                defaultMcStatistics.add("MC-KSP");
+                defaultMcStatistics.add("MC-KSPass");
 
                 ParamDescriptions.getInstance().put("algcomparison." + "MC-KSPass", new ParamDescription("algcomparison." + "MC-KSPass", "Utility for " + "MC-KSPass" + " in [0, 1]", "Utility for " + "MC-KSPass", 1.0, 0.0, 1.0));
                 ParamDescriptions.getInstance().put("algcomparison." + "#EdgesEst", new ParamDescription("algcomparison." + "#EdgesEst", "Utility for " + "#EdgesEst" + " in [0, 1]", "Utility for " + "#EdgesEst", 0.5, 0.0, 1.0));
 
-                for (int i = 0; i < table.getRowCount(); i++) {
-                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(i);
+                for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
+                    int modelRow = table.convertRowIndexToModel(viewRow);
+                    GridSearchModel.MyTableColumn myTableColumn = columnSelectionTableModel.getMyTableColumn(modelRow);
 
-                    String columnName = myTableColumn.getColumnName();
-                    if (defaultMcParams.contains(columnName)) {
-                        columnSelectionTableModel.selectRow(i);
+                    boolean wanted = myTableColumn.getType() == GridSearchModel.MyTableColumn.ColumnType.PARAMETER
+                            ? defaultMcParams.contains(myTableColumn.getParameter())
+                            : defaultMcStatistics.contains(myTableColumn.getColumnName());
+
+                    if (wanted) {
+                        columnSelectionTableModel.setChecked(modelRow, true);
                     }
                 }
             });
@@ -2977,7 +3064,7 @@ public class GridSearchEditor extends JPanel {
             JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this), "Add Table Column", Dialog.ModalityType.APPLICATION_MODAL);
             dialog.setLayout(new BorderLayout());
             dialog.add(panel, BorderLayout.CENTER);
-            dialog.setPreferredSize(new Dimension(500, 500));
+            dialog.setPreferredSize(new Dimension(checkWidth + indexWidth + nameWidth + 480 + 40, 500));
 
             // Create a panel for the buttons
             JPanel buttonPanel = getButtonPanel(columnSelectionTableModel, dialog, tabbedPane);
@@ -3000,7 +3087,6 @@ public class GridSearchEditor extends JPanel {
 
         // Add action listeners for the buttons
         addButton.addActionListener(e1 -> {
-            columnSelectionTableModel.setTableRef(null);
             SwingUtilities.invokeLater(dialog::dispose);
 
             List<GridSearchModel.MyTableColumn> selectedTableColumns = new ArrayList<>(columnSelectionTableModel.getSelectedTableColumns());
@@ -3017,8 +3103,6 @@ public class GridSearchEditor extends JPanel {
         });
 
         cancelButton.addActionListener(e12 -> {
-            columnSelectionTableModel.setTableRef(null);
-
             setLayout(new BorderLayout());
             add(tabbedPane, BorderLayout.CENTER);
 
@@ -3789,7 +3873,8 @@ public class GridSearchEditor extends JPanel {
 
         TableColumnManageTableModel tableModel = new TableColumnManageTableModel(cols);
 
-        JTable table = new JTable(tableModel);
+        // The column name and the description wrap onto as many lines as they need, so that neither is cut off.
+        WrappingTable table = new WrappingTable(tableModel, 2, 4);
         table.setFillsViewportHeight(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
@@ -3798,8 +3883,16 @@ public class GridSearchEditor extends JPanel {
         removeCol.setMaxWidth(80);
         removeCol.setPreferredWidth(70);
 
+        // The "#" and "Type" columns are just as wide as they need to be; the rest of the width goes to the column
+        // name and the description.
+        int numberWidth = table.fitColumnToWidestCell(1);
+        int typeWidth = table.fitColumnToWidestCell(3);
+        int nameWidth = Math.min(table.widestCell(2), 320);
+        table.getColumnModel().getColumn(2).setPreferredWidth(nameWidth);
+        table.getColumnModel().getColumn(4).setPreferredWidth(480);
+
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(900, 300));
+        scroll.setPreferredSize(new Dimension(70 + numberWidth + nameWidth + typeWidth + 480 + 20, 300));
 
         JPanel buttons = getJPanel(table, tableModel);
 
@@ -4048,29 +4141,28 @@ public class GridSearchEditor extends JPanel {
     }
 
     /**
-     * A table model for the results of the IDA check. This table can be sorted by clicking on the column headers, up or
-     * down. The table can be copied and pasted into a text file or into Excel.
+     * A table model for choosing which table columns (parameters and statistics) to add to the comparison tables. Each
+     * row has a checkbox; the checked rows are the ones chosen.
      */
     private static class TableColumnSelectionModel extends AbstractTableModel {
 
         /**
-         * The column names for the table. The first column is the pair of nodes. The second column is the minimum total
-         * effect. The third column is the maximum total effect. The fourth column is the minimum absolute total effect.
-         * The fifth column is the true total effect. And the sixth column is the squared distance from the true total
-         * effect, where if the true total effect falls between the minimum and maximum total effect, zero is reported.
-         * If the true model is not given, the last two columns are not included.
+         * The column names for the table: a checkbox saying whether to add the table column, the table column's
+         * 1-based position in the full list, its name, and its description.
          */
-        private final String[] columnNames = {"Index", "Column Name", "Description", "Selected"};
-        /**
-         * The data for the table.
-         */
-        private final Object[][] data;
+        private final String[] columnNames = {"Add?", "Index", "Column Name", "Description"};
         private final List<GridSearchModel.MyTableColumn> allTableColumns;
-        private final Set<GridSearchModel.MyTableColumn> selectedTableColumns;
-        private JTable tableRef;
+        /**
+         * Whether each table column is checked, by its position in the full list. This is the record of what has been
+         * chosen; it does not depend on which rows are showing, how they are sorted, or which have been painted.
+         */
+        private final boolean[] checked;
 
         /**
-         * Constructs a new table estModel for the results of the IDA check.
+         * Constructs a new table model for choosing table columns.
+         *
+         * @param allTableColumns      the table columns to choose from.
+         * @param selectedTableColumns the table columns that start out checked.
          */
         public TableColumnSelectionModel(List<GridSearchModel.MyTableColumn> allTableColumns, Set<GridSearchModel.MyTableColumn> selectedTableColumns) {
             if (allTableColumns == null) {
@@ -4085,16 +4177,11 @@ public class GridSearchEditor extends JPanel {
                 throw new IllegalArgumentException("selectedTableColumns contains elements not in allTableColumns");
             }
 
-            // Create the data for the table
-            this.data = new Object[allTableColumns.size()][3];
             this.allTableColumns = allTableColumns;
-            this.selectedTableColumns = new HashSet<>(selectedTableColumns);
+            this.checked = new boolean[allTableColumns.size()];
 
             for (int i = 0; i < allTableColumns.size(); i++) {
-                GridSearchModel.MyTableColumn tableColumn = allTableColumns.get(i);
-                this.data[i][0] = i + 1; // 1-based index (not 0-based index)
-                this.data[i][1] = tableColumn.getColumnName();
-                this.data[i][2] = tableColumn.getDescription();
+                this.checked[i] = selectedTableColumns.contains(allTableColumns.get(i));
             }
         }
 
@@ -4138,29 +4225,12 @@ public class GridSearchEditor extends JPanel {
          */
         @Override
         public Object getValueAt(int row, int col) {
-            if (col == 3) {
-                if (tableRef == null || tableRef.getSelectionModel() == null) {
-                    return "";
-                }
-
-                int index = tableRef.convertRowIndexToView(row); // Convert the row index to the model index (in case the table is sorted)
-
-                if (index < 0 || index >= allTableColumns.size()) {
-                    return "";
-                }
-
-                boolean rowSelected = tableRef.getSelectionModel().isSelectedIndex(index);
-
-                if (rowSelected) {
-                    selectedTableColumns.add(allTableColumns.get(((Integer) data[row][0]) - 1));
-                } else {
-                    selectedTableColumns.remove(allTableColumns.get(((Integer) data[row][0]) - 1));
-                }
-
-                return rowSelected ? "Selected" : "";
-            } else {
-                return this.data[row][col];
-            }
+            return switch (col) {
+                case 0 -> this.checked[row];
+                case 1 -> row + 1; // 1-based index (not 0-based index)
+                case 2 -> allTableColumns.get(row).getColumnName();
+                default -> allTableColumns.get(row).getDescription();
+            };
         }
 
         /**
@@ -4171,24 +4241,72 @@ public class GridSearchEditor extends JPanel {
          */
         @Override
         public Class<?> getColumnClass(int c) {
-            return getValueAt(0, c).getClass();
+            return switch (c) {
+                case 0 -> Boolean.class;
+                case 1 -> Integer.class;
+                default -> String.class;
+            };
         }
 
+        /**
+         * Only the checkbox can be changed.
+         *
+         * @param row the row.
+         * @param col the column.
+         * @return true for the checkbox column.
+         */
+        @Override
+        public boolean isCellEditable(int row, int col) {
+            return col == 0;
+        }
+
+        /**
+         * Checks or unchecks a row when its checkbox is clicked.
+         *
+         * @param value the new value of the checkbox.
+         * @param row   the row.
+         * @param col   the column.
+         */
+        @Override
+        public void setValueAt(Object value, int row, int col) {
+            if (col == 0) {
+                setChecked(row, Boolean.TRUE.equals(value));
+            }
+        }
+
+        /**
+         * Returns the checked table columns, in the order of the full list.
+         *
+         * @return the checked table columns.
+         */
         public Set<GridSearchModel.MyTableColumn> getSelectedTableColumns() {
-            return selectedTableColumns;
-        }
+            Set<GridSearchModel.MyTableColumn> selectedTableColumns = new LinkedHashSet<>();
 
-        public void setTableRef(JTable tableRef) {
-            this.tableRef = tableRef;
+            for (int i = 0; i < this.checked.length; i++) {
+                if (this.checked[i]) {
+                    selectedTableColumns.add(allTableColumns.get(i));
+                }
+            }
+
+            return selectedTableColumns;
         }
 
         public GridSearchModel.MyTableColumn getMyTableColumn(int row) {
             return allTableColumns.get(row);
         }
 
-        public void selectRow(int row) {
-            tableRef.getSelectionModel().addSelectionInterval(row, row);
-            selectedTableColumns.add(allTableColumns.get(row));
+        /**
+         * Checks or unchecks a row.
+         *
+         * @param row     the row's position in the full list, which differs from its position in the table as shown
+         *                when the table is sorted or filtered.
+         * @param checked whether the row should be checked.
+         */
+        public void setChecked(int row, boolean checked) {
+            if (this.checked[row] != checked) {
+                this.checked[row] = checked;
+                fireTableCellUpdated(row, 0);
+            }
         }
     }
 

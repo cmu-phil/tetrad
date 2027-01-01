@@ -20,6 +20,7 @@
 
 package edu.cmu.tetradapp.model;
 
+import edu.cmu.tetrad.algcomparison.simulation.AlgebraicNonlinearSemSimulation;
 import edu.cmu.tetrad.algcomparison.simulation.GeneralSemSimulation;
 import edu.cmu.tetrad.graph.*;
 import edu.cmu.tetrad.sem.GeneralizedSemIm;
@@ -84,11 +85,7 @@ public class GeneralizedSemPmWrapper implements KnowledgeBoxInput {
             throw new NullPointerException("No data sets have been simulated.");
         }
 
-        if (!(_simulation instanceof GeneralSemSimulation)) {
-            throw new IllegalArgumentException("That was not a Generalized SEM simulation.");
-        }
-
-        List<GeneralizedSemIm> ims = ((GeneralSemSimulation) _simulation).getIms();
+        List<GeneralizedSemIm> ims = imsOf(_simulation);
 
         if (ims == null || ims.size() == 0) {
             throw new NullPointerException("It looks like you have not done a simulation.");
@@ -97,6 +94,25 @@ public class GeneralizedSemPmWrapper implements KnowledgeBoxInput {
         semPm = ims.getFirst().getGeneralizedSemPm();
 
         this.semPm = semPm;
+    }
+
+    /**
+     * Returns the generalized SEM IMs held by a simulation that writes its model as a generalized SEM: the General
+     * SEM simulation and the Algebraic Nonlinear SEM simulation.
+     *
+     * @param simulation the simulation.
+     * @return its IMs.
+     * @throws IllegalArgumentException if the simulation is of another type.
+     */
+    static List<GeneralizedSemIm> imsOf(edu.cmu.tetrad.algcomparison.simulation.Simulation simulation) {
+        if (simulation instanceof GeneralSemSimulation) {
+            return ((GeneralSemSimulation) simulation).getIms();
+        } else if (simulation instanceof AlgebraicNonlinearSemSimulation) {
+            return ((AlgebraicNonlinearSemSimulation) simulation).getIms();
+        }
+
+        throw new IllegalArgumentException("A Generalized SEM PM or IM can be made only from a General SEM or "
+                                           + "Algebraic Nonlinear SEM simulation.");
     }
 
     /**

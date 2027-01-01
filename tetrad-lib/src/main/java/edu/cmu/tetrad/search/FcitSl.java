@@ -36,9 +36,29 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+
+import static edu.cmu.tetrad.search.utils.SearchCancellation.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
+ * <b>NAME.</b> Until Tetrad 8.0.1 this class was named {@code FcitSlKeepKnowledgeOrientations}. Its
+ * present name then belonged to the class it was derived from, which lacked the certificate described next
+ * and was removed in 8.0.1. Below, "the earlier class" means that removed class.
+ * <p>
+ * <b>KEEP-KNOWLEDGE VARIANT.</b> This class is the knowledge-orientation-keeping variant of the earlier
+ * class, parallel to the knowledge-keeping variants once made of *-FCI and FCIT. Unlike Fcit, the earlier class
+ * already KEPT background-knowledge orientations by construction: the final orientation stage's ruleR0
+ * applies fciOrientbk internally (the FciOrient pulls knowledge from the strategy delegate) and nothing
+ * after it re-canonicalizes the graph. Changes from the earlier class (2026-8) are therefore certification only:
+ * with nonempty knowledge, the final graph is checked against the modulo-knowledge legality certificate
+ * (equality with the knowledge-refined canonical PAG of its implied Zhang MAG); on failure the final
+ * stage is recomputed without knowledge, and if that knowledge-free rendering is a strictly legal PAG it
+ * is returned instead with a loud log (knowledge never degrades legality); if neither certifies, the
+ * knowledge-refined graph is kept, matching the earlier class's uncertified behavior. With empty knowledge
+ * this class behaves exactly like the earlier class. The interim MAG-level class machinery deliberately remains
+ * knowledge-neutral (class identity is canonical); knowledge enters only through the seed dagToPag and
+ * the final stage. That scoping is a deliberate, contestable modeling choice.
+ * <p>
  * FCIT-SL ("Step Lemma"): FCIT-ZM extended with a Step-Lemma-guided representative search.
  *
  * @author josephramsey
@@ -141,6 +161,12 @@ public final class FcitSl implements IGraphSearch {
      * printed.
      */
     private boolean verbose = false;
+    /**
+     * Whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). The engines' rule logging is otherwise off; the R0R4
+     * strategies log under (verbose || this flag), so verbose alone behaves as before.
+     */
+    private boolean logFinalOrientations = false;
     /**
      * A flag indicating whether the graph replication process is active.
      * When set to {@code true}, the graph is being replicated.
@@ -864,6 +890,7 @@ public final class FcitSl implements IGraphSearch {
         // against the new state.
         boolean changed;
         do {
+            checkInterrupted();
             TetradLogger.getInstance().log("\nRound: " + (++round));
             changed = removeEdgesRecursively(excludeSelectionBias, false);
             if (!changed && allowClassEscape) {
@@ -871,6 +898,10 @@ public final class FcitSl implements IGraphSearch {
                 changed = removeEdgesRecursively(excludeSelectionBias, true);
             }
         } while (changed);
+
+        if (verbose)
+            TetradLogger.getInstance().log("Rounds finished.");
+
 
         if (verbose) {
             TetradLogger.getInstance().log("Final orientation: cold R0 / R1-R10, evidence-backed "
@@ -890,15 +921,16 @@ public final class FcitSl implements IGraphSearch {
         // construction); for a pair nonadjacent from the start, the score-based CPDAG's verdict
         // is copied (the GFCI justification -- this is what initialColliders was harvested for);
         // the raw test is consulted only for triples with no recorded evidence, which should be
-        // rare (see the r0TestFallback telemetry). Note ruleR0 wipes to circles and applies
-        // background knowledge internally, so no separate reorientWithCircles / fciOrientbk calls
-        // are needed here.
+        // rare (see the r0TestFallback telemetry). ruleR0 wipes to circles and applies
+        // background knowledge internally; the explicit reorientAllWith(CIRCLE) below is a
+        // deliberate belt-and-braces duplicate, so this class's coldness is enforced locally and
+        // survives any future refactor of ruleR0's internals. fciOrientbk still comes from ruleR0.
         Graph finalPag = interimPags.getLast().copy();
 
         R0R4StrategyTestBased testStrategy = new R0R4StrategyTestBased(test);
         testStrategy.setDepth(depth);
         testStrategy.setKnowledge(knowledge);
-        testStrategy.setVerbose(verbose);
+        testStrategy.setVerbose(verbose || logFinalOrientations);
 
         EvidenceBackedR0R4Strategy strategy = new EvidenceBackedR0R4Strategy(
                 testStrategy, interimPags.getFirst(), initialColliders);
@@ -906,9 +938,76 @@ public final class FcitSl implements IGraphSearch {
         FciOrient fciOrient = new FciOrient(strategy);
         fciOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
         fciOrient.setMaxDiscriminatingPathLength(maxDiscriminatingPathLength);
-        fciOrient.setVerbose(false);
+        fciOrient.setVerbose(logFinalOrientations);
+        finalPag.reorientAllWith(Endpoint.CIRCLE); // cold by this class's own hand (see comment above)
         fciOrient.ruleR0(finalPag, new HashSet<>(), excludeSelectionBias);
         fciOrient.finalOrientation(finalPag);
+
+        // KEEP-KNOWLEDGE VARIANT: ruleR0 above applied fciOrientbk internally (the FciOrient
+        // pulled the knowledge from the strategy delegate), so finalPag already carries the
+        // background-knowledge orientations -- FCIT-SL keeps them by construction. What this
+        // variant ADDS is the certificate and the "knowledge never degrades legality"
+        // fallback: with nonempty knowledge, finalPag is checked against the modulo-knowledge
+        // certificate (equal to the canonical PAG of its implied Zhang MAG after that
+        // canonical PAG is knowledge-refined and re-closed). If it fails, the same final
+        // stage is recomputed with EMPTY knowledge; if that canonical rendering passes the
+        // STRICT certificate, it is returned instead, with a loud log -- the knowledge/data
+        // conflict is resolved in favor of legality, exactly as in
+        // StarFci. If neither certifies, finalPag is kept, which is
+        // the earlier class's (uncertified) behavior; with empty knowledge nothing here runs and
+        // this class behaves exactly like the earlier class.
+        if (knowledge != null && !knowledge.isEmpty()) {
+            // This class carries no selection-node field; collect them from the graph as Fcit does.
+            Set<Node> selectionNodes = new LinkedHashSet<>();
+            for (Node node : finalPag.getNodes()) {
+                if (node.getNodeType() == NodeType.SELECTION) {
+                    selectionNodes.add(node);
+                }
+            }
+
+            PagLegalityCheck.LegalPagRet moduloRet = legalPagModuloKnowledge(finalPag,
+                    new HashSet<>(selectionNodes), fciOrient);
+
+            if (!moduloRet.isLegalPag()) {
+                TetradLogger.getInstance().log("Keep-knowledge certificate FAILED on the final graph ("
+                        + moduloRet.getReason() + "); recomputing the final orientation without "
+                        + "knowledge to check for a knowledge/data conflict.");
+
+                Graph canonicalPag = interimPags.getLast().copy();
+
+                R0R4StrategyTestBased canonicalTestStrategy = new R0R4StrategyTestBased(test);
+                canonicalTestStrategy.setDepth(depth);
+                canonicalTestStrategy.setKnowledge(new Knowledge());
+                canonicalTestStrategy.setVerbose(verbose || logFinalOrientations);
+
+                EvidenceBackedR0R4Strategy canonicalStrategy = new EvidenceBackedR0R4Strategy(
+                        canonicalTestStrategy, interimPags.getFirst(), initialColliders);
+
+                FciOrient canonicalOrient = new FciOrient(canonicalStrategy);
+                canonicalOrient.setCompleteRuleSetUsed(completeRuleSetUsed);
+                canonicalOrient.setMaxDiscriminatingPathLength(maxDiscriminatingPathLength);
+                canonicalOrient.setVerbose(logFinalOrientations);
+                canonicalPag.reorientAllWith(Endpoint.CIRCLE); // cold by this class's own hand
+                canonicalOrient.ruleR0(canonicalPag, new HashSet<>(), excludeSelectionBias);
+                canonicalOrient.finalOrientation(canonicalPag);
+
+                if (PagLegalityCheck.isLegalPag(canonicalPag, new HashSet<>(selectionNodes)).isLegalPag()) {
+                    TetradLogger.getInstance().warn("KNOWLEDGE/DATA CONFLICT: the knowledge-refined final "
+                            + "graph fails the modulo-knowledge certificate while the knowledge-free "
+                            + "rendering is a strictly legal PAG. Returning the knowledge-free rendering; "
+                            + "the conflicting knowledge orientations are dropped.");
+                    finalPag = canonicalPag;
+                } else {
+                    TetradLogger.getInstance().log("Neither the knowledge-refined nor the knowledge-free "
+                            + "final graph certifies; keeping the knowledge-refined graph "
+                            + "(uncertified).");
+                }
+            } else {
+                TetradLogger.getInstance().log("Keep-knowledge certificate PASSED: the final graph is a "
+                        + "legal PAG refined by background knowledge.");
+            }
+        }
+
         interimPags.addLast(finalPag);
 
         long stop2 = System.currentTimeMillis();
@@ -1035,6 +1134,10 @@ public final class FcitSl implements IGraphSearch {
         boolean sawIndeterminate = false;
 
         for (DiscriminatingPath dd : ddps) {
+            // Many legs are answered from a cache without entering the sweep, so this loop can run a
+            // long way without reaching any code that checks for itself.
+            checkInterrupted();
+
             List<Node> colliderPath = dd.getColliderPath();
 
             List<Node> spine = new ArrayList<>(colliderPath);
@@ -1266,7 +1369,12 @@ public final class FcitSl implements IGraphSearch {
 
         int from = 0;
 
+        // The thread the stop button interrupts; the lookahead tasks poll its flag. See SearchCancellation.
+        final Thread owner = Thread.currentThread();
+
         while (from < edgeList.size()) {
+            checkInterrupted();
+
             final int start = from;
 
             // Parallel search over the tail [start, end). findFirst on an ordered
@@ -1279,10 +1387,16 @@ public final class FcitSl implements IGraphSearch {
             // against the pre-deletion PAG and {} after), that made the whole search
             // nondeterministic. Evaluating all of them and recording in index order keeps the
             // reach the cache provides while making it a function of the sweep, not the scheduler.
-            List<RemovalHit> hits =
-                    java.util.stream.IntStream.range(start, edgeList.size())
+            List<RemovalHit> hits;
+
+            try {
+                hits = java.util.stream.IntStream.range(start, edgeList.size())
                             .parallel()
                             .mapToObj(i -> {
+                                // Cooperative cancellation for the pool; see SearchCancellation. A worker cannot
+                                // see the stop through its own thread, so poll the submitting thread's flag.
+                                checkOwner(owner);
+
                                 Edge e = edgeList.get(i);
                                 Node x = e.getNode1();
                                 Node y = e.getNode2();
@@ -1290,6 +1404,12 @@ public final class FcitSl implements IGraphSearch {
                                 // Eligibility filters (read-only).
                                 if (!this.interimPags.getLast().isAdjacentTo(x, y)) return null;
                                 if (sepsets.get(x, y) != null) return null;
+                                // An edge the background knowledge requires is never removed. Skipping
+                                // the pair here also keeps it out of foundSepsets, so the saturating step
+                                // leaves it alone.
+                                if (knowledge != null
+                                        && (knowledge.isRequired(x.getName(), y.getName())
+                                        || knowledge.isRequired(y.getName(), x.getName()))) return null;
                                 if (!(knowledge == null || !Edges.isDirectedEdge(e)
                                         || !knowledge.isForbidden(x.getName(), y.getName()))) return null;
 
@@ -1298,13 +1418,17 @@ public final class FcitSl implements IGraphSearch {
                                     if (check == null) return null;
                                     return new RemovalHit(i, e, check.cond(), check.pValue());
                                 } catch (InterruptedException ie) {
-                                    Thread.currentThread().interrupt();
-                                    throw new RuntimeException(ie);
+                                    // Not Thread.currentThread().interrupt(): that would poison a shared pool
+                                    // worker. See SearchCancellation.
+                                    throw new InterruptedInLookahead(ie);
                                 }
                             })
                             .filter(Objects::nonNull)
                             .sorted(Comparator.comparingInt(RemovalHit::index))
                             .toList();
+            } catch (InterruptedInLookahead ex) {
+                throw asInterrupted(ex);
+            }
 
             // Record EVERY confirmed separator, in index order. X _||_ Y | S is a fact about the
             // data, so keeping it is sound whichever edge won; discarding the losers' facts costs
@@ -3653,6 +3777,16 @@ public final class FcitSl implements IGraphSearch {
     }
 
     /**
+     * Sets whether the FCI orientation engine logs its rule-by-rule output (R1-R4 firings,
+     * discriminating-path stamps). Independent of verbose, which alone behaves as before.
+     *
+     * @param logFinalOrientations True, if so.
+     */
+    public void setLogFinalOrientations(boolean logFinalOrientations) {
+        this.logFinalOrientations = logFinalOrientations;
+    }
+
+    /**
      * Sets the number of starts for BOSS.
      *
      * @param numStarts The number of starts.
@@ -3901,6 +4035,94 @@ public final class FcitSl implements IGraphSearch {
      * removal loop completes, so they see the final state of {@code sepsets} and
      * {@code foundSepsets}.
      */
+    /**
+     * The legality certificate of this variant: legal PAG *modulo background knowledge*, identical in design to
+     * StarFciKeepKnowledgeOrientations#legalPagModuloKnowledge and FcitKeepKnowledgeOrientations. When knowledge is
+     * empty it delegates to {@link PagLegalityCheck#isLegalPag(Graph, Set)}. Otherwise: all nodes must be measured;
+     * the implied Zhang MAG must exist and be a legal MAG; and the candidate must equal the canonical PAG of that
+     * MAG after the canonical PAG is re-refined with fciOrientbk and re-closed under the final rules by
+     * {@link #refineWithKnowledge} using the supplied orientation engine (the final-stage engine, so R0/R4
+     * adjudication is reproduced from the same recorded evidence). Every mark in an accepted graph is thereby
+     * either invariant in the equivalence class or forced by knowledge; graphs that are "between a MAG and a PAG"
+     * for any other reason (e.g., non-invariant evidence-backed colliders) fail, which is why the caller treats a
+     * failure as a signal to compare against the knowledge-free rendering rather than as an error.
+     */
+    private PagLegalityCheck.LegalPagRet legalPagModuloKnowledge(Graph pag, Set<Node> selection, FciOrient orient) {
+        if (knowledge == null || knowledge.isEmpty()) {
+            return PagLegalityCheck.isLegalPag(pag, selection);
+        }
+
+        for (Node n : pag.getNodes()) {
+            if (n.getNodeType() != NodeType.MEASURED) {
+                return new PagLegalityCheck.LegalPagRet(false, "Node " + n + " is not measured");
+            }
+        }
+
+        Graph mag;
+        try {
+            mag = GraphTransforms.zhangMagFromPag(pag);
+        } catch (Exception e) {
+            return new PagLegalityCheck.LegalPagRet(false, "PAG to MAG failed");
+        }
+
+        PagLegalityCheck.LegalMagRet legalMag = PagLegalityCheck.isLegalMag(mag, selection);
+
+        if (!legalMag.isLegalMag()) {
+            return new PagLegalityCheck.LegalPagRet(false, legalMag.getReason() + " in a MAG implied by this graph");
+        }
+
+        Graph pag2;
+        try {
+            MagToPag magToPag = new MagToPag(mag);
+            pag2 = magToPag.convert(false, false);
+        } catch (IllegalStateException e) {
+            return new PagLegalityCheck.LegalPagRet(false, "Legal PAG status could not be determined");
+        }
+
+        Graph pag2k = refineWithKnowledge(pag2, orient);
+
+        if (!pag.equals(pag2k)) {
+            String edgeMismatch = "";
+
+            for (Edge e : pag.getEdges()) {
+                Edge e2 = pag2k.getEdge(e.getNode1(), e.getNode2());
+                if (!e.equals(e2)) {
+                    edgeMismatch = "For example, the candidate has edge " + e
+                            + " whereas the knowledge-refined reconstituted graph has edge " + e2;
+                    break;
+                }
+            }
+
+            String reason = "The MAG implied by this graph was a legal MAG, but the graph is not recoverable as the "
+                    + "knowledge-refined canonical PAG of that MAG -- it carries marks forced neither by the "
+                    + "equivalence class nor by background knowledge";
+
+            if (!edgeMismatch.isEmpty()) {
+                reason += ". " + edgeMismatch;
+            }
+
+            return new PagLegalityCheck.LegalPagRet(false, reason);
+        }
+
+        return new PagLegalityCheck.LegalPagRet(true, "This is a legal PAG refined by background knowledge");
+    }
+
+    /**
+     * Refines a graph with background knowledge and closes under the final rules using the supplied engine:
+     * fciOrientbk for the required/forbidden-edge marks, then the one-argument finalOrientation (matching the
+     * final-stage call above). Works on a copy; identity when knowledge is empty.
+     */
+    private Graph refineWithKnowledge(Graph graph, FciOrient orient) {
+        if (knowledge == null || knowledge.isEmpty()) {
+            return graph;
+        }
+
+        Graph g = graph.copy();
+        orient.fciOrientbk(knowledge, g, g.getNodes(), excludeSelectionBias);
+        orient.finalOrientation(g);
+        return g;
+    }
+
     private final class EvidenceBackedR0R4Strategy implements R0R4Strategy {
         private final R0R4StrategyTestBased delegate;
         private final Graph initialGraph;

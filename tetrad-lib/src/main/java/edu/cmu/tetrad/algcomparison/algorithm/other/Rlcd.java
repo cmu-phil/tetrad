@@ -21,6 +21,7 @@
 package edu.cmu.tetrad.algcomparison.algorithm.other;
 
 import edu.cmu.tetrad.algcomparison.algorithm.Algorithm;
+import edu.cmu.tetrad.algcomparison.algorithm.TakesCovarianceMatrix;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.algcomparison.utils.PoolsImputations;
 import edu.cmu.tetrad.annotation.AlgType;
@@ -34,6 +35,10 @@ import edu.cmu.tetrad.data.missing.MissingDataPolicy;
 import edu.cmu.tetrad.data.missing.MissingDataSpec;
 import edu.cmu.tetrad.data.missing.MissingDataUtils;
 import edu.cmu.tetrad.data.missing.MvnImputer;
+import edu.cmu.tetrad.data.missing.PairwiseCovarianceEstimator;
+import edu.cmu.tetrad.data.CovarianceMatrix;
+import edu.cmu.tetrad.data.EmCovarianceEstimator;
+import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.search.rlcd.StratifiedChi2RankTest;
 import edu.cmu.tetrad.search.rlcd.TestwiseDeletionRankTest;
 import edu.cmu.tetrad.util.StratifiedRankTests;
@@ -57,6 +62,11 @@ import java.util.Random;
  * The output graph contains the observed variables and the discovered latents, marked as latent nodes. Background
  * knowledge over the observed variables is honored in stage 1, restricts which observed variables may act as parents
  * in stage 2, and restores required observed edges; it cannot refer to the latents.
+ * <p>
+ * The input may be a continuous data set or a covariance matrix with its sample size; both stages are functions of
+ * the covariance matrix and the sample size alone. Over a covariance matrix the options that need rows are refused
+ * with a message: the missing-data policies, ceiling censoring, stratification, and pooled imputations; the stability
+ * summary, which resamples rows, is skipped with a note in the log.
  *
  * @author josephramsey
  * @see edu.cmu.tetrad.search.Rlcd
@@ -65,10 +75,10 @@ import java.util.Random;
         name = "RLCD",
         command = "rlcd",
         algoType = AlgType.search_for_structure_over_latents,
-        dataType = DataType.Continuous
+        dataType = {DataType.Continuous, DataType.Mixed, DataType.Covariance}
 )
 @Experimental
-public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
+public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations, TakesCovarianceMatrix {
     @Serial
     private static final long serialVersionUID = 23L;
 
@@ -84,27 +94,115 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
     }
 
     /**
-     * Runs RLCD on a continuous data set.
+     * Runs RLCD on a continuous data set or a covariance matrix.
      *
-     * @param dataModel  the data; must be a continuous tabular data set.
+     * @param dataModel  the data: a continuous tabular data set, or a covariance matrix with its sample size.
      * @param parameters the parameters.
      * @return the graph over observed and latent variables.
      */
     @Override
     public Graph search(DataModel dataModel, Parameters parameters) {
-        if (!(dataModel instanceof DataSet dataSet && dataModel.isContinuous())) {
-            throw new IllegalArgumentException("RLCD requires a continuous tabular data set.");
+        if (dataModel instanceof ICovarianceMatrix covariance) {
+            return searchCovariance(covariance, parameters);
         }
 
-        Graph graph = searchOnce(dataSet, parameters);
+        if (!(dataModel instanceof DataSet given)) {
+            throw new IllegalArgumentException("RLCD requires a tabular data set or a covariance matrix.");
+        }
+
+        DataSet dataSet = given;
+        if (!dataSet.isContinuous()) {
+            // The one discrete column RLCD can take is the domain column of stratified mode; it is recoded to its
+            // category indices, since RLCD is otherwise a continuous-data method.
+            if (!parameters.getBoolean(Params.STRATIFY_BY_DOMAIN, false)) {
+                throw new IllegalArgumentException("RLCD requires continuous data. A discrete column is accepted "
+                                                   + "only as the domain column with stratifyByDomain on.");
+            }
+            String domainColumn = StratifiedRankTests.resolveDomainColumn(dataSet,
+                    parameters.getString(Params.DOMAIN_COLUMN, "domain"));
+            try {
+                dataSet = StratifiedRankTests.withContinuousDomain(dataSet, domainColumn);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("RLCD: " + e.getMessage() + " RLCD requires continuous data "
+                                                   + "apart from the domain column.", e);
+            }
+        }
+
+        final DataSet data = dataSet;
+        Graph graph = searchOnce(data, parameters);
 
         int stabilityRuns = parameters.getInt(Params.RLCD_STABILITY_RUNS, 0);
         if (stabilityRuns > 0) {
             stabilitySummary(graph, parameters, stabilityRuns,
-                    random -> searchOnce(dataSet.subsetRows(bootstrapRows(dataSet.getNumRows(), random)), parameters));
+                    random -> searchOnce(data.subsetRows(bootstrapRows(data.getNumRows(), random)), parameters));
         }
 
         return graph;
+    }
+
+    /**
+     * One RLCD search over a covariance matrix. The options that need the data rows are refused by name, so that a
+     * setting left on from a run over data does not silently do nothing.
+     */
+    private Graph searchCovariance(ICovarianceMatrix covariance, Parameters parameters) {
+        List<String> needRows = new ArrayList<>();
+        if (parameters.getBoolean(Params.STRATIFY_BY_DOMAIN, false)) needRows.add("stratifyByDomain");
+        if (parameters.getBoolean(Params.RLCD_CENSOR_CEILING, false)) needRows.add("rlcdCensorCeiling");
+        if (MissingDataUtils.fromParameters(parameters) != null) needRows.add("missingDataPolicy");
+        if (parameters.getBoolean(Params.POOL_IMPUTATIONS, false)) needRows.add("poolImputations");
+        if (!needRows.isEmpty()) {
+            throw new IllegalArgumentException("RLCD: the input is a covariance matrix, which has no rows, so these "
+                                               + "settings cannot apply: " + needRows + ". Turn them off, or give "
+                                               + "RLCD the data set instead.");
+        }
+
+        if (parameters.getInt(Params.RLCD_STABILITY_RUNS, 0) > 0) {
+            TetradLogger.getInstance().log("RLCD: the stability summary resamples rows and is skipped over a "
+                                           + "covariance matrix.");
+        }
+
+        int ess = effectiveSampleSize(parameters, covariance.getSampleSize());
+        TetradLogger.getInstance().log("RLCD over a covariance matrix, n = " + covariance.getSampleSize()
+                                       + (ess == -1 ? ". Every rank test is calibrated by that sample size."
+                : ", effective sample size " + ess + ". Every rank test is calibrated by the effective sample size."));
+        edu.cmu.tetrad.search.Rlcd rlcd = new edu.cmu.tetrad.search.Rlcd(covariance);
+        rlcd.setEffectiveSampleSize(ess);
+        return run(rlcd, parameters);
+    }
+
+    /**
+     * The effectiveSampleSize parameter checked against the actual sample size: -1 (the default) for the actual size,
+     * otherwise a value from 2 up to the actual size. A value above the actual size is refused rather than used: it
+     * would claim more information than the data hold, and a typo in a sample size of 770 against 19697 rows should
+     * not pass silently.
+     */
+    private static int effectiveSampleSize(Parameters parameters, int actual) {
+        int ess = parameters.getInt(Params.EFFECTIVE_SAMPLE_SIZE, -1);
+        if (ess == -1) return -1;
+        if (ess < 2) {
+            throw new IllegalArgumentException("RLCD: effectiveSampleSize must be at least 2, or -1 for the sample "
+                                               + "size of the data; got " + ess + ".");
+        }
+        if (ess > actual) {
+            throw new IllegalArgumentException("RLCD: effectiveSampleSize " + ess + " exceeds the sample size "
+                                               + actual + ". An effective sample size can only discount the data; "
+                                               + "set it to -1 to use the sample size as it is.");
+        }
+        return ess;
+    }
+
+    /**
+     * Refuses an effective sample size in the configurations where the sample size is already set per query from
+     * the data's own pairwise-complete counts (missing-data policies, ceiling censoring) or by the imputations'
+     * disagreement (pooled imputations): two discounts of the same N would not mean anything definite.
+     */
+    private static void refuseEffectiveSampleSizeWith(Parameters parameters, String feature) {
+        if (parameters.getInt(Params.EFFECTIVE_SAMPLE_SIZE, -1) != -1) {
+            throw new IllegalArgumentException("RLCD: effectiveSampleSize cannot be combined with " + feature + ", "
+                                               + "which sets the sample size of each rank test from the data (see "
+                                               + "missingEssMode). Set effectiveSampleSize to -1, or turn " + feature
+                                               + " off.");
+        }
     }
 
     /**
@@ -175,10 +273,56 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
         boolean stratified = parameters.getBoolean(Params.STRATIFY_BY_DOMAIN, false);
         boolean anyMissing = new MissingDataAudit(dataSet).anyMissing();
 
-        if (stratified && (censor || spec != null)) {
-            throw new IllegalArgumentException("Stratified (domain-pooled) RLCD cannot be combined with a "
-                                               + "missing-data policy or ceiling censoring: each sets the rank "
-                                               + "test, and only one of them can. Turn one of the two off.");
+        if (stratified && spec != null && (spec.getPolicy() == MissingDataPolicy.TESTWISE
+                                          || spec.getPolicy() == MissingDataPolicy.MULTIPLE_IMPUTATION)) {
+            throw new IllegalArgumentException("Stratified (domain-pooled) RLCD cannot be combined with the "
+                                               + "testwise or multiple-imputation missing-data policies: each sets "
+                                               + "the rank test, and only one of them can. With stratification, use "
+                                               + "\"em\", \"pairwise\" or \"listwise\" (each applied within "
+                                               + "every domain), or ceiling censoring.");
+        }
+
+        if (stratified) {
+            // Stratified (domain-pooled) mode, the Phase 1 upgrade of LCD-NOD (Dong et al., ICML 2026). RLCD
+            // accepts continuous data, so here the domain index is an integer-valued continuous column, named by
+            // the domainColumn parameter; it is removed from the variable list and used only to split the rows.
+            // Missing values and ceiling censoring are handled within each domain: the per-domain covariance is
+            // estimated by the chosen method, and the per-domain rank statistics are pooled as usual.
+            String domainColumn = StratifiedRankTests.resolveDomainColumn(dataSet,
+                    parameters.getString(Params.DOMAIN_COLUMN, "domain"));
+            Node domain = dataSet.getVariable(domainColumn);
+            List<DataSet> perDomain = StratifiedRankTests.split(dataSet, domain);
+
+            int dcol = dataSet.getVariables().indexOf(domain);
+            int[] keep = new int[dataSet.getNumColumns() - 1];
+            int k = 0;
+            for (int j = 0; j < dataSet.getNumColumns(); j++) if (j != dcol) keep[k++] = j;
+            DataSet sub = dataSet.subsetColumns(keep);
+
+            if (anyMissing && !censor && spec == null) {
+                throw new IllegalArgumentException("RLCD: the data have missing values and no missing-data policy "
+                                                   + "is set. With stratification, set missingDataPolicy to "
+                                                   + "\"em\" (recommended), \"pairwise\" or \"listwise\", each "
+                                                   + "applied within every domain, or turn on rlcdCensorCeiling if "
+                                                   + "values sit at a ceiling. Missing: "
+                                                   + TestwiseDeletionRankTest.describe(dataSet));
+            }
+
+            List<ICovarianceMatrix> covariances = perDomainCovariances(perDomain, parameters);
+            StringBuilder sizes = new StringBuilder();
+            for (int t = 0; t < perDomain.size(); t++) {
+                if (!sizes.isEmpty()) sizes.append(", ");
+                sizes.append(perDomain.get(t).getNumRows());
+                if (covariances.get(t).getSampleSize() != perDomain.get(t).getNumRows()) {
+                    sizes.append(" (ess ").append(covariances.get(t).getSampleSize()).append(')');
+                }
+            }
+            TetradLogger.getInstance().log("Stratified RLCD: domain column '" + domainColumn + "' removed from the "
+                                           + "searched variables and used only to split the rows; " + perDomain.size()
+                                           + " domains with n = " + sizes + "; per-domain covariance by "
+                                           + perDomainCovarianceMethod(parameters) + ".");
+
+            return searchStratified(sub, StratifiedChi2RankTest.fromCovariances(covariances), parameters);
         }
 
         if (anyMissing && !censor && spec == null) {
@@ -197,6 +341,7 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
         }
 
         if (!stratified && censor) {
+            refuseEffectiveSampleSizeWith(parameters, "rlcdCensorCeiling");
             edu.cmu.tetrad.search.Rlcd rlcd = new edu.cmu.tetrad.search.Rlcd(dataSet);
             double ceiling = parameters.getDouble(Params.RLCD_CEILING_VALUE, 100.0);
             CensoredMvnCovarianceEstimator estimator = new CensoredMvnCovarianceEstimator(dataSet,
@@ -212,6 +357,7 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
         }
 
         if (!stratified && spec != null && anyMissing) {
+            refuseEffectiveSampleSizeWith(parameters, "a missing-data policy");
             if (spec.getPolicy() == MissingDataPolicy.MULTIPLE_IMPUTATION) {
                 List<DataSet> imputations = new MvnImputer(spec).impute(dataSet, spec.getNumImputations(),
                         parameters.getLong(Params.SEED));
@@ -223,36 +369,12 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
             return run(rlcd, parameters);
         }
 
-        if (parameters.getBoolean(Params.STRATIFY_BY_DOMAIN, false)) {
-            // Stratified (domain-pooled) mode, the Phase 1 upgrade of LCD-NOD (Dong et al., ICML 2026). RLCD
-            // accepts continuous data, so here the domain index is an integer-valued continuous column, named by
-            // the domainColumn parameter; it is removed from the variable list and used only to split the rows.
-            String domainColumn = StratifiedRankTests.resolveDomainColumn(dataSet,
-                    parameters.getString(Params.DOMAIN_COLUMN, "domain"));
-            Node domain = dataSet.getVariable(domainColumn);
-            List<DataSet> perDomain = StratifiedRankTests.split(dataSet, domain);
-
-            int dcol = dataSet.getVariables().indexOf(domain);
-            int[] keep = new int[dataSet.getNumColumns() - 1];
-            int k = 0;
-            for (int j = 0; j < dataSet.getNumColumns(); j++) if (j != dcol) keep[k++] = j;
-            DataSet sub = dataSet.subsetColumns(keep);
-
-            StringBuilder sizes = new StringBuilder();
-            for (DataSet d : perDomain) {
-                if (!sizes.isEmpty()) sizes.append(", ");
-                sizes.append(d.getNumRows());
-            }
-            TetradLogger.getInstance().log("Stratified RLCD: domain column '" + domainColumn + "' removed from the "
-                                           + "searched variables and used only to split the rows; " + perDomain.size()
-                                           + " domains with n = " + sizes + ".");
-
-            edu.cmu.tetrad.search.Rlcd rlcd = new edu.cmu.tetrad.search.Rlcd(sub);
-            rlcd.setStratifiedRankTest(new StratifiedChi2RankTest(perDomain));
-            return run(rlcd, parameters);
-        }
-
-        return run(new edu.cmu.tetrad.search.Rlcd(dataSet), parameters);
+        // Complete data, one sample: the sample covariance at the row count, or at the effective sample size when
+        // one is set (dependent rows, or a tolerance for approximate rank deficiency on a large sample; see
+        // edu.cmu.tetrad.search.Rlcd#setEffectiveSampleSize).
+        edu.cmu.tetrad.search.Rlcd rlcd = new edu.cmu.tetrad.search.Rlcd(dataSet);
+        rlcd.setEffectiveSampleSize(effectiveSampleSize(parameters, dataSet.getNumRows()));
+        return run(rlcd, parameters);
     }
 
     /**
@@ -277,6 +399,8 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
                                                + "imputations share their rows. Turn one of the two off.");
         }
 
+        refuseEffectiveSampleSizeWith(parameters, "pooled imputations");
+
         List<DataSet> dataSets = new ArrayList<>();
 
         for (DataModel dataModel : imputations) {
@@ -300,6 +424,155 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
         }
 
         return graph;
+    }
+
+    /**
+     * Runs stratified RLCD over the given variables with a pooled rank test already built from the per-domain
+     * covariances, with the RLCD parameters applied. Used by this wrapper and by LCD-NOD, which builds the per-domain
+     * covariances once and shares them with its second phase.
+     *
+     * @param sub        the data set over the searched variables (the domain column removed); it supplies the
+     *                   variables, and may contain missing values, since the rank tests and the stage-1 covariance
+     *                   come from the pooled test.
+     * @param stratified the pooled test, over the same variables in the same order.
+     * @param parameters the RLCD parameters.
+     * @return the graph.
+     */
+    public Graph searchStratified(DataSet sub, StratifiedChi2RankTest stratified, Parameters parameters) {
+        edu.cmu.tetrad.search.Rlcd rlcd = new edu.cmu.tetrad.search.Rlcd(sub);
+        rlcd.setStratifiedRankTest(stratified);
+        return run(rlcd, parameters);
+    }
+
+    /**
+     * The per-domain covariance matrices for stratified mode, each carrying the sample size its rank statistics are
+     * scaled by: the sample covariance when the domain is complete and censoring is off; otherwise, by the
+     * parameters, a censored (ceiling) MVN estimate ({@code rlcdCensorCeiling}, {@code rlcdCeilingValue}), an EM
+     * estimate ({@code missingDataPolicy} "em"), an available-case estimate ("pairwise"), or the covariance of the
+     * complete rows ("listwise"). For EM, pairwise and censored estimates the sample size is the effective sample
+     * size by {@code missingEssMode} (mean pairwise complete count by default).
+     * <p>
+     * When {@code effectiveSampleSize} is set (complete data only; it is refused with a missing-data policy or
+     * censoring, which set per-query sample sizes of their own), each domain's sample size is scaled by the ratio of
+     * the effective sample size to the total row count, so the pooled statistic is calibrated as if the whole sample
+     * had that size while the domains keep their relative weights; see
+     * {@link edu.cmu.tetrad.search.Rlcd#setEffectiveSampleSize(int)} for what the number means.
+     *
+     * @param perDomain  the per-domain data sets (domain column removed), as from
+     *                   {@link StratifiedRankTests#split(DataSet, Node)}.
+     * @param parameters the parameters.
+     * @return the covariance matrices, in the order of the domains.
+     */
+    public static List<ICovarianceMatrix> perDomainCovariances(List<DataSet> perDomain, Parameters parameters) {
+        boolean censor = parameters.getBoolean(Params.RLCD_CENSOR_CEILING, false);
+        MissingDataSpec spec = MissingDataUtils.fromParameters(parameters);
+        MissingDataSpec.EffectiveSampleSizeMode essMode = spec == null
+                ? MissingDataSpec.EffectiveSampleSizeMode.MEAN_PAIRWISE : spec.getEssMode();
+        long seed = parameters.getLong(Params.SEED, -1L);
+
+        int totalRows = 0;
+        for (DataSet d : perDomain) totalRows += d.getNumRows();
+        int overallEss = effectiveSampleSize(parameters, totalRows);
+        if (overallEss != -1) {
+            if (censor) refuseEffectiveSampleSizeWith(parameters, "rlcdCensorCeiling");
+            if (spec != null) refuseEffectiveSampleSizeWith(parameters, "a missing-data policy");
+        }
+
+        List<ICovarianceMatrix> out = new ArrayList<>();
+        for (int t = 0; t < perDomain.size(); t++) {
+            DataSet d = perDomain.get(t);
+            boolean missing = new MissingDataAudit(d).anyMissing();
+
+            if (censor) {
+                double ceiling = parameters.getDouble(Params.RLCD_CEILING_VALUE, 100.0);
+                CensoredMvnCovarianceEstimator estimator = new CensoredMvnCovarianceEstimator(d,
+                        CensoredMvnCovarianceEstimator.commonCeiling(d.getNumColumns(), ceiling), null);
+                if (seed >= 0) estimator.setSeed(seed + t);
+                ICovarianceMatrix cov = estimator.estimate();
+                int ess = effectiveSampleSize(estimator.getPairwiseCounts(), d.getNumRows(), essMode);
+                out.add(new CovarianceMatrix(new ArrayList<>(d.getVariables()), cov.getMatrix(), ess));
+                TetradLogger.getInstance().log("Stratified RLCD, domain " + (t + 1) + ": censored covariance, "
+                                               + estimator.getCensoredCells() + " censored cells, "
+                                               + estimator.getMissingCells() + " missing cells, ess " + ess + ".");
+            } else if (!missing || spec == null) {
+                out.add(new CovarianceMatrix(d));
+            } else {
+                switch (spec.getPolicy()) {
+                    case LISTWISE -> out.add(new CovarianceMatrix(MissingDataUtils.listwiseDelete(d)));
+                    case EM_COVARIANCE -> {
+                        EmCovarianceEstimator estimator = new EmCovarianceEstimator(d);
+                        estimator.setRidge(spec.getEmRidge());
+                        estimator.setTolerance(spec.getEmTolerance());
+                        estimator.setMaxIterations(spec.getEmMaxIterations());
+                        ICovarianceMatrix cov = estimator.estimate();
+                        int ess = effectiveSampleSize(estimator.getPairwiseCounts(), d.getNumRows(), essMode);
+                        out.add(new CovarianceMatrix(new ArrayList<>(d.getVariables()), cov.getMatrix(), ess));
+                        TetradLogger.getInstance().log("Stratified RLCD, domain " + (t + 1) + ": EM covariance, "
+                                                       + estimator.getNumIterations() + " iterations, converged "
+                                                       + estimator.isConverged() + ", ess " + ess + ".");
+                    }
+                    case PAIRWISE_COVARIANCE -> {
+                        ICovarianceMatrix cov = PairwiseCovarianceEstimator.estimate(d);
+                        int ess = effectiveSampleSize(new MissingDataAudit(d).getPairwiseCompleteCounts(),
+                                d.getNumRows(), essMode);
+                        out.add(new CovarianceMatrix(new ArrayList<>(d.getVariables()), cov.getMatrix(), ess));
+                    }
+                    default -> throw new IllegalArgumentException("Stratified RLCD cannot use the missing-data "
+                                                                  + "policy " + spec.getPolicy() + "; use em, "
+                                                                  + "pairwise or listwise.");
+                }
+            }
+        }
+        return overallEss == -1 ? out : rescaleSampleSizes(out, overallEss, totalRows);
+    }
+
+    /**
+     * The same matrices with each sample size scaled by ess over total, rounded, and at least 2. The relative weights
+     * of the domains in the pooled statistic are unchanged; its calibration is that of a sample of size ess.
+     */
+    static List<ICovarianceMatrix> rescaleSampleSizes(List<ICovarianceMatrix> covariances, int ess, int total) {
+        List<ICovarianceMatrix> out = new ArrayList<>();
+        StringBuilder sizes = new StringBuilder();
+        for (ICovarianceMatrix cov : covariances) {
+            int scaled = Math.max(2, (int) Math.round(cov.getSampleSize() * (double) ess / total));
+            out.add(new CovarianceMatrix(new ArrayList<>(cov.getVariables()), cov.getMatrix(), scaled));
+            if (!sizes.isEmpty()) sizes.append(", ");
+            sizes.append(cov.getSampleSize()).append(" -> ").append(scaled);
+        }
+        TetradLogger.getInstance().log("Stratified RLCD: effective sample size " + ess + " of " + total
+                                       + " rows; per-domain sample sizes scaled in proportion: " + sizes + ".");
+        return out;
+    }
+
+    private static String perDomainCovarianceMethod(Parameters parameters) {
+        if (parameters.getBoolean(Params.RLCD_CENSOR_CEILING, false)) {
+            return "censored MVN estimate at ceiling " + parameters.getDouble(Params.RLCD_CEILING_VALUE, 100.0);
+        }
+        MissingDataSpec spec = MissingDataUtils.fromParameters(parameters);
+        if (spec == null) return "sample covariance";
+        return switch (spec.getPolicy()) {
+            case LISTWISE -> "sample covariance of complete rows";
+            case EM_COVARIANCE -> "EM estimate";
+            case PAIRWISE_COVARIANCE -> "available-case estimate";
+            default -> spec.getPolicy().toString();
+        };
+    }
+
+    private static int effectiveSampleSize(int[][] counts, int n, MissingDataSpec.EffectiveSampleSizeMode mode) {
+        if (mode == MissingDataSpec.EffectiveSampleSizeMode.FULL_N || counts == null) return n;
+        double sum = 0;
+        int pairs = 0;
+        int min = Integer.MAX_VALUE;
+        for (int a = 0; a < counts.length; a++) {
+            for (int b = a + 1; b < counts.length; b++) {
+                sum += counts[a][b];
+                pairs++;
+                min = Math.min(min, counts[a][b]);
+            }
+        }
+        if (pairs == 0) return n;
+        int ess = mode == MissingDataSpec.EffectiveSampleSizeMode.MIN_PAIRWISE ? min : (int) Math.round(sum / pairs);
+        return Math.max(2, Math.min(n, ess));
     }
 
     private Graph run(edu.cmu.tetrad.search.Rlcd rlcd, Parameters parameters) {
@@ -351,7 +624,10 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
 
     @Override
     public DataType getDataType() {
-        return DataType.Continuous;
+        // Mixed, not Continuous: the search box checks this against the data, and Mixed admits both continuous data
+        // and mixed data (continuous variables plus a discrete domain column, in stratified mode); search() itself
+        // refuses mixed data when stratification is off.
+        return DataType.Mixed;
     }
 
     @Override
@@ -395,6 +671,7 @@ public class Rlcd implements Algorithm, AcceptsKnowledge, PoolsImputations {
         parameters.add(Params.DOMAIN_COLUMN);
         parameters.add(Params.POOL_IMPUTATIONS);
         parameters.add(Params.PENALTY_DISCOUNT_DEFAULT_1);
+        parameters.add(Params.EFFECTIVE_SAMPLE_SIZE);
         parameters.add(Params.SEED);
         parameters.add(Params.VERBOSE);
         return parameters;

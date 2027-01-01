@@ -172,6 +172,20 @@ final class TetradMenuBar extends JMenuBar {
         fileMenu.add(saveSession);
         fileMenu.add(saveSessionAs);
         fileMenu.addSeparator();
+
+        // A note about the session as a whole; see SessionNoteAction. Added 2026-12-01.
+        fileMenu.add(new JMenuItem(new SessionNoteAction()));
+
+        // A legible text description of the session's boxes, choices and non-default settings; see
+        // SaveSessionDescriptionAction. Added 2026-11-25.
+        fileMenu.add(new JMenuItem(new SaveSessionDescriptionAction()));
+
+        // Builds a skeletal session, without data, from such a description; see LoadSessionDescriptionAction.
+        fileMenu.add(new JMenuItem(new LoadSessionDescriptionAction()));
+
+        // A Python program that reruns the session's searches through py-tetrad; see SavePyTetradScriptAction.
+        fileMenu.add(new JMenuItem(new SavePyTetradScriptAction()));
+        fileMenu.addSeparator();
 //      fileMenu.add(new SaveScreenshot(desktop, true, "Save Screenshot..."));
 
         JMenuItem menuItem = new JMenuItem("Save Session Workspace Image...");
@@ -215,6 +229,10 @@ final class TetradMenuBar extends JMenuBar {
         editMenu.add(cut);
         editMenu.add(copy);
         editMenu.add(paste);
+
+        // Sets parameters in common for the selected Search and Simulation boxes.
+        editMenu.addSeparator();
+        editMenu.add(new JMenuItem(new ParametersForSelectedAction()));
     }
 
     /**

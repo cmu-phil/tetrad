@@ -52,7 +52,7 @@ public class AncestralPrecision implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "AncP";
+        return "AncProper-Prec";
     }
 
     /**
@@ -62,7 +62,8 @@ public class AncestralPrecision implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X~~>Y for which X~~>Y in true";
+        return "Anc-Prec over pairs of distinct nodes: fraction of directed paths X~~>Y in the estimated graph "
+               + "(PAG, MAG, CPDAG or DAG) for which X is an ancestor of Y in the true DAG";
     }
 
     /**

@@ -26,17 +26,13 @@ import edu.cmu.tetrad.algcomparison.score.ScoreWrapper;
 import edu.cmu.tetrad.algcomparison.utils.AcceptsKnowledge;
 import edu.cmu.tetrad.algcomparison.utils.TakesIndependenceWrapper;
 import edu.cmu.tetrad.algcomparison.utils.TakesScoreWrapper;
-import edu.cmu.tetrad.annotation.AlgType;
 import edu.cmu.tetrad.annotation.Bootstrapping;
 import edu.cmu.tetrad.data.DataModel;
-import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.DataType;
 import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.GraphTransforms;
-import edu.cmu.tetrad.search.utils.TsUtils;
 import edu.cmu.tetrad.util.Parameters;
-import edu.cmu.tetrad.util.Params;
 
 import java.io.Serial;
 import java.util.ArrayList;
@@ -44,18 +40,22 @@ import java.util.List;
 
 
 /**
- * Adjusts FGES-FCI to use a permutation algorithm (such as BOSS-Tuck) to do the initial steps of finding adjacencies
- * and unshielded colliders.
+ * BFCI-C, an experimental comparison arm of BFCI (sepset projection); its search class was removed in Tetrad 8.0.1.
  * <p>
- * FGES-FCI reference is this:
+ * <b>Backward compatibility only, and not runnable.</b> This class was never listed in the algorithm chooser of a
+ * release. It is retained under its original name, with its fields and its serial version, so that a session that
+ * refers to it by this class name still loads: without it the whole session fails to open, not merely this box.
  * <p>
- * J.M. Ogarrio and P. Spirtes and J. Ramsey, "A Hybrid Causal Search Algorithm for Latent Variable Models," JMLR 2016.
+ * The search class it wrapped no longer exists, so running it throws {@link UnsupportedOperationException} with an
+ * explanation rather than returning a graph that was computed some other way. A restored session opens, shows
+ * whatever graph it had stored, and reports the removal if the search is re-run. BFCI ({@link Bfci}) is the current
+ * algorithm; its removal step is the formulation this arm tried out.
  *
  * @author josephramsey
  * @version $Id: $Id
  */
-// Hidden from the interface on 2026-10-21 (no @Algorithm annotation): kept only so that saved sessions
-// that used it still load. The shipping BFCI is now this formulation; see edu.cmu.tetrad.search.StarFci.
+// Off the interface (no @Algorithm annotation), and since Tetrad 8.0.1 a stub: kept only so that saved sessions
+// that refer to it still load.
 @Bootstrapping
 @edu.cmu.tetrad.annotation.Experimental
 public class BfciC extends AbstractBootstrapAlgorithm implements Algorithm, TakesScoreWrapper,
@@ -107,52 +107,18 @@ public class BfciC extends AbstractBootstrapAlgorithm implements Algorithm, Take
     }
 
     /**
-     * Runs the search algorithm using the given dataset and parameters and returns the resulting graph.
+     * Always throws, because the search class this wrapper ran was removed in Tetrad 8.0.1.
      *
-     * @param dataModel  the data model to run the search on
-     * @param parameters the parameters used for the search algorithm
-     * @return the graph resulting from the search algorithm
+     * @param dataModel  ignored
+     * @param parameters ignored
+     * @return never returns
      */
     @Override
-    public Graph runSearch(DataModel dataModel, Parameters parameters) throws InterruptedException {
-        if (parameters.getInt(Params.TIME_LAG) > 0) {
-            if (!(dataModel instanceof DataSet dataSet)) {
-                throw new IllegalArgumentException("Expecting a data set for time lagging.");
-            }
-
-            DataSet timeSeries = TsUtils.createLagData(dataSet, parameters.getInt(Params.TIME_LAG), knowledge);
-            if (dataSet.getName() != null) {
-                timeSeries.setName(dataSet.getName());
-            }
-            dataModel = timeSeries;
-            knowledge = timeSeries.getKnowledge();
-        }
-
-        edu.cmu.tetrad.search.BfciC search = new edu.cmu.tetrad.search.BfciC(this.test.getTest(dataModel, parameters), this.score.getScore(dataModel, parameters));
-
-        boolean parallelized = parameters.getBoolean(Params.PARALLELIZED);
-
-        search.setBossUseBes(parameters.getBoolean(Params.USE_BES_DEFAULT_TRUE));
-        search.setMaxDiscriminatingPathLength(parameters.getInt(Params.MAX_DISCRIMINATING_PATH_LENGTH));
-        search.setMaxPossibleDsepPathLength(parameters.getInt(Params.MAX_POSSIBLE_SEP_PATH_LENGTH));
-        search.setCompleteRuleSetUsed(parameters.getBoolean(Params.COMPLETE_RULE_SET_USED));
-        search.setDepth(parameters.getInt(Params.DEPTH));
-        search.setParallelized(parallelized);
-        search.setNumThreads(parallelized ? 1 : Runtime.getRuntime().availableProcessors());
-        search.setDoLegalityGating(parameters.getBoolean(Params.DO_LEGALITY_GATING));
-        search.setUseMaxP(parameters.getBoolean(Params.USE_MAX_P_HEURISTIC));
-        search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
-        search.setLvHeuristicOnly(parameters.getBoolean(Params.LV_HEURISTIC_ONLY));
-        search.setUsePossibleDsep(parameters.getBoolean(Params.DO_POSSIBLE_DSEP));
-        search.setVerbose(parameters.getBoolean(Params.VERBOSE));
-        search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-
-        search.setKnowledge(knowledge);
-
-        search.setNumStarts(parameters.getInt(Params.NUM_STARTS));
-        search.setReplicatingGraph(parameters.getBoolean(Params.TIME_LAG_REPLICATING_GRAPH));
-
-        return search.search();
+    public Graph runSearch(DataModel dataModel, Parameters parameters) {
+        throw new UnsupportedOperationException("BFCI-C was removed in Tetrad 8.0.1 and cannot be re-run. This "
+                                                + "class exists only so that sessions saved by earlier versions "
+                                                + "still open; the graph stored in the session is unaffected. "
+                                                + "Use BFCI.");
     }
 
     /**
@@ -174,7 +140,7 @@ public class BfciC extends AbstractBootstrapAlgorithm implements Algorithm, Take
      */
     @Override
     public String getDescription() {
-        return "BFCI-C (sepset projection) using " + this.test.getDescription() + " and " + this.score.getDescription();
+        return "BFCI-C (removed in Tetrad 8.0.1; retained so that older sessions load, not runnable)";
     }
 
     /**
@@ -184,7 +150,7 @@ public class BfciC extends AbstractBootstrapAlgorithm implements Algorithm, Take
      */
     @Override
     public DataType getDataType() {
-        return this.test.getDataType();
+        return DataType.Mixed;
     }
 
     /**
@@ -194,28 +160,7 @@ public class BfciC extends AbstractBootstrapAlgorithm implements Algorithm, Take
      */
     @Override
     public List<String> getParameters() {
-        List<String> params = new ArrayList<>();
-
-        params.add(Params.USE_BES_DEFAULT_TRUE);
-        params.add(Params.MAX_DISCRIMINATING_PATH_LENGTH);
-        params.add(Params.MAX_POSSIBLE_SEP_PATH_LENGTH);
-        params.add(Params.COMPLETE_RULE_SET_USED);
-        params.add(Params.DEPTH);
-        params.add(Params.TIME_LAG);
-        params.add(Params.TIME_LAG_REPLICATING_GRAPH);
-        params.add(Params.DO_LEGALITY_GATING);
-        params.add(Params.USE_MAX_P_HEURISTIC);
-        params.add(Params.EXCLUDE_SELECTION_BIAS);
-        params.add(Params.LV_HEURISTIC_ONLY);
-        params.add(Params.DO_POSSIBLE_DSEP);
-        params.add(Params.PARALLELIZED);
-        params.add(Params.VERBOSE);
-        params.add(Params.LOG_FINAL_ORIENTATIONS);
-
-        // Parameters
-        params.add(Params.NUM_STARTS);
-
-        return params;
+        return new ArrayList<>();
     }
 
 

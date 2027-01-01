@@ -52,7 +52,7 @@ public class NumCompatibleDirectedEdgeConfounded implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CompDConf";
+        return "Directed-Compatible-LatentAncestor-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class NumCompatibleDirectedEdgeConfounded implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number compatible X-->Y for which X and Y are confounded by a latent";
+        return "Number of directed edges X-->Y in the estimated PAG, compatible with the true PAG, where some "
+               + "latent is an ancestor of both X and Y in the true DAG";
     }
 
     /**

@@ -53,7 +53,7 @@ public class MaximalityCondition implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "MaximalMag";
+        return "MAG-Maximal";
     }
 
     /**
@@ -61,7 +61,7 @@ public class MaximalityCondition implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "1 if the maximality condition passes in the MAG, 0 if not";
+        return "1 if the Zhang MAG of the estimated PAG is maximal, 0 if not";
     }
 
     /**
@@ -72,13 +72,9 @@ public class MaximalityCondition implements Statistic {
         Graph dag = Statistic.trueDagOrGraph(trueDag, trueGraph);
         Graph pag = estGraph;
 
-        List<Node> latent = dag.getNodes().stream()
-                .filter(node -> node.getNodeType() == NodeType.LATENT).toList();
-
-        List<Node> measured = dag.getNodes().stream()
-                .filter(node -> node.getNodeType() == NodeType.MEASURED).toList();
-
-        List<Node> selection = dag.getNodes().stream()
+        // The truth is consulted only for its selection variables. With no truth, as for empirical data, there
+        // are none.
+        List<Node> selection = dag == null ? List.of() : dag.getNodes().stream()
                 .filter(node -> node.getNodeType() == NodeType.SELECTION).toList();
 
         Graph mag = GraphTransforms.zhangMagFromPag(estGraph);

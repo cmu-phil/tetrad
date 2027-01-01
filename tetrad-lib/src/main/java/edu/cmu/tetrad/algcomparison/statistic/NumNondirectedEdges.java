@@ -47,7 +47,7 @@ public class NumNondirectedEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#Xo-oY";
+        return "Nondirected-N";
     }
 
     /**
@@ -55,7 +55,7 @@ public class NumNondirectedEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number of Xo-oY in est";
+        return "Number of nondirected edges Xo-oY in the estimated PAG";
     }
 
     /**

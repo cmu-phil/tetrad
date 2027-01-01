@@ -157,7 +157,7 @@ public class FcitSl extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         }
 
         test = new CachedIndependenceQueries(test);
-        edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations search = new edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations(test, score);
+        edu.cmu.tetrad.search.FcitSl search = new edu.cmu.tetrad.search.FcitSl(test, score);
 
         // BOSS
         search.setUseDataOrder(parameters.getBoolean(Params.USE_DATA_ORDER));
@@ -174,7 +174,7 @@ public class FcitSl extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         search.setLvHeuristicOnly(parameters.getBoolean(Params.LV_HEURISTIC_ONLY));
         search.setExcludeSelectionBias(parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
 
-        search.setCommitGate(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.CommitGate.DELETED_PAIR_BATTERY);
+        search.setCommitGate(edu.cmu.tetrad.search.FcitSl.CommitGate.DELETED_PAIR_BATTERY);
         search.setBatteryZMax(5);
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
 
@@ -190,13 +190,13 @@ public class FcitSl extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         search.setGraspUseRaskuttiUhler(parameters.getBoolean(Params.GRASP_USE_RASKUTTI_UHLER));
 
         if (parameters.getInt(Params.FCIT_STARTS_WITH) == 1) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.BOSS);
+            search.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.BOSS);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 2) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.GRASP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.GRASP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 3) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.SP);
+            search.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.SP);
         } else if (parameters.getInt(Params.FCIT_STARTS_WITH) == 4) {
-            search.setStartWith(edu.cmu.tetrad.search.FcitSlKeepKnowledgeOrientations.START_WITH.COMPLETE_GRAPH);
+            search.setStartWith(edu.cmu.tetrad.search.FcitSl.START_WITH.COMPLETE_GRAPH);
         } else {
             throw new IllegalArgumentException("Unknown start with option: " + parameters.getInt(Params.FCIT_STARTS_WITH));
         }
@@ -204,7 +204,8 @@ public class FcitSl extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         // General
         search.setVerbose(parameters.getBoolean(Params.VERBOSE));
         search.setLogFinalOrientations(parameters.getBoolean(Params.LOG_FINAL_ORIENTATIONS));
-        search.setKnowledge(this.knowledge);
+        search.setKnowledge(parameters.getBoolean(Params.TIERED_BACKGROUND_KNOWLEDGE)
+                ? this.knowledge.asTieredBackgroundKnowledgeFor(dataModel) : this.knowledge);
 
         return search.search();
     }
@@ -274,6 +275,7 @@ public class FcitSl extends AbstractBootstrapAlgorithm implements Algorithm, Tak
         params.add(Params.TIME_LAG);
         params.add(Params.TIME_LAG_REPLICATING_GRAPH);
 
+        params.add(Params.TIERED_BACKGROUND_KNOWLEDGE);
         params.add(Params.VERBOSE);
         params.add(Params.LOG_FINAL_ORIENTATIONS);
 

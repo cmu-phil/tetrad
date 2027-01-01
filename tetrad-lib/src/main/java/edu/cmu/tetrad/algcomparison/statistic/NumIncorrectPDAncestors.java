@@ -47,7 +47,7 @@ public class NumIncorrectPDAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#IPDA";
+        return "PossDirect-NotAncestor-N";
     }
 
     /**
@@ -55,7 +55,8 @@ public class NumIncorrectPDAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number possibly direct X-->Y where not X~~>Y in true";
+        return "Number of possibly direct edges X-->Y in the estimated PAG where X is not an ancestor of Y in the "
+               + "true DAG (0 for a correct PAG)";
     }
 
     /**

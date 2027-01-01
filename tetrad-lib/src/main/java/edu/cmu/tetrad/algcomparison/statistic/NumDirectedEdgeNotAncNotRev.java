@@ -51,7 +51,7 @@ public class NumDirectedEdgeNotAncNotRev implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y,!Anc!Rev";
+        return "Directed-NeitherAncestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumDirectedEdgeNotAncNotRev implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which for which both not X~~>Y and not Y~~>X in true (should be X<->Y or Xo->Y or X<-oY)";
+        return "Number of directed edges X-->Y in the estimated PAG where neither X nor Y is an ancestor of the "
+               + "other in the true DAG (0 for a correct PAG)";
     }
 
     /**

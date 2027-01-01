@@ -21,6 +21,7 @@
 package edu.cmu.tetrad.search.unmix;
 
 import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.Knowledge;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.search.Pc;
 import edu.cmu.tetrad.util.TMath;
@@ -114,6 +115,7 @@ public class CausalUnmixer {
         ec.useParentSuperset = cfg.useParentSuperset;
         ec.supersetCfg.topM = cfg.supersetTopM;
         ec.supersetCfg.scoreType = cfg.supersetScore;
+        ec.supersetCfg.knowledge = cfg.knowledge;
         ec.robustScaleResiduals = cfg.robustScaleResiduals;
 
         // EM stability
@@ -246,6 +248,13 @@ public class CausalUnmixer {
          * conditioned problems.
          */
         public double ridgeLambda = 1e-3;
+        /**
+         * Background knowledge, or null (the default) for none. When given, each variable is regressed only on
+         * variables the knowledge allows as its parents: a variable in a later tier, or at the tail of a forbidden
+         * edge into the target, is not a regressor, and a required parent always is one. The knowledge plays no
+         * other part; no graph is searched.
+         */
+        public Knowledge knowledge = null;
         /**
          * A function that generates a pooled graph model based on a given configuration and dataset. This variable
          * represents a high-level mapping from a configuration object to a secondary function, which further maps a

@@ -49,6 +49,40 @@ public final class Params {
      */
     public static final String ADD_ORIGINAL_DATASET = "addOriginalDataset";
     /**
+     * Constant <code>ALGEBRAIC_ERRORS="algebraicErrors"</code>. The error distributions of the Algebraic Nonlinear SEM simulation, a list separated by semicolons.
+     */
+    public static final String ALGEBRAIC_ERRORS = "algebraicErrors";
+    /**
+     * Constant <code>ALGEBRAIC_FUNCTIONS="algebraicFunctions"</code>. The functions of x the Algebraic Nonlinear SEM simulation builds its structural equations from, a list separated by semicolons.
+     */
+    public static final String ALGEBRAIC_FUNCTIONS = "algebraicFunctions";
+
+    /**
+     * Constant <code>ALGEBRAIC_INPUT_CLIP="algebraicInputClip"</code>. Parents are clipped to [-c, c] in standard units
+     * before the Algebraic Nonlinear SEM simulation applies a function to them; 0 turns clipping off.
+     */
+    public static final String ALGEBRAIC_INPUT_CLIP = "algebraicInputClip";
+    /**
+     * Constant <code>ALGEBRAIC_INTERACTION_PROB="algebraicInteractionProb"</code>. Probability, per pair of parents, of a product term in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_INTERACTION_PROB = "algebraicInteractionProb";
+    /**
+     * Constant <code>ALGEBRAIC_NOISE_FRACTION_HIGH="algebraicNoiseFractionHigh"</code>. Upper bound of the per-variable noise share of variance in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_NOISE_FRACTION_HIGH = "algebraicNoiseFractionHigh";
+    /**
+     * Constant <code>ALGEBRAIC_NOISE_FRACTION_LOW="algebraicNoiseFractionLow"</code>. Lower bound of the per-variable noise share of variance in the Algebraic Nonlinear SEM simulation; guards against determinism.
+     */
+    public static final String ALGEBRAIC_NOISE_FRACTION_LOW = "algebraicNoiseFractionLow";
+    /**
+     * Constant <code>ALGEBRAIC_WEIGHT_HIGH="algebraicWeightHigh"</code>. Upper bound of the magnitude of term weights in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_WEIGHT_HIGH = "algebraicWeightHigh";
+    /**
+     * Constant <code>ALGEBRAIC_WEIGHT_LOW="algebraicWeightLow"</code>. Lower bound of the magnitude of term weights in the Algebraic Nonlinear SEM simulation.
+     */
+    public static final String ALGEBRAIC_WEIGHT_LOW = "algebraicWeightLow";
+    /**
      * Constant <code>ALLOW_BIDIRECTED="allowBidirected"</code>
      */
     public static final String ALLOW_BIDIRECTED = "allowBidirected";
@@ -626,10 +660,111 @@ public final class Params {
      * Constant <code>FCIT_CORRECTNESS="fcitCorrectness"</code>. The warrant for the result, a three-way choice
      * shared by FCIT, FCIT-ZM, and the *-FCI family (BFCI, GFCI, SP-FCI, GRaSP-FCI): 1 = Guarantee I-map (the I-map gate;
      * saturating step off), 2 = Score step (the RICF-BIC score gate; saturating step off; continuous data only),
-     * 3 = Saturating step (no extra gate; the joint-removal discharge of Cor. saturation runs). The key keeps
-     * its original name so that saved FCIT sessions continue to read it. See {@code CorrectnessGates.applyOption}.
+     * 3 = Neither (no extra gate; the joint-removal discharge of Cor. saturation runs iff
+     * {@link #USE_SATURATING_STEP} is on, which is its default, so a stored 3 means what it always has). The key
+     * keeps its original name so that saved FCIT sessions continue to read it. See
+     * {@code CorrectnessGates.applyOption}.
      */
     public static final String FCIT_CORRECTNESS = "fcitCorrectness";
+    /**
+     * Constant <code>FCIT_SWEEP_NF_MAX_SIZE="fcitSweepNfMaxSize"</code>. Cap on the size of the not-followed
+     * subsets FCIT's separator sweep enumerates per view; -1, the default, is unlimited and is the certified
+     * configuration. A cap of k replaces 2^n recursive-blocking calls per view with the subsets of size at most
+     * k, at the price of a smaller candidate family, so a separator can be missed. Offered in the FCIT settings
+     * since November 2026, for trying capped configurations. See
+     * {@code edu.cmu.tetrad.search.Fcit#setSweepNfMaxSize(int)}.
+     */
+    public static final String FCIT_SWEEP_NF_MAX_SIZE = "fcitSweepNfMaxSize";
+    /**
+     * Constant <code>FCIT_TRIANGLES_ONLY="fcitTrianglesOnly"</code>. Whether FCIT tests an adjacency for removal
+     * only if it lies in a triangle of the initial graph. False by default. Shared with BFCI, as
+     * {@link #FCIT_CORRECTNESS} is. See {@code edu.cmu.tetrad.search.Fcit#setTrianglesOnly(boolean)} and
+     * {@code edu.cmu.tetrad.search.StarFci#setTrianglesOnly(boolean)}.
+     */
+    public static final String FCIT_TRIANGLES_ONLY = "fcitTrianglesOnly";
+    /**
+     * Constant <code>FCIT_MAX_MARK_FLIPS="fcitMaxMarkFlips"</code>. Cap on the number of mark-flip views FCIT
+     * tries per pair when the live-view sweep finds no separator; the default is 16, -1 is unlimited, 0 tries
+     * none. Fewer views means fewer repeats of the sweep, at the price of missing a separator hidden behind a
+     * mark that was not tried. Offered in the FCIT settings, as for {@link #FCIT_SWEEP_NF_MAX_SIZE}. See
+     * {@code edu.cmu.tetrad.search.Fcit#setMaxMarkFlips(int)}.
+     */
+    public static final String FCIT_MAX_MARK_FLIPS = "fcitMaxMarkFlips";
+    /**
+     * Constant <code>MAG_DESCENT_EXACT_SCORE="magDescentExactScore"</code>. For BOSS-MAG Descent with the SEM BIC
+     * score: whether the backward step uses the exact Gaussian MAG BIC (likelihood from RICF) in place of the
+     * imset MAG score built from the chosen score. Default false, the imset score. With any other score the imset
+     * score is used whatever this says. See {@code edu.cmu.tetrad.search.score.MagImsetBicScorer}.
+     */
+    public static final String MAG_DESCENT_EXACT_SCORE = "magDescentExactScore";
+    /**
+     * Constant <code>MAG_DESCENT_LOCAL_MARK_CHANGES="magDescentLocalMarkChanges"</code>. For BOSS-MD-Staged: whether
+     * the walk over equivalent MAGs keeps its locality rule. Default true. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setLocalMarkChanges(boolean)}.
+     */
+    public static final String MAG_DESCENT_LOCAL_MARK_CHANGES = "magDescentLocalMarkChanges";
+    /**
+     * Constant <code>MAG_DESCENT_MARK_CHANGE_MARGIN="magDescentMarkChangeMargin"</code>. For BOSS-MAG Descent: how
+     * much a single mark change that leaves the equivalence class must raise the score to be accepted; negative
+     * (the default, -1) turns that kind of move off. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setMarkChangeMargin(double)}.
+     */
+    public static final String MAG_DESCENT_MARK_CHANGE_MARGIN = "magDescentMarkChangeMargin";
+    /**
+     * Constant <code>MAG_DESCENT_MAX_MARK_CHANGES="magDescentMaxMarkChanges"</code>. For BOSS-MAG Descent: the
+     * largest number of class-preserving changes (Zhang-Spirtes mark changes and reversals) tried before each edge
+     * deletion. Default 2. See {@code edu.cmu.tetrad.search.BossMagDescent#setMaxMarkChanges(int)}.
+     */
+    public static final String MAG_DESCENT_MAX_MARK_CHANGES = "magDescentMaxMarkChanges";
+    /**
+     * Constant <code>MAG_DESCENT_MAX_STATES_PER_PASS="magDescentMaxStatesPerPass"</code>. For BOSS-MAG Descent: the
+     * largest number of Markov equivalent MAGs visited in one pass, which bounds the cost of a large
+     * {@link #MAG_DESCENT_MAX_MARK_CHANGES}. Default 1000. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setMaxStatesPerPass(int)}.
+     */
+    public static final String MAG_DESCENT_MAX_STATES_PER_PASS = "magDescentMaxStatesPerPass";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_DAGS="magDescentStagedDags"</code>. For BOSS-MD-Staged: how many DAGs of
+     * the BOSS DAG's Markov equivalence class the staged backward step is run from, found by reversals of covered
+     * edges, with the best-scoring result kept. Default 1, BOSS's own DAG only; 0 means all. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedDags(int)}.
+     */
+    public static final String MAG_DESCENT_STAGED_DAGS = "magDescentStagedDags";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_BY_RULES="magDescentStagedByRules"</code>. For BOSS-MD-Staged: whether a
+     * stage deletes an edge at the new variable and rebuilds the marks by the orientation rules under the stage
+     * order, in place of the walk over equivalent MAGs. Default false. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedByRules(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_BY_RULES = "magDescentStagedByRules";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_ALL_COMPLETIONS="magDescentStagedAllCompletions"</code>. For BOSS-MD-Staged
+     * with stages run by the rules: whether every way of filling in the marks the rules leave open is tried, and
+     * not only tails. Default false. See
+     * {@code edu.cmu.tetrad.search.BossMagDescent#setStagedAllCompletions(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_ALL_COMPLETIONS = "magDescentStagedAllCompletions";
+    /**
+     * Constant <code>MAG_DESCENT_STAGED_EXHAUSTIVE="magDescentStagedExhaustive"</code>. For BOSS-MD-Staged with
+     * stages run by the rules: whether a stage follows every improving deletion and not only the best. Default
+     * false. See {@code edu.cmu.tetrad.search.BossMagDescent#setStagedExhaustive(boolean)}.
+     */
+    public static final String MAG_DESCENT_STAGED_EXHAUSTIVE = "magDescentStagedExhaustive";
+    /**
+     * Constant <code>MARKOV_CHECK_GATE_THRESHOLD="markovCheckGateThreshold"</code>. The threshold of the
+     * Markov-check gate of FCIT-MC: a removal is committed only if each of the Markov checker's statistics for the
+     * resulting graph (the Anderson-Darling, Kolmogorov-Smirnov and upper-tail binomial p-values of its implied
+     * independencies) is at least this, or no worse than before the removal. Default 0.05. See
+     * {@code edu.cmu.tetrad.search.utils.MarkovCheckGate}.
+     */
+    public static final String MARKOV_CHECK_GATE_THRESHOLD = "markovCheckGateThreshold";
+    /**
+     * Constant <code>MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE="markovCheckGateConditioningSetType"</code>. Which
+     * implied independencies the Markov-check gate of FCIT-MC tests: 1 = Ordered Local Markov Property (default),
+     * 2 = Recursive Blocking. These are the Markov checker's conditioning set types of the same names. See
+     * {@code edu.cmu.tetrad.search.utils.MarkovCheckGate}.
+     */
+    public static final String MARKOV_CHECK_GATE_CONDITIONING_SET_TYPE = "markovCheckGateConditioningSetType";
     /**
      * Constant <code>FDR_Q="fdrQ"</code>
      */
@@ -962,6 +1097,18 @@ public final class Params {
      */
     public static final String LATENT_MEASURED_IMPURE_PARENTS = "latentMeasuredImpureParents";
     /**
+     * Constant <code>LCD_NOD_BOOTSTRAPS="lcdNodBootstraps"</code>
+     */
+    public static final String LCD_NOD_BOOTSTRAPS = "lcdNodBootstraps";
+    /**
+     * Constant <code>LCD_NOD_CHANGE_ALPHA="lcdNodChangeAlpha"</code>
+     */
+    public static final String LCD_NOD_CHANGE_ALPHA = "lcdNodChangeAlpha";
+    /**
+     * Constant <code>LCD_NOD_CHANGE_RATIO="lcdNodChangeRatio"</code>
+     */
+    public static final String LCD_NOD_CHANGE_RATIO = "lcdNodChangeRatio";
+    /**
      * Constant <code>LINEAR_HIGH="linearHigh"</code>
      */
     public static final String LINEAR_HIGH = "linearHigh";
@@ -986,9 +1133,38 @@ public final class Params {
      */
     public static final String LOWER_BOUND = "lowerBound";
     /**
+     * Constant <code>LV_COVERED_DEPTH="lvCoveredDepth"</code>. For LV-GRaSP: how many covered tucks deep the
+     * second phase goes from GRaSP's order; -1 for no bound. Default -1. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setCoveredDepth(int)}.
+     */
+    public static final String LV_COVERED_DEPTH = "lvCoveredDepth";
+    /**
+     * Constant <code>LV_GREEDY_STAGE="lvGreedyStage"</code>. For LV-GRaSP and LV-SP: whether a stage takes only
+     * the best graph one deletion away, and not every improving one. Default false. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setGreedyStage(boolean)}.
+     */
+    public static final String LV_GREEDY_STAGE = "lvGreedyStage";
+    /**
      * Constant <code>LV_HEURISTIC_ONLY="lvHeuristicOnly"</code>
      */
     public static final String LV_HEURISTIC_ONLY = "lvHeuristicOnly";
+    /**
+     * Constant <code>LV_MAX_GRAPHS_PER_STAGE="lvMaxGraphsPerStage"</code>. For LV-GRaSP and LV-SP with stages
+     * that are not greedy: the most graphs a stage goes on from. Default 100000. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setMaxGraphsPerStage(int)}.
+     */
+    public static final String LV_MAX_GRAPHS_PER_STAGE = "lvMaxGraphsPerStage";
+    /**
+     * Constant <code>LV_SKIP_REPEATED_DAGS="lvSkipRepeatedDags"</code>. For LV-GRaSP and LV-SP: whether an order
+     * whose DAG has already been projected to a MAG is passed over. Default true. See
+     * {@code edu.cmu.tetrad.search.LvGrasp#setSkipRepeatedDags(boolean)}.
+     */
+    public static final String LV_SKIP_REPEATED_DAGS = "lvSkipRepeatedDags";
+    /**
+     * Constant <code>LV_START_WITH_BOSS="lvStartWithBoss"</code>. For LV-GRaSP: whether the first phase is BOSS
+     * in place of GRaSP.
+     */
+    public static final String LV_START_WITH_BOSS = "lvStartWithBoss";
     /**
      * Constant <code>MAXIT="maxit"</code>
      */
@@ -1484,6 +1660,12 @@ public final class Params {
      */
     public static final String PENALTY_DISCOUNT_ZS = "penaltyDiscountZs";
     /**
+     * Constant <code>PENALTY_PER_EDGE="penaltyPerEdge"</code>. For DG-BIC: whether the penalty is charged for each
+     * edge, at one level of evidence whatever the number of categories, instead of for each parameter. Default
+     * false. See {@code edu.cmu.tetrad.search.score.DegenerateGaussianScore}.
+     */
+    public static final String PENALTY_PER_EDGE = "penaltyPerEdge";
+    /**
      * Constant <code>PERCENT_DISCRETE="percentDiscrete"</code>
      */
     public static final String PERCENT_DISCRETE = "percentDiscrete";
@@ -1845,6 +2027,10 @@ public final class Params {
      */
     public static final String SKIP_NUM_RECORDS = "skipNumRecords";
     /**
+     * Constant <code>SPLIT_DEFER_TIES="splitDeferTies"</code>
+     */
+    public static final String SPLIT_DEFER_TIES = "splitDeferTies";
+    /**
      * Constant <code>SPLIT_DELTA="splitDelta"</code>
      */
     public static final String SPLIT_DELTA = "splitDelta";
@@ -1924,6 +2110,11 @@ public final class Params {
      * Constant <code>THRESHOLD_W="thresholdW"</code>
      */
     public static final String THRESHOLD_W = "thresholdW";
+    /**
+     * Constant <code>TIERED_BACKGROUND_KNOWLEDGE="tieredBackgroundKnowledge"</code> Whether a search for a PAG reads
+     * the tiers of the knowledge as the tiered background knowledge of Andrews, Spirtes and Cooper (2020).
+     */
+    public static final String TIERED_BACKGROUND_KNOWLEDGE = "tieredBackgroundKnowledge";
     /**
      * Constant <code>TIMEOUT="timeout"</code>
      */
@@ -2034,14 +2225,15 @@ public final class Params {
      * Constant <code>USE_SATURATING_STEP="useSaturatingStep"</code>. For the gated *-FCI variants: after the
      * single-edge passes, jointly remove the still-adjacent pairs that have a test-confirmed separator but whose
      * single removals the legality gate rejected. Needed for correctness in the oracle (a reachable state can
-     * have no legal single removal); default true. Not offered by BFCI-Bryan or FCIT, whose wrappers run the step
-     * iff {@link #REQUIRE_IMAP_STATES} is off, nor by BFCI-Bryan-Score, which has no saturating step.
+     * have no legal single removal); default true. In FCIT, FCIT-ZM and the *-FCI wrappers it is consulted only
+     * when {@link #FCIT_CORRECTNESS} is 3 (Neither); options 1 and 2 never run the step. Turning it off under
+     * option 3 leaves the search with no correctness warrant.
      */
     public static final String USE_SATURATING_STEP = "useSaturatingStep";
     /**
      * Constant <code>REQUIRE_IMAP_STATES="requireImapStates"</code>. Experimental, BFCI-Bryan: require every
-     * state the legality gate accepts to also be an I-map of the independence test (see
-     * {@link edu.cmu.tetrad.search.BfciBryan#setRequireImapStates(boolean)}); also used by FCIT. Default true as a
+     * state the legality gate accepts to also be an I-map of the independence test (the search class
+     * {@code BfciBryan} that first had it was removed in Tetrad 8.0.1); also used by FCIT. Default true as a
      * parameter (the search classes' own field defaults are unchanged, for the harnesses). In both wrappers the
      * saturating step runs iff this is off.
      */

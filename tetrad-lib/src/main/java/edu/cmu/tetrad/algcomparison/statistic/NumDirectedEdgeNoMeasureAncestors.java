@@ -52,7 +52,7 @@ public class NumDirectedEdgeNoMeasureAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X->Y-Anc-Direct";
+        return "Directed-DirectCause-N";
     }
 
     /**
@@ -60,7 +60,8 @@ public class NumDirectedEdgeNoMeasureAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which X~~>Y in true with no measures on path";
+        return "Number of directed edges X-->Y in the estimated PAG where the true DAG has a directed path from X "
+               + "to Y through latents only (X a direct cause of Y among the measured variables)";
     }
 
     /**

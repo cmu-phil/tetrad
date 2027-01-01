@@ -23,6 +23,7 @@ package edu.cmu.tetradapp.editor;
 import edu.cmu.tetrad.bayes.BayesBifParser;
 import edu.cmu.tetrad.bayes.BayesIm;
 import edu.cmu.tetrad.graph.LayoutUtil;
+import edu.cmu.tetrad.util.JOptionUtils;
 import edu.cmu.tetradapp.model.BayesImWrapper;
 import nu.xom.Document;
 import nu.xom.Serializer;
@@ -101,7 +102,7 @@ class LoadBayesImBifAction extends AbstractAction {
         JFileChooser chooser = LoadBayesImBifAction.getJFileChooser();
         chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
 
-        chooser.showOpenDialog(null);
+        chooser.showOpenDialog(JOptionUtils.centeringComp());
 
         File file = chooser.getSelectedFile();
 

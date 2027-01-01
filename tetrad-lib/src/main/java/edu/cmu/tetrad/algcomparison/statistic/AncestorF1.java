@@ -54,7 +54,7 @@ public class AncestorF1 implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "Ancestor-F1";
+        return "Anc-F1";
     }
 
     /**
@@ -64,7 +64,7 @@ public class AncestorF1 implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "F1 statistic for ancestry comparing the estimated graph to the true graph";
+        return "F1 of Anc-Prec and Anc-Rec for the estimated graph (PAG, MAG, CPDAG or DAG)";
     }
 
     /**

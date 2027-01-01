@@ -41,8 +41,9 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * confounding leaves in such a CPDAG, by gated single removals with sepset RE-SELECTION, followed by a saturating
  * joint-removal step (on by default; see {@link #setUseSaturatingStep(boolean)}).
  * <p>
- * HISTORY. This formulation replaced the original *-FCI implementation on 2026-10-21; the original is preserved
- * verbatim as {@link StarFciOriginal} (off the interface). The original froze the FIRST test-confirmed separating
+ * HISTORY. This formulation replaced the original *-FCI implementation on 2026-10-21. The original was kept for a
+ * time as {@code StarFciOriginal} and removed in Tetrad 8.0.1; it is in the source of release 8.0.0. It froze
+ * the FIRST test-confirmed separating
  * set found for a pair and gated single removals on that one sepset; when the frozen sepset's induced
  * re-orientation is illegal, the pair deadlocks, and its saturating Pass 3 exists to clear such deadlocks by
  * joint removal. This class instead keeps scanning: when a candidate separating set is gate-rejected, the NEXT
@@ -64,9 +65,9 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * no other source of orientation. S is TOTAL on nonadjacencies throughout: it is seeded from the DAG
  * representative D of the BOSS CPDAG (for each nonadjacent pair, PA(a) or PA(b), whichever d-separates in D;
  * these entries reproduce exactly D's unshielded colliders), and every removal overwrites one entry. This is
- * the same seeding and projection as {@link StarFciC}; the two classes differ only in the removal schedule
- * (re-selection plus a final saturating step here; frozen sepsets plus a saturating step there), so StarFciC
- * stands to this class as an optimization.
+ * the same seeding and projection as the experimental {@code StarFciC} (removed in Tetrad 8.0.1); the two classes
+ * differed only in the removal schedule (re-selection plus a final saturating step here; frozen sepsets plus a
+ * saturating step there), so StarFciC stood to this class as an optimization.
  * <pre>
  * G0 &lt;- BOSS CPDAG;  D &lt;- DAG representative of G0
  * S &lt;- { (a,b) -&gt; PA_D(a) or PA_D(b), the one d-separating a,b in D : a,b nonadjacent in D }
@@ -108,13 +109,13 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * (-1), subsets of possible-D-SEP pools are capped at size {@value #DSEP_DEPTH_CLAMP}.
  * <p>
  * This class is configured to respect knowledge of forbidden and required edges, including knowledge of
- * temporal tiers, by the same modulo-knowledge certificate as {@link StarFciOriginal}.
+ * temporal tiers, by the modulo-knowledge certificate.
  * <p>
  * CORRECTNESS WARRANT (2026-11-08). Two further gates, developed in the {@code BfciBryan} and
  * {@code BfciBryanScore} forks of this class and merged back here, may be placed after the legality certificate
  * on every gated move (the edge visits of Passes 0 to 2 and the saturating batches). They are the same three-way
  * choice the FCIT wrapper exposes as {@code fcitCorrectness}, and the wrappers for every subclass key the
- * saturating step off whenever one of them is on:
+ * saturating step off whenever one of them is on (with neither on, {@code useSaturatingStep} decides):
  * <ol>
  * <li><b>Guarantee I-map</b> ({@link #setRequireImapStates(boolean)}): a legal candidate commits only if every
  * nonadjacent pair of its Zhang MAG has a test-confirmed separator at {@link #setImapAlpha(double) imapAlpha}, pairs
@@ -127,10 +128,11 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * <li><b>Score step</b> ({@link #setUseScoreStep(boolean)}, {@link #setGateScore(Score)}): a legal candidate's Zhang
  * MAG is scored by RICF BIC and commits only if the score strictly improves on the committed score (non-decreasing
  * in Pass 0, where no edge is removed). Linear-Gaussian only: it requires a {@link SemBicScore} on a covariance
- * matrix with zero structure prior, so that the DAG and MAG scores are on one scale. Note that this is a stricter
- * rule than FCIT's "no score drop", which accepts a non-decreasing score everywhere.</li>
- * <li><b>Saturating step</b> ({@link #setUseSaturatingStep(boolean)}): neither gate; stalled pairs are removed
- * jointly at the end, as described above. This is the oracle-correct configuration under the GFCI assumptions.</li>
+ * matrix with zero structure prior, so that the DAG and MAG scores are on one scale. FCIT and FCIT-ZM share this
+ * rule through {@link CorrectnessGates}, and never accept a tie.</li>
+ * <li><b>Neither</b>: no gate. With {@link #setUseSaturatingStep(boolean)} on (the default), stalled pairs are
+ * removed jointly at the end, as described above; this is the oracle-correct configuration under the GFCI
+ * assumptions. With it off the search stops at the single-edge fixpoint and has no correctness warrant.</li>
  * </ol>
  * Defaults differ by entry point, deliberately. This class's own defaults are option 3 (no gate, saturating step
  * on), the configuration proved correct in the oracle, so direct callers and the existing oracle tests see the
@@ -149,13 +151,12 @@ import static edu.cmu.tetrad.graph.GraphUtils.colliderAllowed;
  * @see Gfci
  * @see GraspFci
  * @see SpFci
- * @see StarFciOriginal
  */
 public abstract class StarFci implements IGraphSearch {
 
     /**
      * Cap on the subset size searched over possible-D-SEP pools in Pass 2 when the global {@code depth} is
-     * unlimited (-1), as in {@link StarFciOriginal}.
+     * unlimited (-1), as in the original *-FCI implementation.
      */
     private static final int DSEP_DEPTH_CLAMP = 4;
     /**
@@ -215,6 +216,12 @@ public abstract class StarFci implements IGraphSearch {
      * with true separators, whose projection is G*. On a run that never stalls the step does nothing.
      */
     private boolean useSaturatingStep = true;
+    /**
+     * If true, Passes 1 and 2 visit an adjacency only if it lies in a triangle of the initial graph, that is,
+     * only if its two nodes have a common neighbour in the initializer's graph. See
+     * {@link #setTrianglesOnly(boolean)} for the warrant and its limits. Default false.
+     */
+    private boolean trianglesOnly = false;
     /**
      * If true, returns dagToPag of the initializer's DAG representative with no edge removal (the "LV heuristic"
      * of the paper's experiments). Default false.
@@ -322,6 +329,17 @@ public abstract class StarFci implements IGraphSearch {
             }
         }
 
+        // Triangles only: the adjacencies of the initial graph whose two nodes have no common neighbour there,
+        // by node name. Fixed here, on the initial graph and not the current one: an extra adjacency can lose
+        // its triangle when another extra adjacency is removed first, and must stay eligible.
+        Set<Set<String>> noInitialTriangle = trianglesOnly ? pairsInNoTriangle(pag) : Set.of();
+
+        if (trianglesOnly && verbose) {
+            TetradLogger.getInstance().log("Triangles only: " + noInitialTriangle.size() + " of "
+                    + pag.getNumEdges() + " initial adjacencies lie in no triangle of the initial graph and"
+                    + " will not be tested for removal.");
+        }
+
         if (verbose) {
             TetradLogger.getInstance().log("Starting *-FCI extra edge removal (sepset projection, "
                     + "sepset re-selection" + gates.describeActive()
@@ -346,6 +364,7 @@ public abstract class StarFci implements IGraphSearch {
                 Node a = edge.getNode1();
                 Node b = edge.getNode2();
                 if (!pag.isAdjacentTo(a, b)) continue;
+                if (noInitialTriangle.contains(Set.of(a.getName(), b.getName()))) continue;
 
                 List<List<Node>> pools = new ArrayList<>();
                 pools.add(adjPool(pag, a, b));
@@ -370,6 +389,7 @@ public abstract class StarFci implements IGraphSearch {
                     Node a = edge.getNode1();
                     Node b = edge.getNode2();
                     if (!pag.isAdjacentTo(a, b)) continue;
+                    if (noInitialTriangle.contains(Set.of(a.getName(), b.getName()))) continue;
 
                     List<List<Node>> pools = new ArrayList<>();
                     pools.add(dsepPool(pag, a, b));
@@ -564,6 +584,12 @@ public abstract class StarFci implements IGraphSearch {
     private Graph tryRemoveEdge(Graph pag, Node a, Node b, List<List<Node>> pools, int subsetDepth,
                                 Graph cpdag, List<Node> nodes, SepsetMap sepsetMap, Set<Node> selection,
                                 String type) throws InterruptedException {
+        // An edge the background knowledge requires is never removed, whatever the test says of the pair.
+        // Returning here also keeps the pair out of foundSepsets, so the saturating step leaves it alone.
+        if (!knowledge.noEdgeRequired(a.getName(), b.getName())) {
+            return null;
+        }
+
         Set<Set<Node>> tried = new HashSet<>();
         int gateTrials = 0;
 
@@ -635,28 +661,52 @@ public abstract class StarFci implements IGraphSearch {
     }
 
     /**
-     * Adjacency pool for one endpoint: ADJ(G, a) \ {b}, latents removed.
+     * Adjacency pool for one endpoint: ADJ(G, a) \ {b}, latents removed, and nodes that the tiers place later than
+     * both a and b removed; see {@link #laterThanBoth(Knowledge, Node, Node, Node)}.
      */
     private List<Node> adjPool(Graph graph, Node a, Node b) {
         List<Node> adj = graph.getAdjacentNodes(a);
         adj.remove(b);
-        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        adj.removeIf(node -> node.getNodeType() == NodeType.LATENT || laterThanBoth(knowledge, node, a, b));
         return adj;
     }
 
     /**
-     * Possible-D-SEP pool for one endpoint: PSBLDSEP(G, a) \ {a, b}, latents removed.
+     * Possible-D-SEP pool for one endpoint: PSBLDSEP(G, a) \ {a, b}, latents removed, and nodes that the tiers
+     * place later than both a and b removed; see {@link #laterThanBoth(Knowledge, Node, Node, Node)}.
      */
     private List<Node> dsepPool(Graph graph, Node a, Node b) {
         List<Node> pool = graph.paths().possibleDsep(a, maxPossibleDsepPathLength);
         pool.remove(a);
         pool.remove(b);
-        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT);
+        pool.removeIf(node -> node.getNodeType() == NodeType.LATENT || laterThanBoth(knowledge, node, a, b));
         return pool;
     }
 
     /**
-     * The full from-scratch projection of the sepset map, verbatim from {@link StarFciC}: reorient everything to
+     * True if the tiers of the background knowledge place z in a later tier than both a and b. Such a node is an
+     * ancestor of neither, so it is never needed to separate them: if a and b are not adjacent in the true MAG,
+     * with b the one in the later tier (either, if they share a tier), b is not an ancestor of a, and D-SEP(b, a)
+     * separates them and consists of ancestors of a or b (Spirtes, Glymour and Scheines 2000, chapter 6). The
+     * possible-D-SEP pool of b with the later nodes removed still contains that set. Leaving the later nodes in the
+     * pools costs tests and, on data, removes true adjacencies: every further conditioning set tried is another
+     * chance for the test to accept an independence that is not there, and sets containing common effects are
+     * tried in their thousands on a dense graph. {@link Fas} restricts conditioning by knowledge in the same
+     * spirit (possible parents only). Added 2026-12-03, on a report from Clark Glymour that 16 of 25 removals by
+     * BFCI on three real data sets rested on conditioning sets containing variables later than both endpoints
+     * and did not survive a recheck without them.
+     * <p>
+     * Only tiers are consulted. A forbidden edge z --&gt; a outside the tiers does not make z a non-ancestor of a.
+     * A variable in no tier is never excluded.
+     */
+    static boolean laterThanBoth(Knowledge knowledge, Node z, Node a, Node b) {
+        return !knowledge.isEmpty()
+               && knowledge.isForbiddenByTiers(z.getName(), a.getName())
+               && knowledge.isForbiddenByTiers(z.getName(), b.getName());
+    }
+
+    /**
+     * The full from-scratch projection of the sepset map: reorient everything to
      * circles, apply background knowledge, stamp a collider at every unshielded triple x-y-z with y not in
      * S(x,z) -- the map is total on nonadjacencies, and the CPDAG is NOT consulted -- then run the FCI
      * final-orientation rules with R4 reading S. ({@code cpdag} is retained in the signature for symmetry with
@@ -832,10 +882,8 @@ public abstract class StarFci implements IGraphSearch {
     }
 
     /**
-     * Applies one of the three correctness options shared with FCIT's {@code fcitCorrectness}: 1 = Guarantee I-map
-     * (I-map gate on, saturating step off), 2 = Score step (score step on with the given score, saturating step
-     * off), 3 = Saturating step (both gates off, saturating step on). This is the single place the three options
-     * are interpreted for every subclass, so the wrappers cannot drift.
+     * Applies one of the three correctness options shared with FCIT's {@code fcitCorrectness}, with the saturating
+     * step on under option 3; see {@link #setCorrectnessOption(int, Score, double, boolean)}.
      *
      * @param option    1, 2, or 3.
      * @param score     the SEM BIC score of the data, consulted only for option 2 (may be null otherwise).
@@ -844,7 +892,25 @@ public abstract class StarFci implements IGraphSearch {
      *                                  cannot use (which includes every non-continuous data type).
      */
     public void setCorrectnessOption(int option, Score score, double imapAlpha) {
-        setUseSaturatingStep(gates.applyOption(option, score, imapAlpha));
+        setCorrectnessOption(option, score, imapAlpha, true);
+    }
+
+    /**
+     * Applies one of the three correctness options shared with FCIT's {@code fcitCorrectness}: 1 = Guarantee I-map
+     * (I-map gate on, saturating step off), 2 = Score step (score step on with the given score, saturating step
+     * off), 3 = Neither (both gates off, saturating step as given). This is the single place the three options
+     * are interpreted for every subclass, so the wrappers cannot drift.
+     *
+     * @param option         1, 2, or 3.
+     * @param score          the SEM BIC score of the data, consulted only for option 2 (may be null otherwise).
+     * @param imapAlpha      the I-map gate alpha, consulted only for option 1.
+     * @param saturatingStep whether the saturating step runs, consulted only for option 3. Option 3 with false
+     *                       has no correctness warrant.
+     * @throws IllegalArgumentException if the option is unknown, or option 2 is chosen with a score the score step
+     *                                  cannot use (which includes every non-continuous data type).
+     */
+    public void setCorrectnessOption(int option, Score score, double imapAlpha, boolean saturatingStep) {
+        setUseSaturatingStep(gates.applyOption(option, score, imapAlpha) && saturatingStep);
     }
 
     /**
@@ -913,6 +979,49 @@ public abstract class StarFci implements IGraphSearch {
      */
     public void setExcludeSelectionBias(boolean excludeSelectionBias) {
         this.excludeSelectionBias = excludeSelectionBias;
+    }
+
+    /**
+     * Sets whether Passes 1 and 2 visit an adjacency only if it lies in a triangle of the initial graph, that
+     * is, only if its two nodes have a common neighbour in the initializer's graph. The saturating step needs no
+     * change: it removes only pairs for which a pass found a separator.
+     *
+     * <p>Warrant, as for {@code Fcit#setTrianglesOnly(boolean)}. PROVED (project note fcit-triangle-restriction,
+     * November 2026; not yet independently checked): if the distribution is faithful to a MAG without selection
+     * bias and the initial DAG is a minimal I-map of it, every adjacency of the initial DAG that is not in the
+     * MAG lies in a triangle of the initial DAG. So an adjacency in no such triangle is genuine, and under an
+     * oracle skipping it changes nothing but the time spent.
+     *
+     * <p>Limits. The triangles are those of the initial graph, not of the current one. On data the premise is
+     * only approximate, and the restriction then also keeps the tests from removing an untested adjacency, so
+     * results can differ from the unrestricted search. The proof does not cover background knowledge, which can
+     * keep the initial DAG from being a minimal I-map, or selection bias.
+     *
+     * @param trianglesOnly true to restrict test-based removal to triangles of the initial graph; false by
+     *                      default.
+     */
+    public void setTrianglesOnly(boolean trianglesOnly) {
+        this.trianglesOnly = trianglesOnly;
+    }
+
+    /**
+     * The adjacent pairs of the given graph whose two nodes have no common neighbour in it, by node name.
+     */
+    private static Set<Set<String>> pairsInNoTriangle(Graph graph) {
+        Set<Set<String>> pairs = new HashSet<>();
+
+        for (Edge edge : graph.getEdges()) {
+            Node x = edge.getNode1();
+            Node y = edge.getNode2();
+            Set<Node> common = new HashSet<>(graph.getAdjacentNodes(x));
+            common.retainAll(graph.getAdjacentNodes(y));
+
+            if (common.isEmpty()) {
+                pairs.add(Set.of(x.getName(), y.getName()));
+            }
+        }
+
+        return Set.copyOf(pairs);
     }
 
     /**

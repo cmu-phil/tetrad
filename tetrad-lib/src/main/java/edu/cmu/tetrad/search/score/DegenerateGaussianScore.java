@@ -28,6 +28,7 @@ import edu.cmu.tetrad.data.missing.MissingDataUtils;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.utils.Embedding;
 import edu.cmu.tetrad.util.EffectiveSampleSizeSettable;
+import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
@@ -46,6 +47,25 @@ import java.util.Map;
  * mixed data-types. In The 2019 ACM SIGKDD Workshop on Causal Discovery (pp. 4-21). PMLR.
  * <p>
  * As for all scores in Tetrad, higher scores mean more dependence, and negative scores indicate independence.
+ * <p>
+ * The penalty. By default this is BIC as published: twice the log likelihood less c ln n for each parameter, c being
+ * the penalty discount. An edge between a variable of px embedded columns and one of py has px * py parameters, so
+ * it is added only if the likelihood ratio statistic exceeds c * px * py * ln n. Under independence that statistic
+ * is chi-square with px * py degrees of freedom, so the chance of a false addition falls very fast with the number
+ * of categories: at n = 1000 and c = 1 it is about 0.009 for two continuous variables and about 5e-10 for two
+ * discrete variables of four categories each. Edges between discrete variables are held to much stronger evidence
+ * than edges between continuous ones, and are missed more often.
+ * <p>
+ * With {@link #setPenaltyPerEdge(boolean)} on, the penalty is charged for each edge instead: the chi-square quantile,
+ * for the edge's px * py degrees of freedom, at the level that c ln n is the quantile of for one degree of freedom.
+ * Every edge is then held to the same level of evidence, and to the level of a DG-LRT test at that alpha. For two
+ * variables of one column each the penalty is c ln n, exactly as before, so on all-continuous data the score is
+ * unchanged. PROVED: the score remains score-equivalent, since the likelihood is that of a Gaussian model and the
+ * penalty is the same whichever way an edge points. ARGUED, not proved: it remains consistent, since the penalty
+ * for an edge still grows without bound with n and more slowly than n. MEASURED 2026-12-02 on simulated mixed data
+ * (Lee and Hastie model, 15 variables, half discrete with 3 to 6 categories, N = 1000, 40 data sets, BOSS): at
+ * c = 2, adjacency precision 0.993 and recall 0.737 per edge against 0.997 and 0.573 per parameter, and the result
+ * failed the Markov checker with DG-LRT in 2 data sets against 30. Not part of the published score; off by default.
  *
  * @author Bryan Andrews
  * @version $Id: $Id
@@ -59,6 +79,12 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
     private final SemBicScore bic;
     private final int sampleSize;
     private int nEff;
+    // The penalty discount as the user set it. Under the per-edge penalty the inner BIC score is run with a penalty
+    // discount of zero, giving twice the log likelihood, and the penalty is applied here.
+    private double penaltyDiscount = 1.0;
+    private boolean penaltyPerEdge = false;
+    // Per-edge penalties by degrees of freedom, for the current penalty discount and effective sample size.
+    private final Map<Integer, Double> edgePenalties = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Constructs the score using a dataset.
@@ -80,10 +106,21 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
      * raw mixed data: this score's founding assumption is already that the indicator columns may be treated as
      * jointly Gaussian for scoring, nothing downstream inspects a filled-in indicator, and the reference category
      * is dropped, so an indicator block is full rank. The caveat is that the implied category probabilities need
-     * not be coherent, and the size of that looseness grows with the missingness rate; compare against TESTWISE
-     * on real data rather than assuming either dominates. A null spec on missing data is treated as FAIL, matching
-     * the behavior since the Phase 1 refactor (before which missing data silently produced statistically
-     * undefined scores).
+     * not be coherent, and the size of that looseness grows with the missingness rate. A null spec on missing data
+     * is treated as FAIL, matching the behavior since the Phase 1 refactor (before which missing data silently
+     * produced statistically undefined scores).
+     * <p>
+     * Do not use TESTWISE with a score search (BOSS, GRaSP, SP, FGES). Under TESTWISE two parent sets of one
+     * child are fit on different rows whenever they differ in a variable with missing values, and the difference
+     * of their scores then carries the sampling difference between the two row sets, which is of order root n
+     * where the BIC penalty is of order log n. MEASURED 2026-12-03 on the chain a --&gt; b --&gt; c --&gt; d with d
+     * binary and 10 percent of b missing completely at random, BOSS with BES, penalty discount 1, 100 data sets at
+     * each sample size: a false edge in 38, 29, 40 and 50 of 100 at n = 1,000, 3,000, 10,000 and 30,000 under
+     * TESTWISE, against 8, 2, 2 and 0 under PAIRWISE_COVARIANCE. The effective-sample-size mode does not cure it:
+     * 33, 29, 39 and 49 with MIN_PAIRWISE. ARGUED, not proved: the rate tends to one half per affected comparison
+     * as n grows. The October 2026 missing-value studies found the same for SEM BIC with BOSS, FGES and GRaSP.
+     * Use PAIRWISE_COVARIANCE or EM_COVARIANCE for such searches. TESTWISE remains sound for a decision made on
+     * one set of rows, as in an independence test.
      *
      * @param dataSet               The dataset.
      * @param precomputeCovariances True if covariances should be precomputed.
@@ -167,13 +204,15 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
         this.bic.setEffectiveSampleSize(this.nEff);
         this.bic.setLambda(lambda);
         this.bic.setStructurePrior(0);
+        this.penaltyDiscount = this.bic.getPenaltyDiscount();
 
         // Under test-wise deletion the penalty already scales with each family's own row count, but the
-        // likelihood term is multiplied by nEff, which defaults to the full row count. Crediting the fit with N
-        // rows' worth of information while charging the penalty for the family's actual rows biases every score
-        // in the direction of more edges. An ESS mode other than FULL_N discounts the likelihood to match.
-        // Applied only under TESTWISE: LISTWISE has already reduced the data to complete cases, whose row count
-        // is the honest sample size for every family.
+        // likelihood term is multiplied by nEff, which defaults to the full row count. An ESS mode other than
+        // FULL_N discounts the likelihood. That does not remove the false edges test-wise deletion gives in a
+        // score search, which come from comparing fits on different rows and not from the sample size
+        // credited; see the constructor's comment for the measurement. Not applied under LISTWISE,
+        // which has already reduced the data to complete cases, whose row count is the honest sample size for
+        // every family.
         setEffectiveSampleSize(testwise || emCovariance
                 ? MissingDataUtils.effectiveSampleSize(rawData, spec) : -1);
     }
@@ -203,7 +242,35 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
             B.add(i_);
         }
 
+        if (this.penaltyPerEdge) {
+            int width = A.size();
+            for (int parent : parents) {
+                score -= edgePenalty(width * this.embedding.get(parent).size());
+            }
+        }
+
         return score;
+    }
+
+    /**
+     * The penalty for an edge of the given degrees of freedom under the per-edge penalty: the chi-square quantile at
+     * the level that c ln n is the quantile of for one degree of freedom, n being the effective sample size. For one
+     * degree of freedom it is c ln n itself.
+     */
+    private double edgePenalty(int df) {
+        return this.edgePenalties.computeIfAbsent(df, d -> {
+            double threshold = this.penaltyDiscount * Math.log(this.nEff);
+            if (d == 1 || !(threshold > 0.0)) return Math.max(0.0, threshold) * d;
+
+            double level = 1.0 - new ChiSquaredDistribution(1).cumulativeProbability(threshold);
+
+            // Far enough out that the level is not representable, the quantile is not either; fall back to the
+            // per-parameter penalty, which is what it tends to from below.
+            if (!(level > 1e-300)) return threshold * d;
+
+            double quantile = new ChiSquaredDistribution(d).inverseCumulativeProbability(1.0 - level);
+            return Double.isFinite(quantile) ? Math.min(quantile, threshold * d) : threshold * d;
+        });
     }
 
     /**
@@ -266,7 +333,8 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
     @Override
     public String toString() {
         NumberFormat nf = new DecimalFormat("0.00");
-        return "Degenerate Gaussian Score Penalty " + nf.format(this.bic.getPenaltyDiscount());
+        return "Degenerate Gaussian Score Penalty " + nf.format(this.penaltyDiscount)
+               + (this.penaltyPerEdge ? " per edge" : "");
     }
 
     /**
@@ -275,7 +343,7 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
      * @return The penalty discount.
      */
     public double getPenaltyDiscount() {
-        return this.bic.getPenaltyDiscount();
+        return this.penaltyDiscount;
     }
 
     /**
@@ -284,7 +352,33 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
      * @param penaltyDiscount The penalty discount.
      */
     public void setPenaltyDiscount(double penaltyDiscount) {
-        this.bic.setPenaltyDiscount(penaltyDiscount);
+        this.penaltyDiscount = penaltyDiscount;
+        applyPenalty();
+    }
+
+    /**
+     * Reports whether the penalty is charged per edge; see the class comment.
+     *
+     * @return True if the penalty is charged per edge, false if per parameter (BIC, the default).
+     */
+    public boolean isPenaltyPerEdge() {
+        return this.penaltyPerEdge;
+    }
+
+    /**
+     * Sets whether the penalty is charged per edge, at one level of evidence for every edge, instead of per
+     * parameter; see the class comment. Default false, which is BIC as published.
+     *
+     * @param penaltyPerEdge True for the per-edge penalty.
+     */
+    public void setPenaltyPerEdge(boolean penaltyPerEdge) {
+        this.penaltyPerEdge = penaltyPerEdge;
+        applyPenalty();
+    }
+
+    private void applyPenalty() {
+        this.bic.setPenaltyDiscount(this.penaltyPerEdge ? 0.0 : this.penaltyDiscount);
+        this.edgePenalties.clear();
     }
 
     @Override
@@ -299,6 +393,7 @@ public class DegenerateGaussianScore implements Score, EffectiveSampleSizeSettab
             throw new IllegalStateException("bic is null");
         }
         this.bic.setEffectiveSampleSize(this.nEff);
+        this.edgePenalties.clear();
     }
 
     /**

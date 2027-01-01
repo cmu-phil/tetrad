@@ -68,7 +68,7 @@ public class NumCommonMeasuredAncestorBidirected implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#X<->Y,X<~~MnotL~~>Y";
+        return "Bidir-MeasuredAncestorOnly-N";
     }
 
     /**
@@ -76,7 +76,8 @@ public class NumCommonMeasuredAncestorBidirected implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "# X<->Y where X<~~M~~>Y in true but not X<~~L~~>Y";
+        return "Number of bidirected edges X<->Y in the estimated PAG where X and Y have a common ancestor in the "
+               + "true DAG but no latent one (0 for a correct PAG)";
     }
 
     /**

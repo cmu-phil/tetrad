@@ -20,6 +20,7 @@
 
 package edu.cmu.tetradapp.editor;
 
+import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetradapp.util.DoubleTextField;
 import edu.cmu.tetradapp.util.IntTextField;
 
@@ -41,13 +42,33 @@ class RandomDagScaleFreeEditor extends JPanel {
 
     private final DoubleTextField scaleFreeGammaField;
 
+    private static final String GAMMA_NOTE = "Note: Gamma = 1 - Alpha - Beta; Alpha, Beta, Gamma > 0";
+    private static final String GAMMA_WARNING = "Alpha + Beta must be less than 1, so that Gamma > 0";
+
     /**
-     * Constructs a dialog to edit the given workbench randomization parameters. //     * @param preferredNumNodes an
-     * integer which, if greater than 1, will revise the number of nodes, //     * number of edges,a nd number of latent
-     * nodes. Useful if the interface suggests a number of nodes //     * that overrides the number of nodes set in the
-     * preferences.
+     * The line under Gamma. It turns into a warning, in red, while alpha and beta leave nothing for gamma.
      */
-    public RandomDagScaleFreeEditor() {
+    private final JLabel gammaNote = new JLabel(GAMMA_NOTE);
+
+    /**
+     * The parameters being edited: the ones the random graph is made from.
+     */
+    private final Parameters parameters;
+
+    /**
+     * Constructs a panel to edit the scale-free settings of the given random graph parameters. The settings are
+     * kept in those parameters, where the graph maker reads them; they used to be kept in the machine's preferences,
+     * where it did not look, so that nothing set here had any effect. The numbers of measured and latent nodes are
+     * the ones the DAG tab edits.
+     *
+     * @param parameters the parameters the random graph is made from.
+     */
+    public RandomDagScaleFreeEditor(Parameters parameters) {
+        if (parameters == null) {
+            throw new NullPointerException("The parameters are null.");
+        }
+
+        this.parameters = parameters;
         this.numNodesField = new IntTextField(getNumMeasuredNodes(), 4);
         this.numLatentsField = new IntTextField(getNumLatents(), 4);
 
@@ -88,13 +109,24 @@ class RandomDagScaleFreeEditor extends JPanel {
             return value;
         });
 
+        // Alpha and beta must each be above 0 and below 1; a value outside that is not taken, as the graph maker
+        // would refuse it. Their sum must be below 1 too, but that is not enforced field by field, since getting from
+        // one valid pair to another can pass through a pair that is not: the note under Gamma says so in red instead.
         scaleFreeAlphaField.setFilter((value, oldValue) -> {
+            if (!(value > 0 && value < 1)) {
+                return oldValue;
+            }
+
             RandomDagScaleFreeEditor.this.setScaleFreeAlpha(value);
             RandomDagScaleFreeEditor.this.setGamma();
             return value;
         });
 
         scaleFreeBetaField.setFilter((value, oldValue) -> {
+            if (!(value > 0 && value < 1)) {
+                return oldValue;
+            }
+
             RandomDagScaleFreeEditor.this.setScaleFreeBeta(value);
             RandomDagScaleFreeEditor.this.setGamma();
             return value;
@@ -103,12 +135,21 @@ class RandomDagScaleFreeEditor extends JPanel {
         scaleFreeGammaField.setEnabled(false);
         this.setGamma();
 
+        // A delta may be 0 but not less; a value the graph maker would refuse is not taken.
         scaleFreeDeltaInField.setFilter((value, oldValue) -> {
+            if (!(value >= 0)) {
+                return oldValue;
+            }
+
             RandomDagScaleFreeEditor.this.setScaleFreeDeltaIn(value);
             return value;
         });
 
         scaleFreeDeltaOutField.setFilter((value, oldValue) -> {
+            if (!(value >= 0)) {
+                return oldValue;
+            }
+
             setScaleFreeDeltaOut(value);
             return value;
         });
@@ -155,7 +196,7 @@ class RandomDagScaleFreeEditor extends JPanel {
         b1.add(b15a);
 
         Box b15b = Box.createHorizontalBox();
-        b15b.add(new JLabel("Note: Gamma = 1 - Alpha - Beta; Alpha, Beta, Gamma > 0"));
+        b15b.add(this.gammaNote);
         b1.add(b15b);
 
         Box b13 = Box.createHorizontalBox();
@@ -179,8 +220,27 @@ class RandomDagScaleFreeEditor extends JPanel {
         add(d, BorderLayout.CENTER);
     }
 
+    /**
+     * Shows the numbers of measured and latent nodes as they now stand in the parameters. The DAG tab and the Scale
+     * Free tab edit the same two numbers, so each is brought up to date when it is shown.
+     */
+    public void refreshNodeCounts() {
+        this.numNodesField.setValue(getNumMeasuredNodes());
+        this.numLatentsField.setValue(getNumLatents());
+    }
+
     private void setGamma() {
-        this.scaleFreeGammaField.setValue(getScaleFreeGamma());
+        double gamma = getScaleFreeGamma();
+        this.scaleFreeGammaField.setValue(gamma);
+
+        // The graph maker refuses a gamma of 0 or less. Say so here, where it can be put right.
+        if (gamma > 0) {
+            this.gammaNote.setText(GAMMA_NOTE);
+            this.gammaNote.setForeground(UIManager.getColor("Label.foreground"));
+        } else {
+            this.gammaNote.setText(GAMMA_WARNING);
+            this.gammaNote.setForeground(Color.RED);
+        }
     }
 
     /**
@@ -193,7 +253,7 @@ class RandomDagScaleFreeEditor extends JPanel {
     }
 
     private int getNumMeasuredNodes() {
-        return Preferences.userRoot().getInt("newGraphNumMeasuredNodes", 5);
+        return this.parameters.getInt("newGraphNumMeasuredNodes", 5);
     }
 
     private void setNumMeasuredNodes(int numMeasuredNodes) {
@@ -201,7 +261,7 @@ class RandomDagScaleFreeEditor extends JPanel {
             throw new IllegalArgumentException("Number of nodes Must be greater than or equal to 2.");
         }
 
-        Preferences.userRoot().putInt("newGraphNumMeasuredNodes", numMeasuredNodes);
+        this.parameters.set("newGraphNumMeasuredNodes", numMeasuredNodes);
     }
 
     /**
@@ -210,7 +270,7 @@ class RandomDagScaleFreeEditor extends JPanel {
      * @return a int
      */
     public int getNumLatents() {
-        return Preferences.userRoot().getInt("newGraphNumLatents", 0);
+        return this.parameters.getInt("newGraphNumLatents", 0);
     }
 
     private void setNumLatents(int numLatentNodes) {
@@ -220,7 +280,7 @@ class RandomDagScaleFreeEditor extends JPanel {
                     numLatentNodes);
         }
 
-        Preferences.userRoot().putInt("newGraphNumLatents", numLatentNodes);
+        this.parameters.set("newGraphNumLatents", numLatentNodes);
     }
 
     /**
@@ -238,11 +298,11 @@ class RandomDagScaleFreeEditor extends JPanel {
      * @return a double
      */
     public double getScaleFreeAlpha() {
-        return Preferences.userRoot().getDouble("scaleFreeAlpha", 0.2);
+        return this.parameters.getDouble("scaleFreeAlpha");
     }
 
     private void setScaleFreeAlpha(double scaleFreeAlpha) {
-        Preferences.userRoot().putDouble("scaleFreeAlpha", scaleFreeAlpha);
+        this.parameters.set("scaleFreeAlpha", scaleFreeAlpha);
     }
 
     /**
@@ -251,11 +311,11 @@ class RandomDagScaleFreeEditor extends JPanel {
      * @return a double
      */
     public double getScaleFreeBeta() {
-        return Preferences.userRoot().getDouble("scaleFreeBeta", 0.6);
+        return this.parameters.getDouble("scaleFreeBeta");
     }
 
     private void setScaleFreeBeta(double scaleFreeBeta) {
-        Preferences.userRoot().putDouble("scaleFreeBeta", scaleFreeBeta);
+        this.parameters.set("scaleFreeBeta", scaleFreeBeta);
     }
 
     private double getScaleFreeGamma() {
@@ -268,11 +328,11 @@ class RandomDagScaleFreeEditor extends JPanel {
      * @return a double
      */
     public double getScaleFreeDeltaIn() {
-        return Preferences.userRoot().getDouble("scaleFreeDeltaIn", 0.2);
+        return this.parameters.getDouble("scaleFreeDeltaIn");
     }
 
     private void setScaleFreeDeltaIn(double scaleFreeDeltaIn) {
-        Preferences.userRoot().putDouble("scaleFreeDeltaIn", scaleFreeDeltaIn);
+        this.parameters.set("scaleFreeDeltaIn", scaleFreeDeltaIn);
     }
 
     /**
@@ -281,11 +341,11 @@ class RandomDagScaleFreeEditor extends JPanel {
      * @return a double
      */
     public double getScaleFreeDeltaOut() {
-        return Preferences.userRoot().getDouble("scaleFreeDeltaOut", 0.2);
+        return this.parameters.getDouble("scaleFreeDeltaOut");
     }
 
     private void setScaleFreeDeltaOut(double scaleFreeDeltaOut) {
-        Preferences.userRoot().putDouble("scaleFreeDeltaOut", scaleFreeDeltaOut);
+        this.parameters.set("scaleFreeDeltaOut", scaleFreeDeltaOut);
     }
 }
 

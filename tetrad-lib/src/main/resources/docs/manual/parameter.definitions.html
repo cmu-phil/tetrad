@@ -6,6 +6,16 @@ Source:
         the value type must be one of the following: Integer, Long, Double, String,
         Boolean.</p>
 
+    === a ===
+    <h3 class="parameter_description" id="a">a</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="a_short_desc">Log transform: the constant a in ln(a + x)</span></li>
+        <li>Long Description: <span id="a_long_desc">Used by the Log Transform data box. Each value x is replaced by ln(a + x), or by the log to the chosen base. When unlogging, the box applies exp(x) - a instead.</span></li>
+        <li>Default Value: <span id="a_default_value">10.0</span></li>
+        <li>Lower Bound: <span id="a_lower_bound">-1.7976931348623157E308</span></li>
+        <li>Upper Bound: <span id="a_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="a_value_type">Double</span></li>
+    </ul>
     === acceptanceProportion ===
     <h3 class="parameter_description" id="acceptanceProportion">acceptanceProportion</h3>
     <ul class="parameter_description_list">
@@ -78,6 +88,174 @@ Source:
         <li>Upper Bound: <span id="adjustOrientations_upper_bound"></span></li>
         <li>Value Type:
             <span id="adjustOrientations_value_type">Boolean</span></li>
+    </ul>
+
+    === algcomparisonGraphType ===
+    <h3 class="parameter_description" id="algcomparisonGraphType">algcomparisonGraphType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonGraphType_short_desc">Grid search: the graph each result is compared to</span></li>
+        <li>Long Description: <span id="algcomparisonGraphType_long_desc">Used by the Grid Search box. One of DAG, CPDAG or PAG: results are compared to the true DAG, to the CPDAG of the true DAG, or to the PAG of the true DAG.</span></li>
+        <li>Default Value: <span id="algcomparisonGraphType_default_value">DAG</span></li>
+        <li>Lower Bound: <span id="algcomparisonGraphType_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonGraphType_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonGraphType_value_type">String</span></li>
+    </ul>
+    === algcomparisonSaveCPDAGs ===
+    <h3 class="parameter_description" id="algcomparisonSaveCPDAGs">algcomparisonSaveCPDAGs</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSaveCPDAGs_short_desc">Grid search: save the CPDAGs of the true graphs</span></li>
+        <li>Long Description: <span id="algcomparisonSaveCPDAGs_long_desc">Used by the Grid Search box. Yes if the CPDAG of each true graph should be saved with the results.</span></li>
+        <li>Default Value: <span id="algcomparisonSaveCPDAGs_default_value">false</span></li>
+        <li>Lower Bound: <span id="algcomparisonSaveCPDAGs_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSaveCPDAGs_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSaveCPDAGs_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonSaveData ===
+    <h3 class="parameter_description" id="algcomparisonSaveData">algcomparisonSaveData</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSaveData_short_desc">Grid search: save the data sets</span></li>
+        <li>Long Description: <span id="algcomparisonSaveData_long_desc">Used by the Grid Search box. Yes if the data sets searched should be saved with the results.</span></li>
+        <li>Default Value: <span id="algcomparisonSaveData_default_value">true</span></li>
+        <li>Lower Bound: <span id="algcomparisonSaveData_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSaveData_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSaveData_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonSaveGraphs ===
+    <h3 class="parameter_description" id="algcomparisonSaveGraphs">algcomparisonSaveGraphs</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSaveGraphs_short_desc">Grid search: save the graphs</span></li>
+        <li>Long Description: <span id="algcomparisonSaveGraphs_long_desc">Used by the Grid Search box. Yes if the true graphs should be saved with the results.</span></li>
+        <li>Default Value: <span id="algcomparisonSaveGraphs_default_value">true</span></li>
+        <li>Lower Bound: <span id="algcomparisonSaveGraphs_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSaveGraphs_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSaveGraphs_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonSavePAGs ===
+    <h3 class="parameter_description" id="algcomparisonSavePAGs">algcomparisonSavePAGs</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSavePAGs_short_desc">Grid search: save the PAGs of the true graphs</span></li>
+        <li>Long Description: <span id="algcomparisonSavePAGs_long_desc">Used by the Grid Search box. Yes if the PAG of each true graph should be saved with the results.</span></li>
+        <li>Default Value: <span id="algcomparisonSavePAGs_default_value">false</span></li>
+        <li>Lower Bound: <span id="algcomparisonSavePAGs_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSavePAGs_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSavePAGs_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonSetAlgorithmKnowledge ===
+    <h3 class="parameter_description" id="algcomparisonSetAlgorithmKnowledge">algcomparisonSetAlgorithmKnowledge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSetAlgorithmKnowledge_short_desc">Grid search: give knowledge to the algorithms that take it</span></li>
+        <li>Long Description: <span id="algcomparisonSetAlgorithmKnowledge_long_desc">Used by the Grid Search box. Yes if the knowledge given to the box should be set on each algorithm that accepts knowledge.</span></li>
+        <li>Default Value: <span id="algcomparisonSetAlgorithmKnowledge_default_value">true</span></li>
+        <li>Lower Bound: <span id="algcomparisonSetAlgorithmKnowledge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSetAlgorithmKnowledge_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSetAlgorithmKnowledge_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonShowUtilities ===
+    <h3 class="parameter_description" id="algcomparisonShowUtilities">algcomparisonShowUtilities</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonShowUtilities_short_desc">Grid search: show the utility column</span></li>
+        <li>Long Description: <span id="algcomparisonShowUtilities_long_desc">Used by the Grid Search box. Yes if the table of results should show the utility of each row.</span></li>
+        <li>Default Value: <span id="algcomparisonShowUtilities_default_value">false</span></li>
+        <li>Lower Bound: <span id="algcomparisonShowUtilities_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonShowUtilities_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonShowUtilities_value_type">Boolean</span></li>
+    </ul>
+    === algcomparisonSortByUtility ===
+    <h3 class="parameter_description" id="algcomparisonSortByUtility">algcomparisonSortByUtility</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algcomparisonSortByUtility_short_desc">Grid search: sort the results by utility</span></li>
+        <li>Long Description: <span id="algcomparisonSortByUtility_long_desc">Used by the Grid Search box. Yes if the rows of the table of results should be sorted by utility, best first.</span></li>
+        <li>Default Value: <span id="algcomparisonSortByUtility_default_value">true</span></li>
+        <li>Lower Bound: <span id="algcomparisonSortByUtility_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algcomparisonSortByUtility_upper_bound"></span></li>
+        <li>Value Type: <span id="algcomparisonSortByUtility_value_type">Boolean</span></li>
+    </ul>
+    === algebraicErrors ===
+    <h3 class="parameter_description" id="algebraicErrors">algebraicErrors</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicErrors_short_desc">Error distributions to choose from, separated by semicolons, e.g. Exp(1); Laplace(0, 1); U(-1, 1)</span></li>
+        <li>Long Description: <span id="algebraicErrors_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each variable draws one distribution at random from this list and keeps it; its errors are then centered and scaled to variance 1, so the scale written in the expression does not matter, only the shape. Any distribution the expression language knows may be listed (for example Exp, Laplace, Gumbel, U, Beta, Gamma, StudentT, N, mixture). Distributions must have finite variance. Entries are separated by semicolons; commas outside parentheses also separate entries.</span></li>
+        <li>Default Value: <span id="algebraicErrors_default_value">Exp(1); Laplace(0, 1); Gumbel(0, 1); U(-1, 1); StudentT(5)</span></li>
+        <li>Lower Bound: <span id="algebraicErrors_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algebraicErrors_upper_bound"></span></li>
+        <li>Value Type: <span id="algebraicErrors_value_type">String</span></li>
+    </ul>
+
+    === algebraicFunctions ===
+    <h3 class="parameter_description" id="algebraicFunctions">algebraicFunctions</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicFunctions_short_desc">Functions of x to build equations from, separated by semicolons, e.g. x; tanh(x); x^2</span></li>
+        <li>Long Description: <span id="algebraicFunctions_long_desc">Used by the Algebraic Nonlinear SEM simulation. For each edge from a parent to a child, one function is drawn at random from this list and applied to the parent, which has mean 0 and variance 1. The child's signal is a weighted sum of these terms, each standardized, plus any product terms (see algebraicInteractionProb). Functions must mention only x and must be finite for every real x; for example use log(1 + x^2), not log(x). Even functions such as x^2 or exp(-x^2) leave a child uncorrelated with a symmetric parent, so correlation-based tests will not see those edges. Entries are separated by semicolons; commas outside parentheses also separate entries.</span></li>
+        <li>Default Value: <span id="algebraicFunctions_default_value">x; tanh(x); sin(2 * x); x^2; x^3; exp(-x^2)</span></li>
+        <li>Lower Bound: <span id="algebraicFunctions_lower_bound"></span></li>
+        <li>Upper Bound: <span id="algebraicFunctions_upper_bound"></span></li>
+        <li>Value Type: <span id="algebraicFunctions_value_type">String</span></li>
+    </ul>
+
+    === algebraicInputClip ===
+    <h3 class="parameter_description" id="algebraicInputClip">algebraicInputClip</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicInputClip_short_desc">Clip parents to plus or minus this many standard deviations before applying a function (0 = no clipping)</span></li>
+        <li>Long Description: <span id="algebraicInputClip_long_desc">Used by the Algebraic Nonlinear SEM simulation. Before a function is applied to a parent, the parent, which has mean 0 and variance 1, is clipped to the interval from minus this value to this value. Every term is then bounded, so no variable has heavier tails than its own error distribution. Without clipping, functions that grow fast, such as x^3 or exp(x), compound heavy tails down a chain of edges until a few extreme rows decide every correlation, and the variances of the simulated variables drift far from 1. With 3, clipping touches well under 1 percent of rows for most error distributions. Set to 0 to apply the functions exactly as written.</span></li>
+        <li>Default Value: <span id="algebraicInputClip_default_value">3.0</span></li>
+        <li>Lower Bound: <span id="algebraicInputClip_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicInputClip_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicInputClip_value_type">Double</span></li>
+    </ul>
+
+    === algebraicInteractionProb ===
+    <h3 class="parameter_description" id="algebraicInteractionProb">algebraicInteractionProb</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicInteractionProb_short_desc">Probability of a product term for each pair of parents</span></li>
+        <li>Long Description: <span id="algebraicInteractionProb_long_desc">Used by the Algebraic Nonlinear SEM simulation. For each pair of parents of a variable, with this probability a term f(P1) * g(P2) is added to the equation, with f and g drawn from the function list. With 0 the model is additive in the parents, as in additive noise models.</span></li>
+        <li>Default Value: <span id="algebraicInteractionProb_default_value">0.0</span></li>
+        <li>Lower Bound: <span id="algebraicInteractionProb_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicInteractionProb_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicInteractionProb_value_type">Double</span></li>
+    </ul>
+
+    === algebraicNoiseFractionHigh ===
+    <h3 class="parameter_description" id="algebraicNoiseFractionHigh">algebraicNoiseFractionHigh</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicNoiseFractionHigh_short_desc">Largest share of a variable's variance that is noise</span></li>
+        <li>Long Description: <span id="algebraicNoiseFractionHigh_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each non-root variable's noise share r is drawn uniformly between algebraicNoiseFractionLow and this value. Root variables are all noise.</span></li>
+        <li>Default Value: <span id="algebraicNoiseFractionHigh_default_value">0.7</span></li>
+        <li>Lower Bound: <span id="algebraicNoiseFractionHigh_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicNoiseFractionHigh_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicNoiseFractionHigh_value_type">Double</span></li>
+    </ul>
+
+    === algebraicNoiseFractionLow ===
+    <h3 class="parameter_description" id="algebraicNoiseFractionLow">algebraicNoiseFractionLow</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicNoiseFractionLow_short_desc">Smallest share of a variable's variance that is noise; guards against determinism</span></li>
+        <li>Long Description: <span id="algebraicNoiseFractionLow_long_desc">Used by the Algebraic Nonlinear SEM simulation. Every variable is scaled to variance 1, and a share r of that variance is its own noise, with r drawn uniformly between this value and algebraicNoiseFractionHigh. So the R-squared of any variable on its parents is at most 1 minus this value, and the squared correlation of any two variables is at most 1 minus this value. With 0.3, no variable is more than 70 percent explained by its parents, and no correlation exceeds about 0.84 in absolute value. Setting this to 0 removes the guard and allows variables that are exact functions of their parents.</span></li>
+        <li>Default Value: <span id="algebraicNoiseFractionLow_default_value">0.3</span></li>
+        <li>Lower Bound: <span id="algebraicNoiseFractionLow_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicNoiseFractionLow_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="algebraicNoiseFractionLow_value_type">Double</span></li>
+    </ul>
+
+    === algebraicWeightHigh ===
+    <h3 class="parameter_description" id="algebraicWeightHigh">algebraicWeightHigh</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicWeightHigh_short_desc">Largest magnitude of a term weight</span></li>
+        <li>Long Description: <span id="algebraicWeightHigh_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each term of an equation gets a weight drawn uniformly between algebraicWeightLow and this value, with a random sign. Since the signal is rescaled afterward, only the ratio of the two bounds matters: it sets how weak the weakest parent's contribution can be next to the strongest.</span></li>
+        <li>Default Value: <span id="algebraicWeightHigh_default_value">1.5</span></li>
+        <li>Lower Bound: <span id="algebraicWeightHigh_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicWeightHigh_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicWeightHigh_value_type">Double</span></li>
+    </ul>
+
+    === algebraicWeightLow ===
+    <h3 class="parameter_description" id="algebraicWeightLow">algebraicWeightLow</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="algebraicWeightLow_short_desc">Smallest magnitude of a term weight</span></li>
+        <li>Long Description: <span id="algebraicWeightLow_long_desc">Used by the Algebraic Nonlinear SEM simulation. Each term of an equation gets a weight drawn uniformly between this value and algebraicWeightHigh, with a random sign. Keeping this away from 0 avoids edges too weak to detect.</span></li>
+        <li>Default Value: <span id="algebraicWeightLow_default_value">0.5</span></li>
+        <li>Lower Bound: <span id="algebraicWeightLow_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="algebraicWeightLow_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="algebraicWeightLow_value_type">Double</span></li>
     </ul>
 
     === allowBidirected ===
@@ -277,8 +455,7 @@ Source:
                 Ensure that functions are invertible
             </span></li>
         <li>Long Description: <span id="amEnsureInvertibility_long_desc">
-                         id="amEnsureInvertibility_short_desc"&gt;
-                Ensure that functions are invertible
+                         Ensure that functions are invertible
                 </span></li>
         <li>Default
             Value: <span id="amEnsureInvertibility_default_value">false</span></li>
@@ -495,6 +672,16 @@ Source:
             <span id="avgDegree_value_type">Double</span></li>
     </ul>
 
+    === base ===
+    <h3 class="parameter_description" id="base">base</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="base_short_desc">Log transform: base of the logarithm (0 = natural log)</span></li>
+        <li>Long Description: <span id="base_long_desc">Used by the Log Transform data box. The base of the logarithm. A value of 0 means the natural log, base e.</span></li>
+        <li>Default Value: <span id="base_default_value">0</span></li>
+        <li>Lower Bound: <span id="base_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="base_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="base_value_type">Integer</span></li>
+    </ul>
     === basisRankTransform ===
     <h3 class="parameter_description" id="basisRankTransform">basisRankTransform</h3>
     <ul class="parameter_description_list">
@@ -524,7 +711,6 @@ Source:
                     Variables are scaled to [-b, b] for this b (0 = standardized)
         </span></li>
         <li>Long Description: <span id="basisScale_long_desc">
-                    id="basisScale_short_desc"&gt;
                     Variables are scaled to [-b, b] for this b (0 = standardized)
                     </span></li>
         <li>Default
@@ -545,7 +731,6 @@ Source:
                     Basis type (0 = Polynomial, 1 = Legendre, 2 = Hermite, 3=Chebyshev)
         </span></li>
         <li>Long Description: <span id="basisType_long_desc">
-                    id="basisType_short_desc"&gt;
                     Basis type (0 = Polynomial, 1 = Legendre, 2 = Hermite, 3=Chebyshev)
                     </span></li>
         <li>Default
@@ -558,6 +743,26 @@ Source:
             <span id="basisType_value_type">Integer</span></li>
     </ul>
 
+    === bayesEstimatorCellPrior ===
+    <h3 class="parameter_description" id="bayesEstimatorCellPrior">bayesEstimatorCellPrior</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="bayesEstimatorCellPrior_short_desc">Bayes estimator: prior pseudocount for each cell</span></li>
+        <li>Long Description: <span id="bayesEstimatorCellPrior_long_desc">Used by the Bayes estimator boxes. The prior count added to every cell of every conditional probability table before the table is estimated from the data.</span></li>
+        <li>Default Value: <span id="bayesEstimatorCellPrior_default_value">1.0</span></li>
+        <li>Lower Bound: <span id="bayesEstimatorCellPrior_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="bayesEstimatorCellPrior_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="bayesEstimatorCellPrior_value_type">Double</span></li>
+    </ul>
+    === bayesPmInitializationMode ===
+    <h3 class="parameter_description" id="bayesPmInitializationMode">bayesPmInitializationMode</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="bayesPmInitializationMode_short_desc">Bayes parametric model: how the number of categories of each variable is set</span></li>
+        <li>Long Description: <span id="bayesPmInitializationMode_long_desc">Used by the Bayes Parametric Model box. One of trinary or range. With trinary, every variable is given three categories. With range, each variable is given a number of categories from lowerBoundNumVals to upperBoundNumVals.</span></li>
+        <li>Default Value: <span id="bayesPmInitializationMode_default_value">trinary</span></li>
+        <li>Lower Bound: <span id="bayesPmInitializationMode_lower_bound"></span></li>
+        <li>Upper Bound: <span id="bayesPmInitializationMode_upper_bound"></span></li>
+        <li>Value Type: <span id="bayesPmInitializationMode_value_type">String</span></li>
+    </ul>
     === betaHigh ===
     <h3 class="parameter_description" id="betaHigh">betaHigh</h3>
     <ul class="parameter_description_list">
@@ -1045,6 +1250,26 @@ Source:
             <span id="completeRuleSetUsed_value_type">Boolean</span></li>
     </ul>
 
+    === concatAddSourceColumn ===
+    <h3 class="parameter_description" id="concatAddSourceColumn">concatAddSourceColumn</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="concatAddSourceColumn_short_desc">Concatenate data sets: yes if a source column should be added</span></li>
+        <li>Long Description: <span id="concatAddSourceColumn_long_desc">Used by the Concatenate Data Sets box. If yes, a column is added recording which data set each row came from.</span></li>
+        <li>Default Value: <span id="concatAddSourceColumn_default_value">false</span></li>
+        <li>Lower Bound: <span id="concatAddSourceColumn_lower_bound"></span></li>
+        <li>Upper Bound: <span id="concatAddSourceColumn_upper_bound"></span></li>
+        <li>Value Type: <span id="concatAddSourceColumn_value_type">Boolean</span></li>
+    </ul>
+    === concatSourceColumnName ===
+    <h3 class="parameter_description" id="concatSourceColumnName">concatSourceColumnName</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="concatSourceColumnName_short_desc">Concatenate data sets: name of the source column</span></li>
+        <li>Long Description: <span id="concatSourceColumnName_long_desc">Used by the Concatenate Data Sets box. The name given to the added column that records which data set each row came from. It has an effect only when a source column is added.</span></li>
+        <li>Default Value: <span id="concatSourceColumnName_default_value">source</span></li>
+        <li>Lower Bound: <span id="concatSourceColumnName_lower_bound"></span></li>
+        <li>Upper Bound: <span id="concatSourceColumnName_upper_bound"></span></li>
+        <li>Value Type: <span id="concatSourceColumnName_value_type">String</span></li>
+    </ul>
     === concurrentFAS ===
     <h3 class="parameter_description" id="concurrentFAS">concurrentFAS</h3>
     <ul class="parameter_description_list">
@@ -1247,6 +1472,36 @@ Source:
             <span id="correlationThreshold_value_type">Double</span></li>
     </ul>
 
+    === covarianceEstimateCeiling ===
+    <h3 class="parameter_description" id="covarianceEstimateCeiling">covarianceEstimateCeiling</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="covarianceEstimateCeiling_short_desc">Covariance estimate: the ceiling for the censored method</span></li>
+        <li>Long Description: <span id="covarianceEstimateCeiling_long_desc">Used by the Covariance Estimate data box, for the CENSORED method only. Every cell at this value is treated as at least this value rather than exactly this value. The ceiling applies to every column; columns that never reach it are unaffected.</span></li>
+        <li>Default Value: <span id="covarianceEstimateCeiling_default_value">100.0</span></li>
+        <li>Lower Bound: <span id="covarianceEstimateCeiling_lower_bound">-1.7976931348623157E308</span></li>
+        <li>Upper Bound: <span id="covarianceEstimateCeiling_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="covarianceEstimateCeiling_value_type">Double</span></li>
+    </ul>
+    === covarianceEstimateEssMode ===
+    <h3 class="parameter_description" id="covarianceEstimateEssMode">covarianceEstimateEssMode</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="covarianceEstimateEssMode_short_desc">Covariance estimate: the sample size the matrix carries</span></li>
+        <li>Long Description: <span id="covarianceEstimateEssMode_long_desc">Used by the Covariance Estimate data box. One of meanPairwise, minPairwise or fullN. meanPairwise is the mean, over pairs of variables, of the number of rows complete on both. minPairwise is the smallest such count, which is conservative. fullN is the row count, which overstates the evidence when values are missing.</span></li>
+        <li>Default Value: <span id="covarianceEstimateEssMode_default_value">meanPairwise</span></li>
+        <li>Lower Bound: <span id="covarianceEstimateEssMode_lower_bound"></span></li>
+        <li>Upper Bound: <span id="covarianceEstimateEssMode_upper_bound"></span></li>
+        <li>Value Type: <span id="covarianceEstimateEssMode_value_type">String</span></li>
+    </ul>
+    === covarianceEstimateMethod ===
+    <h3 class="parameter_description" id="covarianceEstimateMethod">covarianceEstimateMethod</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="covarianceEstimateMethod_short_desc">Covariance estimate: the estimation method</span></li>
+        <li>Long Description: <span id="covarianceEstimateMethod_long_desc">Used by the Covariance Estimate data box. One of EM, PAIRWISE or CENSORED. EM gives one covariance matrix from every row, assuming values are missing at random. PAIRWISE estimates each entry from the rows complete on its own pair, and the result need not be positive semidefinite. CENSORED is EM with every cell at the ceiling treated as at least the ceiling.</span></li>
+        <li>Default Value: <span id="covarianceEstimateMethod_default_value">EM</span></li>
+        <li>Lower Bound: <span id="covarianceEstimateMethod_lower_bound"></span></li>
+        <li>Upper Bound: <span id="covarianceEstimateMethod_upper_bound"></span></li>
+        <li>Value Type: <span id="covarianceEstimateMethod_value_type">String</span></li>
+    </ul>
     === covHigh ===
     <h3 class="parameter_description" id="covHigh">covHigh</h3>
     <ul class="parameter_description_list">
@@ -1255,7 +1510,7 @@ Source:
         <li>Long Description: <span id="covHigh_long_desc">
         The parameter c2 for range +/-U(c1, c2) for covariance values, c1 &gt;=
         0.0</span></li>
-        <li>Default Value: <span id="covHigh_default_value">0.0</span></li>
+        <li>Default Value: <span id="covHigh_default_value">0.2</span></li>
         <li>Lower Bound: <span id="covHigh_lower_bound">0.0</span></li>
         <li>Upper Bound: <span id="covHigh_upper_bound">1.7976931348623157E308</span></li>
         <li>Value
@@ -1270,7 +1525,7 @@ Source:
         <li>Long Description: <span id="covLow_long_desc">
         The parameter c1 for range +/-U(c1, c2) for covariance values, c2 &gt;=
         c1</span></li>
-        <li>Default Value: <span id="covLow_default_value">0.0</span></li>
+        <li>Default Value: <span id="covLow_default_value">0.1</span></li>
         <li>Lower Bound: <span id="covLow_lower_bound">0.0</span></li>
         <li>Upper Bound: <span id="covLow_upper_bound">1.7976931348623157E308</span></li>
         <li>Value
@@ -1532,6 +1787,16 @@ Source:
         <li>Value Type: <span id="daoSfOut_value_type">Boolean</span></li>
     </ul>
 
+    === dataShuffled ===
+    <h3 class="parameter_description" id="dataShuffled">dataShuffled</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="dataShuffled_short_desc">Split cases: yes if rows should be shuffled before splitting</span></li>
+        <li>Long Description: <span id="dataShuffled_long_desc">Used by the Split Cases data box. If yes, the rows are put in shuffled order before the data are split into subsets. If no, the original row order is used.</span></li>
+        <li>Default Value: <span id="dataShuffled_default_value">true</span></li>
+        <li>Lower Bound: <span id="dataShuffled_lower_bound"></span></li>
+        <li>Upper Bound: <span id="dataShuffled_upper_bound"></span></li>
+        <li>Value Type: <span id="dataShuffled_value_type">Boolean</span></li>
+    </ul>
     === dataType ===
     <h3 class="parameter_description" id="dataType">dataType</h3>
     <ul class="parameter_description_list">
@@ -1917,14 +2182,8 @@ Source:
     === doOneEquationOnly ===
     <h3 class="parameter_description" id="doOneEquationOnly">doOneEquationOnly</h3>
     <ul class="parameter_description_list">
-        <li>Short Description: <span id="doOneEquationOnly_short_desc">
-                    True if only one equation should be used when expanding the basis
-                    </span>
-        </li>
-        <li>Long Description: <span id="doOneEquationOnly_long_desc">
-                    True if only one equation should be used when expanding the basis
-                    </span>
-        </li>
+        <li>Short Description: <span id="doOneEquationOnly_short_desc">Yes if only the raw variable, and not its higher-order basis terms, should be used as a response</span></li>
+        <li>Long Description: <span id="doOneEquationOnly_long_desc">Used by BF-BIC and BF-LRT. As published, both treat every basis column of a variable as a response to be explained, the higher-order columns included. That needs the mean of each higher-order column, given the other variables, to be a sum of functions of them one at a time, and in general it is not: if X is a sum of two parents plus noise, the square of X contains the product of the two parents. The score then adds edges between variables that share two or more parents, and the test rejects true independencies, even for linear, Gaussian data. With this option only the raw variable is a response; the basis is used on the predictor side only. For the score, each variable is regressed on the basis columns of its parents. For the test, the residual cross-moments tested are those in which at least one side is a raw variable, with a variance estimate that allows for heteroskedastic residuals; under a missing-data policy that estimates a covariance matrix, a variance estimate that does not is used. The indicator columns of a discrete variable all count as raw. What is given up is power against dependence that changes only the spread, and not the mean, of one variable given the other. This is not part of the published score and test.</span></li>
         <li>Default Value: <span id="doOneEquationOnly_default_value">false</span></li>
         <li>Lower
             Bound: <span id="doOneEquationOnly_lower_bound"></span></li>
@@ -1974,7 +2233,14 @@ Source:
                     The effective sample size, or -1 if the true sample size is to be used.
                     </span></li>
         <li>Long Description: <span id="effectiveSampleSize_long_desc">
-                    The effective sample size, or -1 is the true sample size is to be used.
+                    The effective sample size, or -1 if the true sample size is to be used. Rows that are not
+                    independent (repeated respondents, retakes, clustered sampling) carry less information than
+                    their count, and the design-effect-corrected count is the number to give here. For RLCD and
+                    LCD-NOD this sample size also calibrates every rank test and the stage-1 score, and a value below
+                    the row count acts as a tolerance for approximate rank deficiency on a large sample; in stratified
+                    mode each domain's sample size is scaled in proportion. It is refused above the actual sample
+                    size, and with a missing-data policy, ceiling censoring or pooled imputations, which set sample
+                    sizes of their own.
         </span></li>
         <li>Default Value: <span id="effectiveSampleSize_default_value">-1</span></li>
         <li>Lower Bound: <span id="effectiveSampleSize_lower_bound">-1</span></li>
@@ -2433,14 +2699,27 @@ Source:
     <h3 class="parameter_description" id="fcitCorrectness">fcitCorrectness</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="fcitCorrectness_short_desc">
-                    Warrant for the result: 1 = Guarantee I-map, 2 = Score step, 3 = Saturating step
+                    Warrant for the result: 1 = Guarantee I-map, 2 = Score step (strict increase), 3 = Neither
         </span></li>
-        <li>Long Description: <span id="fcitCorrectness_long_desc">The warrant the search relies on for the final graph, a three-way choice shared by FCIT, FCIT-ZM, and the *-FCI family (BFCI, GFCI, SP-FCI, GRaSP-FCI). 1 = Guarantee I-map: every candidate the legality gate accepts must additionally be an I-map of the independence test, that is, every nonadjacent pair of its implied MAG must have a test-confirmed separator at imapAlpha; the saturating step is off. 2 = Score step: every accepted candidate's Zhang MAG is scored by RICF BIC against the committed state's; the saturating step is off, and a SEM BIC score built on a covariance matrix with zero structure prior is required, so this option is available only for continuous data. The acceptance rule, shared by all of them since November 2026 and following the BFCI-Bryan score step, requires a strict improvement for each removal; the *-FCI family alone accepts a tie when re-selecting a separating set for an already nonadjacent pair, where no edge is removed. 3 = Saturating step: no extra per-commit gate; when no single removal commits, all pairs with test-confirmed separating sets are removed jointly, which is the step the oracle correctness argument needs. The saturating step is not a separate switch: it runs exactly when neither gate is on. Option 1 is the default; its no-stall property rests on a conjecture, while option 3 is the configuration proved correct in the oracle under the GFCI assumptions.</span></li>
+        <li>Long Description: <span id="fcitCorrectness_long_desc">The warrant the search relies on for the final graph, a three-way choice shared by FCIT, FCIT-ZM, and the *-FCI family (BFCI, GFCI, SP-FCI, GRaSP-FCI). 1 = Guarantee I-map: every candidate the legality gate accepts must additionally be an I-map of the independence test, that is, every nonadjacent pair of its implied MAG must have a test-confirmed separator at imapAlpha; the saturating step is off. 2 = Score step: every accepted candidate's Zhang MAG is scored by RICF BIC against the committed state's; the saturating step is off, and a SEM BIC score built on a covariance matrix with zero structure prior is required, so this option is available only for continuous data. The acceptance rule, shared by all of them since November 2026 and following the BFCI-Bryan score step, requires a strict improvement for each removal; the *-FCI family alone accepts a tie when re-selecting a separating set for an already nonadjacent pair, where no edge is removed. 3 = Neither: no extra per-commit gate. Whether the saturating step then runs is set by useSaturatingStep, which is consulted only under this option; options 1 and 2 never run it. With the saturating step on, which is its default, all pairs with test-confirmed separating sets are removed jointly when no single removal commits, which is the step the oracle correctness argument needs. With it off the search stops when no single removal commits and has no correctness warrant; that setting is for measuring how often the search is wrong without the step. Option 1 is the default; its no-stall property rests on a conjecture, while option 3 with the saturating step on is the configuration proved correct in the oracle under the GFCI assumptions.</span></li>
         <li>Default Value: <span id="fcitCorrectness_default_value">1</span></li>
         <li>Lower Bound: <span id="fcitCorrectness_lower_bound">1</span></li>
         <li>Upper Bound: <span id="fcitCorrectness_upper_bound">3</span></li>
         <li>Value Type:
             <span id="fcitCorrectness_value_type">Integer</span></li>
+    </ul>
+
+    === fcitMaxMarkFlips ===
+    <h3 class="parameter_description" id="fcitMaxMarkFlips">fcitMaxMarkFlips</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="fcitMaxMarkFlips_short_desc">
+                    Speed cap: maximum mark-flip views tried per edge (16 = default, -1 = unlimited, 0 = none)
+        </span></li>
+        <li>Long Description: <span id="fcitMaxMarkFlips_long_desc">When FCIT's separator sweep on the current graph finds no separating set for an edge, it repeats the sweep on views of the graph that each distrust one arrowhead the failed sweep relied on. This parameter caps how many such views are tried per edge: 16 is the default, -1 is unlimited, and 0 tries none. Every true edge pays for every view, so lowering the cap is the strongest speed lever for larger models; in small oracle trials a cap of 4 was roughly three to four times faster. The price is that a separating set hidden behind an arrowhead that was not tried is missed, leaving an extra edge. Any value other than the default is outside the configuration that has been exhaustively checked, and with 0 the search is known to return wrong graphs at six observed variables.</span></li>
+        <li>Default Value: <span id="fcitMaxMarkFlips_default_value">16</span></li>
+        <li>Lower Bound: <span id="fcitMaxMarkFlips_lower_bound">-1</span></li>
+        <li>Upper Bound: <span id="fcitMaxMarkFlips_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="fcitMaxMarkFlips_value_type">Integer</span></li>
     </ul>
 
     === fcitSlAllowClassEscape ===
@@ -2475,6 +2754,32 @@ Source:
             Bound: <span id="fcitStartsWith_upper_bound">4</span></li>
         <li>Value
             Type: <span id="fcitStartsWith_value_type">Integer</span></li>
+    </ul>
+
+    === fcitSweepNfMaxSize ===
+    <h3 class="parameter_description" id="fcitSweepNfMaxSize">fcitSweepNfMaxSize</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="fcitSweepNfMaxSize_short_desc">
+                    Speed cap: maximum size of not-followed sets in the separator sweep (-1 = unlimited, the default)
+        </span></li>
+        <li>Long Description: <span id="fcitSweepNfMaxSize_long_desc">For each edge, FCIT's separator sweep proposes candidate separating sets by running its blocking search once for every subset of a pool of ambiguous nodes that the search is told not to pass through. With the default of -1 every subset is used, which is two to the power of the pool size per view. A cap of k uses only the subsets of size at most k. The candidate family is then smaller, so a separating set can be missed, leaving an extra edge, and any value other than -1 is outside the configuration that has been exhaustively checked. In small oracle trials this cap alone saved little time, because the large subsets it removes are the cheap ones; the mark-flip cap, fcitMaxMarkFlips, was the stronger lever.</span></li>
+        <li>Default Value: <span id="fcitSweepNfMaxSize_default_value">-1</span></li>
+        <li>Lower Bound: <span id="fcitSweepNfMaxSize_lower_bound">-1</span></li>
+        <li>Upper Bound: <span id="fcitSweepNfMaxSize_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="fcitSweepNfMaxSize_value_type">Integer</span></li>
+    </ul>
+
+    === fcitTrianglesOnly ===
+    <h3 class="parameter_description" id="fcitTrianglesOnly">fcitTrianglesOnly</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="fcitTrianglesOnly_short_desc">
+                    Yes if edges are tested for removal only when they lie in a triangle of the initial graph
+        </span></li>
+        <li>Long Description: <span id="fcitTrianglesOnly_long_desc">FCIT and BFCI start from the graph found by a score-based search and then remove edges by conditional independence testing. With this option, an edge is tested for removal only if its two nodes have a common neighbor in that initial graph; an edge in no such triangle is kept without testing. If the initial graph is a minimal I-map of a distribution faithful to a model without selection bias, every extra edge in it lies in a triangle, so under those assumptions nothing removable is skipped and the search is only faster. On data the assumptions hold approximately, and the option also keeps the tests from removing an untested edge, so the result can differ from the unrestricted search. The triangles are those of the initial graph, not of the graph as it changes. The argument does not cover background knowledge or selection bias, and the option has no effect when the search starts from the complete graph.</span></li>
+        <li>Default Value: <span id="fcitTrianglesOnly_default_value">false</span></li>
+        <li>Lower Bound: <span id="fcitTrianglesOnly_lower_bound"></span></li>
+        <li>Upper Bound: <span id="fcitTrianglesOnly_upper_bound"></span></li>
+        <li>Value Type: <span id="fcitTrianglesOnly_value_type">Boolean</span></li>
     </ul>
 
     === fDegree ===
@@ -2636,6 +2941,16 @@ Source:
             <span id="fofcAlpha_value_type">Double</span></li>
     </ul>
 
+    === fractionSampleParam ===
+    <h3 class="parameter_description" id="fractionSampleParam">fractionSampleParam</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="fractionSampleParam_short_desc">Markov check: fraction of the rows used for each test</span></li>
+        <li>Long Description: <span id="fractionSampleParam_long_desc">Used by the Markov Check box. Each independence test is run on a random subsample holding this fraction of the rows. A value of 1 uses all of the rows.</span></li>
+        <li>Default Value: <span id="fractionSampleParam_default_value">1.0</span></li>
+        <li>Lower Bound: <span id="fractionSampleParam_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="fractionSampleParam_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="fractionSampleParam_value_type">Double</span></li>
+    </ul>
     === gammaHigh ===
     <h3 class="parameter_description" id="gammaHigh">gammaHigh</h3>
     <ul class="parameter_description_list">
@@ -3388,6 +3703,136 @@ Source:
         <li>Value Type: <span id="hiddenDimensions_value_type">String</span></li>
     </ul>
 
+    === hybridcg.alpha ===
+    <h3 class="parameter_description" id="hybridcg.alpha">hybridcg.alpha</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.alpha_short_desc">Hybrid CG estimator: Dirichlet alpha</span></li>
+        <li>Long Description: <span id="hybridcg.alpha_long_desc">Used by the Hybrid CG Estimator box. The pseudocount added to each cell when the conditional probability tables of discrete children are estimated.</span></li>
+        <li>Default Value: <span id="hybridcg.alpha_default_value">1.0</span></li>
+        <li>Lower Bound: <span id="hybridcg.alpha_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="hybridcg.alpha_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="hybridcg.alpha_value_type">Double</span></li>
+    </ul>
+    === hybridcg.binPolicy ===
+    <h3 class="parameter_description" id="hybridcg.binPolicy">hybridcg.binPolicy</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.binPolicy_short_desc">Hybrid CG estimator: how continuous parents of discrete children are binned</span></li>
+        <li>Long Description: <span id="hybridcg.binPolicy_long_desc">Used by the Hybrid CG Estimator box. One of equal_frequency, equal_interval or none.</span></li>
+        <li>Default Value: <span id="hybridcg.binPolicy_default_value">equal_frequency</span></li>
+        <li>Lower Bound: <span id="hybridcg.binPolicy_lower_bound"></span></li>
+        <li>Upper Bound: <span id="hybridcg.binPolicy_upper_bound"></span></li>
+        <li>Value Type: <span id="hybridcg.binPolicy_value_type">String</span></li>
+    </ul>
+    === hybridcg.bins ===
+    <h3 class="parameter_description" id="hybridcg.bins">hybridcg.bins</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.bins_short_desc">Hybrid CG estimator: number of bins</span></li>
+        <li>Long Description: <span id="hybridcg.bins_long_desc">Used by the Hybrid CG Estimator box. The number of bins for each continuous parent of a discrete child. At least 2.</span></li>
+        <li>Default Value: <span id="hybridcg.bins_default_value">3</span></li>
+        <li>Lower Bound: <span id="hybridcg.bins_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="hybridcg.bins_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="hybridcg.bins_value_type">Integer</span></li>
+    </ul>
+    === hybridcg.defaultBins ===
+    <h3 class="parameter_description" id="hybridcg.defaultBins">hybridcg.defaultBins</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.defaultBins_short_desc">Hybrid CG estimator: fallback number of bins</span></li>
+        <li>Long Description: <span id="hybridcg.defaultBins_long_desc">Used by the Hybrid CG Estimator box. The number of bins used where cutpoints cannot be taken from the data.</span></li>
+        <li>Default Value: <span id="hybridcg.defaultBins_default_value">3</span></li>
+        <li>Lower Bound: <span id="hybridcg.defaultBins_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="hybridcg.defaultBins_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="hybridcg.defaultBins_value_type">Integer</span></li>
+    </ul>
+    === hybridcg.defaultRangeHigh ===
+    <h3 class="parameter_description" id="hybridcg.defaultRangeHigh">hybridcg.defaultRangeHigh</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.defaultRangeHigh_short_desc">Hybrid CG estimator: high end of the fallback range</span></li>
+        <li>Long Description: <span id="hybridcg.defaultRangeHigh_long_desc">Used by the Hybrid CG Estimator box. The high end of the range that fallback bins divide.</span></li>
+        <li>Default Value: <span id="hybridcg.defaultRangeHigh_default_value">1.0</span></li>
+        <li>Lower Bound: <span id="hybridcg.defaultRangeHigh_lower_bound">-Infinity</span></li>
+        <li>Upper Bound: <span id="hybridcg.defaultRangeHigh_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="hybridcg.defaultRangeHigh_value_type">Double</span></li>
+    </ul>
+    === hybridcg.defaultRangeLow ===
+    <h3 class="parameter_description" id="hybridcg.defaultRangeLow">hybridcg.defaultRangeLow</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.defaultRangeLow_short_desc">Hybrid CG estimator: low end of the fallback range</span></li>
+        <li>Long Description: <span id="hybridcg.defaultRangeLow_long_desc">Used by the Hybrid CG Estimator box. The low end of the range that fallback bins divide.</span></li>
+        <li>Default Value: <span id="hybridcg.defaultRangeLow_default_value">-1.0</span></li>
+        <li>Lower Bound: <span id="hybridcg.defaultRangeLow_lower_bound">-Infinity</span></li>
+        <li>Upper Bound: <span id="hybridcg.defaultRangeLow_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="hybridcg.defaultRangeLow_value_type">Double</span></li>
+    </ul>
+    === hybridcg.markSignificance ===
+    <h3 class="parameter_description" id="hybridcg.markSignificance">hybridcg.markSignificance</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.markSignificance_short_desc">Hybrid CG estimator: grey the entries that are not significant</span></li>
+        <li>Long Description: <span id="hybridcg.markSignificance_long_desc">Used by the Hybrid CG Estimator box. Yes if entries that are not significant at the test alpha should be shown in grey.</span></li>
+        <li>Default Value: <span id="hybridcg.markSignificance_default_value">false</span></li>
+        <li>Lower Bound: <span id="hybridcg.markSignificance_lower_bound"></span></li>
+        <li>Upper Bound: <span id="hybridcg.markSignificance_upper_bound"></span></li>
+        <li>Value Type: <span id="hybridcg.markSignificance_value_type">Boolean</span></li>
+    </ul>
+    === hybridcg.maxCategories ===
+    <h3 class="parameter_description" id="hybridcg.maxCategories">hybridcg.maxCategories</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.maxCategories_short_desc">Hybrid CG PM: greatest number of categories</span></li>
+        <li>Long Description: <span id="hybridcg.maxCategories_long_desc">Used by the Hybrid CG parametric model box. The greatest number of categories given to a discrete variable that has none from the graph.</span></li>
+        <li>Default Value: <span id="hybridcg.maxCategories_default_value">4</span></li>
+        <li>Lower Bound: <span id="hybridcg.maxCategories_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="hybridcg.maxCategories_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="hybridcg.maxCategories_value_type">Integer</span></li>
+    </ul>
+    === hybridcg.minCategories ===
+    <h3 class="parameter_description" id="hybridcg.minCategories">hybridcg.minCategories</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.minCategories_short_desc">Hybrid CG PM: least number of categories</span></li>
+        <li>Long Description: <span id="hybridcg.minCategories_long_desc">Used by the Hybrid CG parametric model box. The least number of categories given to a discrete variable that has none from the graph.</span></li>
+        <li>Default Value: <span id="hybridcg.minCategories_default_value">2</span></li>
+        <li>Lower Bound: <span id="hybridcg.minCategories_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="hybridcg.minCategories_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="hybridcg.minCategories_value_type">Integer</span></li>
+    </ul>
+    === hybridcg.percentDiscrete ===
+    <h3 class="parameter_description" id="hybridcg.percentDiscrete">hybridcg.percentDiscrete</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.percentDiscrete_short_desc">Hybrid CG PM: percent of variables to make discrete</span></li>
+        <li>Long Description: <span id="hybridcg.percentDiscrete_long_desc">Used by the Hybrid CG parametric model box when the variable types are a mixture. The percent of the variables that are made discrete.</span></li>
+        <li>Default Value: <span id="hybridcg.percentDiscrete_default_value">50</span></li>
+        <li>Lower Bound: <span id="hybridcg.percentDiscrete_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="hybridcg.percentDiscrete_upper_bound">100</span></li>
+        <li>Value Type: <span id="hybridcg.percentDiscrete_value_type">Integer</span></li>
+    </ul>
+    === hybridcg.pmTypeMode ===
+    <h3 class="parameter_description" id="hybridcg.pmTypeMode">hybridcg.pmTypeMode</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.pmTypeMode_short_desc">Hybrid CG PM: where the variable types come from</span></li>
+        <li>Long Description: <span id="hybridcg.pmTypeMode_long_desc">Used by the Hybrid CG parametric model box. One of fromGraph, allContinuous, allDiscrete or mixed: take the types from the variables of the graph, make every variable continuous, make every variable discrete, or make a given percent discrete.</span></li>
+        <li>Default Value: <span id="hybridcg.pmTypeMode_default_value">fromGraph</span></li>
+        <li>Lower Bound: <span id="hybridcg.pmTypeMode_lower_bound"></span></li>
+        <li>Upper Bound: <span id="hybridcg.pmTypeMode_upper_bound"></span></li>
+        <li>Value Type: <span id="hybridcg.pmTypeMode_value_type">String</span></li>
+    </ul>
+    === hybridcg.shareVariance ===
+    <h3 class="parameter_description" id="hybridcg.shareVariance">hybridcg.shareVariance</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.shareVariance_short_desc">Hybrid CG estimator: share variance across strata</span></li>
+        <li>Long Description: <span id="hybridcg.shareVariance_long_desc">Used by the Hybrid CG Estimator box. Yes if each continuous child should have one variance across the configurations of its discrete parents.</span></li>
+        <li>Default Value: <span id="hybridcg.shareVariance_default_value">false</span></li>
+        <li>Lower Bound: <span id="hybridcg.shareVariance_lower_bound"></span></li>
+        <li>Upper Bound: <span id="hybridcg.shareVariance_upper_bound"></span></li>
+        <li>Value Type: <span id="hybridcg.shareVariance_value_type">Boolean</span></li>
+    </ul>
+    === hybridcg.testAlpha ===
+    <h3 class="parameter_description" id="hybridcg.testAlpha">hybridcg.testAlpha</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="hybridcg.testAlpha_short_desc">Hybrid CG estimator: alpha of the significance tests</span></li>
+        <li>Long Description: <span id="hybridcg.testAlpha_long_desc">Used by the Hybrid CG Estimator box. The significance level of the likelihood ratio tests and t-tests shown for the estimated model.</span></li>
+        <li>Default Value: <span id="hybridcg.testAlpha_default_value">0.05</span></li>
+        <li>Lower Bound: <span id="hybridcg.testAlpha_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="hybridcg.testAlpha_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="hybridcg.testAlpha_value_type">Double</span></li>
+    </ul>
     === ia ===
     <h3 class="parameter_description" id="ia">ia</h3>
     <ul class="parameter_description_list">
@@ -3429,6 +3874,26 @@ Source:
             <span id="imapAlpha_value_type">Double</span></li>
     </ul>
 
+    === imputationMethod ===
+    <h3 class="parameter_description" id="imputationMethod">imputationMethod</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="imputationMethod_short_desc">Multiple imputation: the imputation method</span></li>
+        <li>Long Description: <span id="imputationMethod_long_desc">Used by the Impute Missing Data box. One of AUTO, MVN_EM or MICE. AUTO uses the EM multivariate normal method for continuous data and chained equations otherwise. MVN_EM fits a saturated normal model by EM and then draws from each row&#x27;s conditional normal; it is for continuous data only. MICE is chained equations with predictive mean matching, for continuous, discrete or mixed data.</span></li>
+        <li>Default Value: <span id="imputationMethod_default_value">AUTO</span></li>
+        <li>Lower Bound: <span id="imputationMethod_lower_bound"></span></li>
+        <li>Upper Bound: <span id="imputationMethod_upper_bound"></span></li>
+        <li>Value Type: <span id="imputationMethod_value_type">String</span></li>
+    </ul>
+    === imputationSeed ===
+    <h3 class="parameter_description" id="imputationSeed">imputationSeed</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="imputationSeed_short_desc">Multiple imputation: random seed</span></li>
+        <li>Long Description: <span id="imputationSeed_long_desc">Used by the Impute Missing Data box. The seed for the random draws, so that imputations can be reproduced.</span></li>
+        <li>Default Value: <span id="imputationSeed_default_value">0</span></li>
+        <li>Lower Bound: <span id="imputationSeed_lower_bound">-9223372036854775808</span></li>
+        <li>Upper Bound: <span id="imputationSeed_upper_bound">9223372036854775807</span></li>
+        <li>Value Type: <span id="imputationSeed_value_type">Long</span></li>
+    </ul>
     === include_structure_model ===
     <h3 class="parameter_description" id="include_structure_model">include_structure_model</h3>
     <ul class="parameter_description_list">
@@ -3724,6 +4189,46 @@ Source:
         <li>Value Type: <span id="itr_value_type">Boolean</span></li>
     </ul>
 
+    === joinAllowOneToMany ===
+    <h3 class="parameter_description" id="joinAllowOneToMany">joinAllowOneToMany</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="joinAllowOneToMany_short_desc">Join data sets: yes if a right key may repeat</span></li>
+        <li>Long Description: <span id="joinAllowOneToMany_long_desc">Used by the Join Data Sets box. If yes, a key value may occur in more than one row of the right table, and each matching left row is emitted once per matching right row. If no, a repeated right key is an error.</span></li>
+        <li>Default Value: <span id="joinAllowOneToMany_default_value">false</span></li>
+        <li>Lower Bound: <span id="joinAllowOneToMany_lower_bound"></span></li>
+        <li>Upper Bound: <span id="joinAllowOneToMany_upper_bound"></span></li>
+        <li>Value Type: <span id="joinAllowOneToMany_value_type">Boolean</span></li>
+    </ul>
+    === joinLeftSuffix ===
+    <h3 class="parameter_description" id="joinLeftSuffix">joinLeftSuffix</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="joinLeftSuffix_short_desc">Join data sets: suffix for colliding left column names</span></li>
+        <li>Long Description: <span id="joinLeftSuffix_long_desc">Used by the Join Data Sets box. When the two tables both have a column of the same name that is not a key, this suffix is added to the name of the column from the left table.</span></li>
+        <li>Default Value: <span id="joinLeftSuffix_default_value">_left</span></li>
+        <li>Lower Bound: <span id="joinLeftSuffix_lower_bound"></span></li>
+        <li>Upper Bound: <span id="joinLeftSuffix_upper_bound"></span></li>
+        <li>Value Type: <span id="joinLeftSuffix_value_type">String</span></li>
+    </ul>
+    === joinRightSuffix ===
+    <h3 class="parameter_description" id="joinRightSuffix">joinRightSuffix</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="joinRightSuffix_short_desc">Join data sets: suffix for colliding right column names</span></li>
+        <li>Long Description: <span id="joinRightSuffix_long_desc">Used by the Join Data Sets box. When the two tables both have a column of the same name that is not a key, this suffix is added to the name of the column from the right table.</span></li>
+        <li>Default Value: <span id="joinRightSuffix_default_value">_right</span></li>
+        <li>Lower Bound: <span id="joinRightSuffix_lower_bound"></span></li>
+        <li>Upper Bound: <span id="joinRightSuffix_upper_bound"></span></li>
+        <li>Value Type: <span id="joinRightSuffix_value_type">String</span></li>
+    </ul>
+    === joinType ===
+    <h3 class="parameter_description" id="joinType">joinType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="joinType_short_desc">Join data sets: the kind of join</span></li>
+        <li>Long Description: <span id="joinType_long_desc">Used by the Join Data Sets box. One of LEFT, INNER or FULL_OUTER. LEFT keeps every left row, and unmatched left rows get missing values in the right columns. INNER keeps only rows matched on both sides. FULL_OUTER also appends the unmatched right rows.</span></li>
+        <li>Default Value: <span id="joinType_default_value">LEFT</span></li>
+        <li>Lower Bound: <span id="joinType_lower_bound"></span></li>
+        <li>Upper Bound: <span id="joinType_upper_bound"></span></li>
+        <li>Value Type: <span id="joinType_value_type">String</span></li>
+    </ul>
     === kciAlpha ===
     <h3 class="parameter_description" id="kciAlpha">kciAlpha</h3>
     <ul class="parameter_description_list">
@@ -3937,6 +4442,80 @@ Source:
             <span id="lambda1_value_type">Double</span></li>
     </ul>
 
+    === latentClusterRunnerAlgorithm ===
+    <h3 class="parameter_description" id="latentClusterRunnerAlgorithm">latentClusterRunnerAlgorithm</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="latentClusterRunnerAlgorithm_short_desc">Latent clusters: the clustering algorithm</span></li>
+        <li>Long Description: <span id="latentClusterRunnerAlgorithm_long_desc">Used by the Latent Clusters box. One of TSC, FOFC, FTFC, GFFC or BPC.</span></li>
+        <li>Default Value: <span id="latentClusterRunnerAlgorithm_default_value">TSC</span></li>
+        <li>Lower Bound: <span id="latentClusterRunnerAlgorithm_lower_bound"></span></li>
+        <li>Upper Bound: <span id="latentClusterRunnerAlgorithm_upper_bound"></span></li>
+        <li>Value Type: <span id="latentClusterRunnerAlgorithm_value_type">String</span></li>
+    </ul>
+    === latentClusterRunnerTest ===
+    <h3 class="parameter_description" id="latentClusterRunnerTest">latentClusterRunnerTest</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="latentClusterRunnerTest_short_desc">Latent clusters: the test the clustering algorithm uses</span></li>
+        <li>Long Description: <span id="latentClusterRunnerTest_long_desc">Used by the Latent Clusters box. One of CCA, Bollen-Ting or Wishart, where the chosen algorithm offers a choice. TSC does not use this setting.</span></li>
+        <li>Default Value: <span id="latentClusterRunnerTest_default_value">CCA</span></li>
+        <li>Lower Bound: <span id="latentClusterRunnerTest_lower_bound"></span></li>
+        <li>Upper Bound: <span id="latentClusterRunnerTest_upper_bound"></span></li>
+        <li>Value Type: <span id="latentClusterRunnerTest_value_type">String</span></li>
+    </ul>
+    === lcdNodBootstraps ===
+    <h3 class="parameter_description" id="lcdNodBootstraps">lcdNodBootstraps</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lcdNodBootstraps_short_desc">Bootstraps per domain for the LCD-NOD change test (0 = ratio rule)</span></li>
+        <li>Long
+            Description: <span id="lcdNodBootstraps_long_desc"> The number of within-domain bootstrap
+        resamples LCD-NOD uses to decide whether a residual variance, or a latent's conditional
+        distribution, changes across domains. Rows are resampled within each domain and the one-factor
+        model refit, giving a standard error for each quantity in each domain; Cochran's Q statistic for
+        equality across domains is referred to a chi-square distribution with one degree of freedom fewer
+        than the number of domains, and a change is declared when the p-value is below lcdNodChangeAlpha.
+        When zero, no bootstrap is run and a variance is declared to change when its largest per-domain
+        estimate exceeds its smallest by more than the factor lcdNodChangeRatio. The paper (Dong et al.,
+        ICML 2026) does not specify a finite-sample rule; the bootstrap test is the default here, and 100
+        resamples is usually enough. </span></li>
+        <li>Default Value: <span id="lcdNodBootstraps_default_value">100</span></li>
+        <li>Lower Bound: <span id="lcdNodBootstraps_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="lcdNodBootstraps_upper_bound">100000</span></li>
+        <li>Value Type: <span id="lcdNodBootstraps_value_type">Integer</span></li>
+    </ul>
+
+    === lcdNodChangeAlpha ===
+    <h3 class="parameter_description" id="lcdNodChangeAlpha">lcdNodChangeAlpha</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lcdNodChangeAlpha_short_desc">Significance level for the LCD-NOD change test</span></li>
+        <li>Long
+            Description: <span id="lcdNodChangeAlpha_long_desc"> The level at which LCD-NOD's bootstrap
+        homogeneity test declares that a quantity changes across domains. It is separate from alpha, which
+        LCD-NOD uses for the rank tests of its structure-learning step (RLCD in stratified mode). For a latent's
+        conditional distribution with m coefficients, each of the m + 1 components is tested at this level
+        divided by m + 1. Not used when lcdNodBootstraps is zero. </span></li>
+        <li>Default Value: <span id="lcdNodChangeAlpha_default_value">0.05</span></li>
+        <li>Lower Bound: <span id="lcdNodChangeAlpha_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="lcdNodChangeAlpha_upper_bound">1</span></li>
+        <li>Value Type: <span id="lcdNodChangeAlpha_value_type">Double</span></li>
+    </ul>
+
+    === lcdNodChangeRatio ===
+    <h3 class="parameter_description" id="lcdNodChangeRatio">lcdNodChangeRatio</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lcdNodChangeRatio_short_desc">Max/min ratio declaring a change (when lcdNodBootstraps is 0)</span></li>
+        <li>Long
+            Description: <span id="lcdNodChangeRatio_long_desc"> Used by LCD-NOD only when
+        lcdNodBootstraps is zero: a residual variance or calibrated latent conditional variance is declared
+        to change across domains when its largest per-domain estimate exceeds its smallest by more than
+        this factor. Coefficients are not examined under this rule, and a fixed ratio ignores sample size,
+        so this is a quick look rather than a test; it can miss latent changes that the bootstrap test
+        finds. </span></li>
+        <li>Default Value: <span id="lcdNodChangeRatio_default_value">1.5</span></li>
+        <li>Lower Bound: <span id="lcdNodChangeRatio_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="lcdNodChangeRatio_upper_bound">Infinity</span></li>
+        <li>Value Type: <span id="lcdNodChangeRatio_value_type">Double</span></li>
+    </ul>
+
     === linearHigh ===
     <h3 class="parameter_description" id="linearHigh">linearHigh</h3>
     <ul class="parameter_description_list">
@@ -4001,6 +4580,56 @@ Source:
             Type: <span id="logFinalOrientations_value_type">Boolean</span></li>
     </ul>
 
+    === longToWideDefaultAggregation ===
+    <h3 class="parameter_description" id="longToWideDefaultAggregation">longToWideDefaultAggregation</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="longToWideDefaultAggregation_short_desc">Long to wide: what to do with duplicate cells</span></li>
+        <li>Long Description: <span id="longToWideDefaultAggregation_long_desc">Used by the Long to Wide data box, for value variables not given a rule of their own. One of FAIL, FIRST, LAST, MEAN, MIN, MAX, SUM or COUNT. FAIL stops with a message when two rows fall in the same cell.</span></li>
+        <li>Default Value: <span id="longToWideDefaultAggregation_default_value">FAIL</span></li>
+        <li>Lower Bound: <span id="longToWideDefaultAggregation_lower_bound"></span></li>
+        <li>Upper Bound: <span id="longToWideDefaultAggregation_upper_bound"></span></li>
+        <li>Value Type: <span id="longToWideDefaultAggregation_value_type">String</span></li>
+    </ul>
+    === longToWideIncludeValueName ===
+    <h3 class="parameter_description" id="longToWideIncludeValueName">longToWideIncludeValueName</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="longToWideIncludeValueName_short_desc">Long to wide: prefix wide columns with the value variable name</span></li>
+        <li>Long Description: <span id="longToWideIncludeValueName_long_desc">Used by the Long to Wide data box. Yes if the name of each wide column should begin with the name of the value variable it holds.</span></li>
+        <li>Default Value: <span id="longToWideIncludeValueName_default_value">true</span></li>
+        <li>Lower Bound: <span id="longToWideIncludeValueName_lower_bound"></span></li>
+        <li>Upper Bound: <span id="longToWideIncludeValueName_upper_bound"></span></li>
+        <li>Value Type: <span id="longToWideIncludeValueName_value_type">Boolean</span></li>
+    </ul>
+    === longToWideKeepRowKeys ===
+    <h3 class="parameter_description" id="longToWideKeepRowKeys">longToWideKeepRowKeys</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="longToWideKeepRowKeys_short_desc">Long to wide: keep the row key columns</span></li>
+        <li>Long Description: <span id="longToWideKeepRowKeys_long_desc">Used by the Long to Wide data box. Yes if the row key variables should be kept as columns of the result.</span></li>
+        <li>Default Value: <span id="longToWideKeepRowKeys_default_value">false</span></li>
+        <li>Lower Bound: <span id="longToWideKeepRowKeys_lower_bound"></span></li>
+        <li>Upper Bound: <span id="longToWideKeepRowKeys_upper_bound"></span></li>
+        <li>Value Type: <span id="longToWideKeepRowKeys_value_type">Boolean</span></li>
+    </ul>
+    === longToWideSanitizeNames ===
+    <h3 class="parameter_description" id="longToWideSanitizeNames">longToWideSanitizeNames</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="longToWideSanitizeNames_short_desc">Long to wide: replace punctuation in new names</span></li>
+        <li>Long Description: <span id="longToWideSanitizeNames_long_desc">Used by the Long to Wide data box. Yes if punctuation in the names of the new columns should be replaced by underscores.</span></li>
+        <li>Default Value: <span id="longToWideSanitizeNames_default_value">true</span></li>
+        <li>Lower Bound: <span id="longToWideSanitizeNames_lower_bound"></span></li>
+        <li>Upper Bound: <span id="longToWideSanitizeNames_upper_bound"></span></li>
+        <li>Value Type: <span id="longToWideSanitizeNames_value_type">Boolean</span></li>
+    </ul>
+    === longToWideSeparator ===
+    <h3 class="parameter_description" id="longToWideSeparator">longToWideSeparator</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="longToWideSeparator_short_desc">Long to wide: separator in new column names</span></li>
+        <li>Long Description: <span id="longToWideSeparator_long_desc">Used by the Long to Wide data box. The text put between the value variable name and the level of the column key in the name of each wide column.</span></li>
+        <li>Default Value: <span id="longToWideSeparator_default_value">.</span></li>
+        <li>Lower Bound: <span id="longToWideSeparator_lower_bound"></span></li>
+        <li>Upper Bound: <span id="longToWideSeparator_upper_bound"></span></li>
+        <li>Value Type: <span id="longToWideSeparator_value_type">String</span></li>
+    </ul>
     === lowerBound ===
     <h3 class="parameter_description" id="lowerBound">lowerBound</h3>
     <ul class="parameter_description_list">
@@ -4010,6 +4639,38 @@ Source:
         <li>Lower Bound: <span id="lowerBound_lower_bound">0.0</span></li>
         <li>Upper Bound: <span id="lowerBound_upper_bound">1.0</span></li>
         <li>Value Type: <span id="lowerBound_value_type">Double</span></li>
+    </ul>
+
+    === lowerBoundNumVals ===
+    <h3 class="parameter_description" id="lowerBoundNumVals">lowerBoundNumVals</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lowerBoundNumVals_short_desc">Bayes parametric model: least number of categories per variable</span></li>
+        <li>Long Description: <span id="lowerBoundNumVals_long_desc">Used by the Bayes Parametric Model box when categories are assigned automatically in a range. Each variable is given a number of categories no smaller than this.</span></li>
+        <li>Default Value: <span id="lowerBoundNumVals_default_value">2</span></li>
+        <li>Lower Bound: <span id="lowerBoundNumVals_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="lowerBoundNumVals_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="lowerBoundNumVals_value_type">Integer</span></li>
+    </ul>
+    === lvCoveredDepth ===
+    <h3 class="parameter_description" id="lvCoveredDepth">lvCoveredDepth</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvCoveredDepth_short_desc">Covered tucks deep to go in the second phase (-1 for no bound)</span></li>
+        <li>Long Description: <span id="lvCoveredDepth_long_desc">For LV-GRaSP. The first phase is GRaSP, which ends at an order and its DAG. The second phase goes on from that order by covered tucks, which reverse one covered edge of the DAG and so stay in its Markov equivalence class, and builds a MAG from each order it reaches. This is how many covered tucks deep it goes. With -1, the default, there is no bound, and every DAG of the class is reached; that is the setting the correctness argument is for. A class can be very large, so on a large problem a bound such as 2 or 3 may be needed, and the argument then does not apply.</span></li>
+        <li>Default Value: <span id="lvCoveredDepth_default_value">-1</span></li>
+        <li>Lower Bound: <span id="lvCoveredDepth_lower_bound">-1</span></li>
+        <li>Upper Bound: <span id="lvCoveredDepth_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="lvCoveredDepth_value_type">Integer</span></li>
+    </ul>
+
+    === lvGreedyStage ===
+    <h3 class="parameter_description" id="lvGreedyStage">lvGreedyStage</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvGreedyStage_short_desc">Yes if a stage takes only the best graph one deletion away</span></li>
+        <li>Long Description: <span id="lvGreedyStage_long_desc">For LV-BOSS, LV-GRaSP and LV-SP. An order is made into a MAG one variable at a time: each variable enters with arrows from its parents in the order's DAG, and edges at that variable are then deleted, with the marks rebuilt by the orientation rules after each deletion. With No, the default, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is kept. From an independence oracle and an order that fits a MAG of the true class, that is proved to end in the true class. With Yes the stage is greedy: it takes the best graph one deletion away and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture; no counterexample is known.</span></li>
+        <li>Default Value: <span id="lvGreedyStage_default_value">false</span></li>
+        <li>Lower Bound: <span id="lvGreedyStage_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvGreedyStage_upper_bound"></span></li>
+        <li>Value Type: <span id="lvGreedyStage_value_type">Boolean</span></li>
     </ul>
 
     === lvHeuristicOnly ===
@@ -4030,6 +4691,138 @@ Source:
         <li>Value Type: <span id="lvHeuristicOnly_value_type">Boolean</span></li>
     </ul>
 
+    === lvMaxGraphsPerStage ===
+    <h3 class="parameter_description" id="lvMaxGraphsPerStage">lvMaxGraphsPerStage</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvMaxGraphsPerStage_short_desc">The most graphs a stage goes on from, when stages are not greedy</span></li>
+        <li>Long Description: <span id="lvMaxGraphsPerStage_long_desc">For LV-BOSS, LV-GRaSP and LV-SP with stages that are not greedy. A stage that reaches this many graphs stops and keeps the best so far, and the log says how many stages were stopped. A run in which any stage was stopped is outside the correctness argument.</span></li>
+        <li>Default Value: <span id="lvMaxGraphsPerStage_default_value">100000</span></li>
+        <li>Lower Bound: <span id="lvMaxGraphsPerStage_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="lvMaxGraphsPerStage_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="lvMaxGraphsPerStage_value_type">Integer</span></li>
+    </ul>
+
+    === lvSkipRepeatedDags ===
+    <h3 class="parameter_description" id="lvSkipRepeatedDags">lvSkipRepeatedDags</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvSkipRepeatedDags_short_desc">Yes to pass over an order whose DAG has already been made into a MAG</span></li>
+        <li>Long Description: <span id="lvSkipRepeatedDags_long_desc">For LV-GRaSP and LV-SP. Many orders of the variables have the same DAG. With Yes, the default, a MAG is built once for each DAG, from the first order met that has it. In theory nothing is lost: if a DAG has an order that fits a MAG of the true class, every order of that DAG does. With No, a MAG is built from every order reached, which costs more and may be more robust when the data do not satisfy the assumptions.</span></li>
+        <li>Default Value: <span id="lvSkipRepeatedDags_default_value">true</span></li>
+        <li>Lower Bound: <span id="lvSkipRepeatedDags_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvSkipRepeatedDags_upper_bound"></span></li>
+        <li>Value Type: <span id="lvSkipRepeatedDags_value_type">Boolean</span></li>
+    </ul>
+
+    === lvStartWithBoss ===
+    <h3 class="parameter_description" id="lvStartWithBoss">lvStartWithBoss</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="lvStartWithBoss_short_desc">Yes to run BOSS in place of GRaSP in the first phase (default no)</span></li>
+        <li>Long Description: <span id="lvStartWithBoss_long_desc">For LV-GRaSP. The first phase finds an order of the variables whose DAG scores well; the second builds MAGs from that order and from the orders reached from it by covered tucks. With No, the default, the first phase is GRaSP. With Yes it is BOSS, and GRaSP's depths and its choice of forms are not used; the number of starts and the use of the data order still are. The two can end at different orders, and so at different results. Only BOSS's order is used, so its backward step is not run.</span></li>
+        <li>Default Value: <span id="lvStartWithBoss_default_value">false</span></li>
+        <li>Lower Bound: <span id="lvStartWithBoss_lower_bound"></span></li>
+        <li>Upper Bound: <span id="lvStartWithBoss_upper_bound"></span></li>
+        <li>Value Type: <span id="lvStartWithBoss_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentExactScore ===
+    <h3 class="parameter_description" id="magDescentExactScore">magDescentExactScore</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentExactScore_short_desc">With the SEM BIC score, yes for the exact Gaussian MAG score (RICF) in place of the imset MAG score (default no)</span></li>
+        <li>Long Description: <span id="magDescentExactScore_long_desc">For LV-BOSS, LV-GRaSP and LV-SP. With No, the default, a MAG is scored by the imset MAG score built from the chosen score. With Yes, and only when the chosen score is the SEM BIC score and the data are continuous with no missing values, a MAG is scored by the exact Gaussian MAG BIC, fitted by RICF, at the same penalty discount. Otherwise the setting does nothing.</span></li>
+        <li>Default Value: <span id="magDescentExactScore_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentExactScore_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentExactScore_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentExactScore_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentLocalMarkChanges ===
+    <h3 class="parameter_description" id="magDescentLocalMarkChanges">magDescentLocalMarkChanges</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentLocalMarkChanges_short_desc">Yes to keep mark changes and deletions local in the walk; No to look at the whole class (default yes)</span></li>
+        <li>Long Description: <span id="magDescentLocalMarkChanges_long_desc">For BOSS-MD-Staged when stages are not run by the rules. Before each deletion a stage walks over Markov equivalent MAGs by single mark changes. With Yes, the default, the second and later changes of a sequence must touch a variable the sequence has already touched, and the deletion that follows must be of an edge at a touched variable. With No that rule is dropped: every allowed change is followed from every MAG visited, and every edge of every MAG visited may be deleted. To look at every member of a class, also set the maximum number of mark changes to its upper bound and raise the cap on MAGs visited. No is the walk the staged theory speaks of; it is slower, and on a graph whose class is large the cap on MAGs visited will stop a pass early.</span></li>
+        <li>Default Value: <span id="magDescentLocalMarkChanges_default_value">true</span></li>
+        <li>Lower Bound: <span id="magDescentLocalMarkChanges_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentLocalMarkChanges_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentLocalMarkChanges_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentMarkChangeMargin ===
+    <h3 class="parameter_description" id="magDescentMarkChangeMargin">magDescentMarkChangeMargin</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentMarkChangeMargin_short_desc">Score gain needed to change one mark so that the graph leaves its equivalence class; negative for off (default -1, off)</span></li>
+        <li>Long Description: <span id="magDescentMarkChangeMargin_long_desc">Used by a search that is not listed in the interface.</span></li>
+        <li>Default Value: <span id="magDescentMarkChangeMargin_default_value">-1.0</span></li>
+        <li>Lower Bound: <span id="magDescentMarkChangeMargin_lower_bound">-1.0</span></li>
+        <li>Upper Bound: <span id="magDescentMarkChangeMargin_upper_bound">1000000.0</span></li>
+        <li>Value Type: <span id="magDescentMarkChangeMargin_value_type">Double</span></li>
+    </ul>
+
+    === magDescentMaxMarkChanges ===
+    <h3 class="parameter_description" id="magDescentMaxMarkChanges">magDescentMaxMarkChanges</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentMaxMarkChanges_short_desc">Maximum number of equivalence-preserving changes tried before each edge deletion (default 2)</span></li>
+        <li>Long Description: <span id="magDescentMaxMarkChanges_long_desc">Used by a search that is not listed in the interface.</span></li>
+        <li>Default Value: <span id="magDescentMaxMarkChanges_default_value">2</span></li>
+        <li>Lower Bound: <span id="magDescentMaxMarkChanges_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="magDescentMaxMarkChanges_upper_bound">100</span></li>
+        <li>Value Type: <span id="magDescentMaxMarkChanges_value_type">Integer</span></li>
+    </ul>
+
+    === magDescentMaxStatesPerPass ===
+    <h3 class="parameter_description" id="magDescentMaxStatesPerPass">magDescentMaxStatesPerPass</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentMaxStatesPerPass_short_desc">Maximum number of equivalent MAGs visited before each edge deletion (default 1000)</span></li>
+        <li>Long Description: <span id="magDescentMaxStatesPerPass_long_desc">Used by a search that is not listed in the interface.</span></li>
+        <li>Default Value: <span id="magDescentMaxStatesPerPass_default_value">1000</span></li>
+        <li>Lower Bound: <span id="magDescentMaxStatesPerPass_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="magDescentMaxStatesPerPass_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="magDescentMaxStatesPerPass_value_type">Integer</span></li>
+    </ul>
+
+    === magDescentStagedAllCompletions ===
+    <h3 class="parameter_description" id="magDescentStagedAllCompletions">magDescentStagedAllCompletions</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedAllCompletions_short_desc">Yes to try every completion of the open marks, not only tails (stages by rules)</span></li>
+        <li>Long Description: <span id="magDescentStagedAllCompletions_long_desc">For BOSS-MD-Staged with stages run by the rules. When the rules have finished, some marks may still be open. With No, the default, they are all made tails and that one graph is tried. With Yes, every way of filling them in is tried, up to 16 open marks, and each that gives a legal MAG with the right unshielded colliders is scored. Yes is the form covered by a proof and is slower; No has never been seen to miss a graph, with every case through five variables checked.</span></li>
+        <li>Default Value: <span id="magDescentStagedAllCompletions_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedAllCompletions_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedAllCompletions_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedAllCompletions_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentStagedByRules ===
+    <h3 class="parameter_description" id="magDescentStagedByRules">magDescentStagedByRules</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedByRules_short_desc">Yes to run each stage by the orientation rules under the stage order</span></li>
+        <li>Long Description: <span id="magDescentStagedByRules_long_desc">For BOSS-MD-Staged. With No, the default, a stage walks over Markov equivalent MAGs and tries deletions from each. With Yes, every graph a stage handles has its arrows pointing from earlier to later variables in the stage order. A move deletes one edge at the new variable and rebuilds the marks: an arrowhead at the later variable of every edge, the unshielded colliders, with a choice for each triple the deletion has just unshielded, and the orientation rules R1 to R4 and R8 to R10, with R4 taken both ways. Each finished choice is scored and the best is taken if it improves the score. The bound on mark changes and the mark change margin are not used, and the cap on MAGs visited is used only when every improving deletion is followed. A run from an order that fits no MAG of the true class cannot end at the true class in this mode, so set the number of DAGs to stage from above 1, or to 0 for all, on small problems.</span></li>
+        <li>Default Value: <span id="magDescentStagedByRules_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedByRules_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedByRules_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedByRules_value_type">Boolean</span></li>
+    </ul>
+
+    === magDescentStagedDags ===
+    <h3 class="parameter_description" id="magDescentStagedDags">magDescentStagedDags</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedDags_short_desc">Number of DAGs of BOSS's class to stage from (0 = all, 1 = BOSS's own)</span></li>
+        <li>Long Description: <span id="magDescentStagedDags_long_desc">For LV-BOSS and BOSS-MD-Staged. With 0, the default, the staged backward step is run from every DAG Markov equivalent to the BOSS DAG, found by reversing covered edges, and the result with the best score is kept. This is the setting the correctness argument needs. With 1 it is run once, from the BOSS DAG. With a larger number it is run from that many such DAGs, BOSS's own first. The cost is one staged run per DAG, and an equivalence class can hold a very large number of DAGs, so on a large problem set a number.</span></li>
+        <li>Default Value: <span id="magDescentStagedDags_default_value">0</span></li>
+        <li>Lower Bound: <span id="magDescentStagedDags_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="magDescentStagedDags_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="magDescentStagedDags_value_type">Integer</span></li>
+    </ul>
+
+    === magDescentStagedExhaustive ===
+    <h3 class="parameter_description" id="magDescentStagedExhaustive">magDescentStagedExhaustive</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="magDescentStagedExhaustive_short_desc">Yes to follow every improving deletion in a stage, not only the best (stages by rules)</span></li>
+        <li>Long Description: <span id="magDescentStagedExhaustive_long_desc">For BOSS-MD-Staged with stages run by the rules. With No, the default, a stage is greedy: of the graphs one deletion away it takes the best and goes on from there. That a greedy stage cannot stall short of the truth is a conjecture. With Yes, every graph that scores better than the one it was built from is followed in its turn, each once, and the best graph reached is the result. From an independence oracle, starting from an order that fits a MAG of the true class, a path of single deletions to the true class is proved to exist, so a stage that follows every such deletion finds it. For that guarantee also set every completion of the open marks to Yes and the number of DAGs to stage from to 0, and check the log for caps. It is slower: the number of graphs followed can grow quickly with the number of surplus edges at the new variable. The cap on equivalent MAGs visited is used here as the cap on graphs followed in one stage.</span></li>
+        <li>Default Value: <span id="magDescentStagedExhaustive_default_value">false</span></li>
+        <li>Lower Bound: <span id="magDescentStagedExhaustive_lower_bound"></span></li>
+        <li>Upper Bound: <span id="magDescentStagedExhaustive_upper_bound"></span></li>
+        <li>Value Type: <span id="magDescentStagedExhaustive_value_type">Boolean</span></li>
+    </ul>
+
     === manualLambda ===
     <h3 class="parameter_description" id="manualLambda">manualLambda</h3>
     <ul class="parameter_description_list">
@@ -4045,6 +4838,38 @@ Source:
         <li>Value Type: <span id="manualLambda_value_type">Double</span></li>
     </ul>
 
+    === markovCheckerConditioningSetType ===
+    <h3 class="parameter_description" id="markovCheckerConditioningSetType">markovCheckerConditioningSetType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="markovCheckerConditioningSetType_short_desc">Grid search: the conditioning sets of the Markov checker</span></li>
+        <li>Long Description: <span id="markovCheckerConditioningSetType_long_desc">Used by the Grid Search box. Which independence facts of each graph the Markov checker statistics test, by the name of the type: ORDERED_LOCAL_MARKOV_PROPERTY, ORDERED_LOCAL_MARKOV_PROPERTY_SINK_ELIMINATION, PAIRWISE_MARKOV_PROPERTY, MARKOV_BLANKET, RECURSIVE_BLOCKING, RECURSIVE_BLOCKING_WITH_GRAPHOID_CLOSURE, RECURSIVE_BLOCKING_WITH_COMPOSITIONAL_GRAPHOID_CLOSURE, LOCAL_MARKOV, PARENTS_AND_NEIGHBORS or GLOBAL_MARKOV. GLOBAL_MARKOV tests all subsets and grows exponentially with the number of variables.</span></li>
+        <li>Default Value: <span id="markovCheckerConditioningSetType_default_value">ORDERED_LOCAL_MARKOV_PROPERTY_SINK_ELIMINATION</span></li>
+        <li>Lower Bound: <span id="markovCheckerConditioningSetType_lower_bound"></span></li>
+        <li>Upper Bound: <span id="markovCheckerConditioningSetType_upper_bound"></span></li>
+        <li>Value Type: <span id="markovCheckerConditioningSetType_value_type">String</span></li>
+    </ul>
+
+    === markovCheckGateConditioningSetType ===
+    <h3 class="parameter_description" id="markovCheckGateConditioningSetType">markovCheckGateConditioningSetType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="markovCheckGateConditioningSetType_short_desc">Independencies the Markov-check gate tests: 1 = Ordered Local Markov Property, 2 = Recursive Blocking</span></li>
+        <li>Long Description: <span id="markovCheckGateConditioningSetType_long_desc">Used by FCIT-MC. Chooses which implied independencies the Markov-check gate tests, using the Markov checker's conditioning set types of the same names. 1 = Ordered Local Markov Property, the Markov checker's default; these independencies together imply every independence the graph implies. 2 = Recursive Blocking, which gives one or two conditioning sets for each pair of variables that are not adjacent; it tests less of what the graph implies and takes longer to work out for each candidate graph. The gate's guarantee holds for the type chosen here: to see it, run the Markov checker on the result with the same type. A result that passes for one type can fail for the other.</span></li>
+        <li>Default Value: <span id="markovCheckGateConditioningSetType_default_value">1</span></li>
+        <li>Lower Bound: <span id="markovCheckGateConditioningSetType_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="markovCheckGateConditioningSetType_upper_bound">2</span></li>
+        <li>Value Type: <span id="markovCheckGateConditioningSetType_value_type">Integer</span></li>
+    </ul>
+
+    === markovCheckGateThreshold ===
+    <h3 class="parameter_description" id="markovCheckGateThreshold">markovCheckGateThreshold</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="markovCheckGateThreshold_short_desc">Threshold for the Markov-check gate (default 0.05)</span></li>
+        <li>Long Description: <span id="markovCheckGateThreshold_long_desc">Used by FCIT-MC. Before removing an edge, the search computes the Markov checker's statistics for the graph the removal would give: the Anderson-Darling and Kolmogorov-Smirnov p-values of the implied independencies against a uniform distribution, and an upper-tail binomial p-value for the number judged dependent. The removal is made only if each of these is at least this threshold, or is no worse than it was before the removal. A larger threshold vetoes more removals and keeps more edges. If the starting graph already fails at this threshold, the search cannot repair it and only keeps it from getting worse; a smaller penalty discount usually gives a starting graph that passes.</span></li>
+        <li>Default Value: <span id="markovCheckGateThreshold_default_value">0.05</span></li>
+        <li>Lower Bound: <span id="markovCheckGateThreshold_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="markovCheckGateThreshold_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="markovCheckGateThreshold_value_type">Double</span></li>
+    </ul>
     === maxBlockingPathLength ===
     <h3 class="parameter_description" id="maxBlockingPathLength">maxBlockingPathLength</h3>
     <ul class="parameter_description_list">
@@ -4542,6 +5367,36 @@ Source:
         <li>Value Type: <span id="mgmParam3_value_type">Double</span></li>
     </ul>
 
+    === miceNumDonors ===
+    <h3 class="parameter_description" id="miceNumDonors">miceNumDonors</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="miceNumDonors_short_desc">Multiple imputation, MICE only: number of donors</span></li>
+        <li>Long Description: <span id="miceNumDonors_long_desc">Used by the Impute Missing Data box, for the MICE method only. How many near donors a missing cell draws its value from.</span></li>
+        <li>Default Value: <span id="miceNumDonors_default_value">5</span></li>
+        <li>Lower Bound: <span id="miceNumDonors_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="miceNumDonors_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="miceNumDonors_value_type">Integer</span></li>
+    </ul>
+    === miceNumSweeps ===
+    <h3 class="parameter_description" id="miceNumSweeps">miceNumSweeps</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="miceNumSweeps_short_desc">Multiple imputation, MICE only: number of sweeps</span></li>
+        <li>Long Description: <span id="miceNumSweeps_long_desc">Used by the Impute Missing Data box, for the MICE method only. How many passes are made over the variables before a completed data set is kept.</span></li>
+        <li>Default Value: <span id="miceNumSweeps_default_value">5</span></li>
+        <li>Lower Bound: <span id="miceNumSweeps_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="miceNumSweeps_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="miceNumSweeps_value_type">Integer</span></li>
+    </ul>
+    === miceRowsPerPredictor ===
+    <h3 class="parameter_description" id="miceRowsPerPredictor">miceRowsPerPredictor</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="miceRowsPerPredictor_short_desc">Multiple imputation, MICE only: fewest observed rows per predictor (0 = no limit)</span></li>
+        <li>Long Description: <span id="miceRowsPerPredictor_long_desc">Used by the Impute Missing Data box, for the MICE method only. The fewest observed rows of a variable allowed per predictor used to impute it. If using every other variable would give fewer, only the variables most correlated with it, or with whether it is missing, are used. A value of 0 means no limit, so every other variable is always used.</span></li>
+        <li>Default Value: <span id="miceRowsPerPredictor_default_value">3</span></li>
+        <li>Lower Bound: <span id="miceRowsPerPredictor_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="miceRowsPerPredictor_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="miceRowsPerPredictor_value_type">Integer</span></li>
+    </ul>
     === mimbuildType ===
     <h3 class="parameter_description" id="mimbuildType">mimbuildType</h3>
     <ul class="parameter_description_list">
@@ -4681,8 +5536,8 @@ Source:
                     each group  latents</span></li>
         <li>Long Description: <span id="mimNumChildrenPerGroup_long_desc">Each group of latents shares
                     a common set of children of this size.</span></li>
-        <li>Default Value: <span id="mimNumChildrenPerGroup_default_value">0</span></li>
-        <li>Lower Bound: <span id="mimNumChildrenPerGroup_lower_bound">-2147483648</span></li>
+        <li>Default Value: <span id="mimNumChildrenPerGroup_default_value">3</span></li>
+        <li>Lower Bound: <span id="mimNumChildrenPerGroup_lower_bound">1</span></li>
         <li>Upper Bound: <span id="mimNumChildrenPerGroup_upper_bound">2147483647</span></li>
         <li>Value Type: <span id="mimNumChildrenPerGroup_value_type">Integer</span></li>
     </ul>
@@ -4714,7 +5569,7 @@ Source:
         random multiple indicator models (MIMs). A structural node is one of
         the latent variables in the model; each structural node has a number
         of child measured variables.</span></li>
-        <li>Default Value: <span id="mimNumStructuralNodes_default_value">3</span></li>
+        <li>Default Value: <span id="mimNumStructuralNodes_default_value">5</span></li>
         <li>Lower Bound:
             <span id="mimNumStructuralNodes_lower_bound">-2147483648</span></li>
         <li>Upper Bound: <span id="mimNumStructuralNodes_upper_bound">2147483647</span></li>
@@ -5034,6 +5889,66 @@ Source:
         <li>Value Type: <span id="missingEssMode_value_type">String</span></li>
     </ul>
 
+    === missingnessIndicatorDiscrete ===
+    <h3 class="parameter_description" id="missingnessIndicatorDiscrete">missingnessIndicatorDiscrete</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessIndicatorDiscrete_short_desc">Missingness indicators: yes if the indicators should be discrete</span></li>
+        <li>Long Description: <span id="missingnessIndicatorDiscrete_long_desc">Used by the Add Missingness Indicators box. If yes, the indicators are binary discrete variables, which needs a score that accepts mixed data. If no, they are continuous columns of zeros and ones, so that a continuous score can be used; that is a linear-probability approximation to a binary variable.</span></li>
+        <li>Default Value: <span id="missingnessIndicatorDiscrete_default_value">true</span></li>
+        <li>Lower Bound: <span id="missingnessIndicatorDiscrete_lower_bound"></span></li>
+        <li>Upper Bound: <span id="missingnessIndicatorDiscrete_upper_bound"></span></li>
+        <li>Value Type: <span id="missingnessIndicatorDiscrete_value_type">Boolean</span></li>
+    </ul>
+    === missingnessIndicatorForbidSelfMasking ===
+    <h3 class="parameter_description" id="missingnessIndicatorForbidSelfMasking">missingnessIndicatorForbidSelfMasking</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessIndicatorForbidSelfMasking_short_desc">Missingness indicators: yes if self-masking edges should be forbidden</span></li>
+        <li>Long Description: <span id="missingnessIndicatorForbidSelfMasking_long_desc">Used by the Add Missingness Indicators box. If yes, the attached knowledge forbids each variable to cause its own indicator. That edge cannot be scored, because a variable is observed only on the cases where its indicator says it was observed.</span></li>
+        <li>Default Value: <span id="missingnessIndicatorForbidSelfMasking_default_value">true</span></li>
+        <li>Lower Bound: <span id="missingnessIndicatorForbidSelfMasking_lower_bound"></span></li>
+        <li>Upper Bound: <span id="missingnessIndicatorForbidSelfMasking_upper_bound"></span></li>
+        <li>Value Type: <span id="missingnessIndicatorForbidSelfMasking_value_type">Boolean</span></li>
+    </ul>
+    === missingnessIndicatorKnowledge ===
+    <h3 class="parameter_description" id="missingnessIndicatorKnowledge">missingnessIndicatorKnowledge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessIndicatorKnowledge_short_desc">Missingness indicators: yes if tier knowledge should be attached</span></li>
+        <li>Long Description: <span id="missingnessIndicatorKnowledge_long_desc">Used by the Add Missingness Indicators box. If yes, knowledge is attached that puts the substantive variables in tier 0 and the indicators in tier 1, which forbids an indicator to be a cause of a substantive variable.</span></li>
+        <li>Default Value: <span id="missingnessIndicatorKnowledge_default_value">true</span></li>
+        <li>Lower Bound: <span id="missingnessIndicatorKnowledge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="missingnessIndicatorKnowledge_upper_bound"></span></li>
+        <li>Value Type: <span id="missingnessIndicatorKnowledge_value_type">Boolean</span></li>
+    </ul>
+    === missingnessIndicatorMaxRate ===
+    <h3 class="parameter_description" id="missingnessIndicatorMaxRate">missingnessIndicatorMaxRate</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessIndicatorMaxRate_short_desc">Missingness indicators: largest missing rate that gets an indicator</span></li>
+        <li>Long Description: <span id="missingnessIndicatorMaxRate_long_desc">Used by the Add Missingness Indicators box. Variables missing on a larger fraction of cases than this get no indicator. A variable that is entirely missing is always skipped.</span></li>
+        <li>Default Value: <span id="missingnessIndicatorMaxRate_default_value">0.98</span></li>
+        <li>Lower Bound: <span id="missingnessIndicatorMaxRate_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="missingnessIndicatorMaxRate_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="missingnessIndicatorMaxRate_value_type">Double</span></li>
+    </ul>
+    === missingnessIndicatorMinRate ===
+    <h3 class="parameter_description" id="missingnessIndicatorMinRate">missingnessIndicatorMinRate</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessIndicatorMinRate_short_desc">Missingness indicators: smallest missing rate that gets an indicator</span></li>
+        <li>Long Description: <span id="missingnessIndicatorMinRate_long_desc">Used by the Add Missingness Indicators box. Variables missing on a smaller fraction of cases than this get no indicator, since such an indicator is nearly constant and carries almost no information.</span></li>
+        <li>Default Value: <span id="missingnessIndicatorMinRate_default_value">0.02</span></li>
+        <li>Lower Bound: <span id="missingnessIndicatorMinRate_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="missingnessIndicatorMinRate_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="missingnessIndicatorMinRate_value_type">Double</span></li>
+    </ul>
+    === missingnessRowPropensity ===
+    <h3 class="parameter_description" id="missingnessRowPropensity">missingnessRowPropensity</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="missingnessRowPropensity_short_desc">Inject missing data: per-case propensity (0 = independent deletion)</span></li>
+        <li>Long Description: <span id="missingnessRowPropensity_long_desc">Used by the Inject Missing Data box. The spread of a latent per-case propensity on the logit scale. A value of 0 deletes cells independently, scattering the losses evenly over cases. Larger values cluster the losses into fewer cases, as attrition does. The per-variable rates are held fixed as this changes, and the mechanism stays missing completely at random.</span></li>
+        <li>Default Value: <span id="missingnessRowPropensity_default_value">0.0</span></li>
+        <li>Lower Bound: <span id="missingnessRowPropensity_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="missingnessRowPropensity_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="missingnessRowPropensity_value_type">Double</span></li>
+    </ul>
     === missingNumImputations ===
     <h3 class="parameter_description" id="missingNumImputations">missingNumImputations</h3>
     <ul class="parameter_description_list">
@@ -5079,8 +5994,7 @@ Source:
                 MNAR: The number of extra influences on missing value selection.
             </span></li>
         <li>Long Description: <span id="mnarNumExtraInfluences_long_desc">
-                         id="mnarNumExtraInfluences_short_desc"&gt;
-                MNAR: The number of extra influences on missing value selection.
+                         MNAR: The number of extra influences on missing value selection.
             </span></li>
         <li>Default
             Value: <span id="mnarNumExtraInfluences_default_value">0</span></li>
@@ -5097,8 +6011,7 @@ Source:
                 MNAR: The number of variables with missing values.
             </span></li>
         <li>Long Description: <span id="mnarNumVariablesWithMissing_long_desc">
-                         id="mnarNumVariablesWithMissing_short_desc"&gt;
-                MNAR: The number of variables with missing values.
+                         MNAR: The number of variables with missing values.
                 </span></li>
         <li>Default
             Value: <span id="mnarNumVariablesWithMissing_default_value">5</span></li>
@@ -5117,8 +6030,7 @@ Source:
                 MNAR: Remove this fraction upper tail values for columns with missing values
             </span></li>
         <li>Long Description: <span id="mnarThreshold_long_desc">
-                         id="mnarThreshold_short_desc"&gt;
-               MNAR: Remove this fraction upper tail values for columns with missing values
+                         MNAR: Remove this fraction upper tail values for columns with missing values
                  </span></li>
         <li>Default
             Value: <span id="mnarThreshold_default_value">0.1</span></li>
@@ -5128,6 +6040,116 @@ Source:
         <li>Value Type: <span id="mnarThreshold_value_type">Double</span></li>
     </ul>
 
+    === nnEdgeDrawsPerConfig ===
+    <h3 class="parameter_description" id="nnEdgeDrawsPerConfig">nnEdgeDrawsPerConfig</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnEdgeDrawsPerConfig_short_desc">NN estimator: draws per parent configuration</span></li>
+        <li>Long Description: <span id="nnEdgeDrawsPerConfig_long_desc">Used by the NN Estimator box. The number of draws of a child for each configuration of its parents when edge strength is computed.</span></li>
+        <li>Default Value: <span id="nnEdgeDrawsPerConfig_default_value">200</span></li>
+        <li>Lower Bound: <span id="nnEdgeDrawsPerConfig_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="nnEdgeDrawsPerConfig_upper_bound">100000</span></li>
+        <li>Value Type: <span id="nnEdgeDrawsPerConfig_value_type">Integer</span></li>
+    </ul>
+    === nnEdgeNullRefits ===
+    <h3 class="parameter_description" id="nnEdgeNullRefits">nnEdgeNullRefits</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnEdgeNullRefits_short_desc">NN estimator: refits for the null of edge strength</span></li>
+        <li>Long Description: <span id="nnEdgeNullRefits_long_desc">Used by the NN Estimator box. The number of refits used to gauge how much edge strength varies from refitting alone. 0 skips this.</span></li>
+        <li>Default Value: <span id="nnEdgeNullRefits_default_value">3</span></li>
+        <li>Lower Bound: <span id="nnEdgeNullRefits_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="nnEdgeNullRefits_upper_bound">1000</span></li>
+        <li>Value Type: <span id="nnEdgeNullRefits_value_type">Integer</span></li>
+    </ul>
+    === nnEdgeRepeats ===
+    <h3 class="parameter_description" id="nnEdgeRepeats">nnEdgeRepeats</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnEdgeRepeats_short_desc">NN estimator: repeats of each edge strength</span></li>
+        <li>Long Description: <span id="nnEdgeRepeats_long_desc">Used by the NN Estimator box. The number of independent repeats of each edge strength computation.</span></li>
+        <li>Default Value: <span id="nnEdgeRepeats_default_value">3</span></li>
+        <li>Lower Bound: <span id="nnEdgeRepeats_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="nnEdgeRepeats_upper_bound">1000</span></li>
+        <li>Value Type: <span id="nnEdgeRepeats_value_type">Integer</span></li>
+    </ul>
+    === nnEpochs ===
+    <h3 class="parameter_description" id="nnEpochs">nnEpochs</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnEpochs_short_desc">NN estimator: training epochs</span></li>
+        <li>Long Description: <span id="nnEpochs_long_desc">Used by the NN Estimator box. The number of training epochs for the network of each node.</span></li>
+        <li>Default Value: <span id="nnEpochs_default_value">200</span></li>
+        <li>Lower Bound: <span id="nnEpochs_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="nnEpochs_upper_bound">100000</span></li>
+        <li>Value Type: <span id="nnEpochs_value_type">Integer</span></li>
+    </ul>
+    === nnHidden ===
+    <h3 class="parameter_description" id="nnHidden">nnHidden</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnHidden_short_desc">NN estimator: hidden units</span></li>
+        <li>Long Description: <span id="nnHidden_long_desc">Used by the NN Estimator box. The number of hidden units in the network of each node.</span></li>
+        <li>Default Value: <span id="nnHidden_default_value">48</span></li>
+        <li>Lower Bound: <span id="nnHidden_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="nnHidden_upper_bound">4096</span></li>
+        <li>Value Type: <span id="nnHidden_value_type">Integer</span></li>
+    </ul>
+    === nnLearningRate ===
+    <h3 class="parameter_description" id="nnLearningRate">nnLearningRate</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnLearningRate_short_desc">NN estimator: learning rate</span></li>
+        <li>Long Description: <span id="nnLearningRate_long_desc">Used by the NN Estimator box. The learning rate of the stochastic gradient descent that trains each network.</span></li>
+        <li>Default Value: <span id="nnLearningRate_default_value">0.01</span></li>
+        <li>Lower Bound: <span id="nnLearningRate_lower_bound">0.000001</span></li>
+        <li>Upper Bound: <span id="nnLearningRate_upper_bound">10.0</span></li>
+        <li>Value Type: <span id="nnLearningRate_value_type">Double</span></li>
+    </ul>
+    === nnMmdFeatures ===
+    <h3 class="parameter_description" id="nnMmdFeatures">nnMmdFeatures</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnMmdFeatures_short_desc">NN estimator: random features for MMD</span></li>
+        <li>Long Description: <span id="nnMmdFeatures_long_desc">Used by the NN Estimator box. The number of random Fourier features used to compute the squared maximum mean discrepancy.</span></li>
+        <li>Default Value: <span id="nnMmdFeatures_default_value">512</span></li>
+        <li>Lower Bound: <span id="nnMmdFeatures_lower_bound">16</span></li>
+        <li>Upper Bound: <span id="nnMmdFeatures_upper_bound">65536</span></li>
+        <li>Value Type: <span id="nnMmdFeatures_value_type">Integer</span></li>
+    </ul>
+    === nnRandomizeSeed ===
+    <h3 class="parameter_description" id="nnRandomizeSeed">nnRandomizeSeed</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnRandomizeSeed_short_desc">NN estimator: randomize the seed</span></li>
+        <li>Long Description: <span id="nnRandomizeSeed_long_desc">Used by the NN Estimator box. Yes if a fresh seed taken from the clock should be used every time the box resimulates, in which case the seed below is not used.</span></li>
+        <li>Default Value: <span id="nnRandomizeSeed_default_value">false</span></li>
+        <li>Lower Bound: <span id="nnRandomizeSeed_lower_bound"></span></li>
+        <li>Upper Bound: <span id="nnRandomizeSeed_upper_bound"></span></li>
+        <li>Value Type: <span id="nnRandomizeSeed_value_type">Boolean</span></li>
+    </ul>
+    === nnSeed ===
+    <h3 class="parameter_description" id="nnSeed">nnSeed</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnSeed_short_desc">NN estimator: seed</span></li>
+        <li>Long Description: <span id="nnSeed_long_desc">Used by the NN Estimator box. The seed for training, simulation, the cutting of folds and edge strength, unless the seed is randomized.</span></li>
+        <li>Default Value: <span id="nnSeed_default_value">42</span></li>
+        <li>Lower Bound: <span id="nnSeed_lower_bound">-9223372036854775808</span></li>
+        <li>Upper Bound: <span id="nnSeed_upper_bound">9223372036854775807</span></li>
+        <li>Value Type: <span id="nnSeed_value_type">Long</span></li>
+    </ul>
+    === nnShuffleFolds ===
+    <h3 class="parameter_description" id="nnShuffleFolds">nnShuffleFolds</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnShuffleFolds_short_desc">NN estimator: shuffle rows before cutting folds</span></li>
+        <li>Long Description: <span id="nnShuffleFolds_long_desc">Used by the NN Estimator box. Yes if the rows should be shuffled before the cross-validation folds are cut.</span></li>
+        <li>Default Value: <span id="nnShuffleFolds_default_value">false</span></li>
+        <li>Lower Bound: <span id="nnShuffleFolds_lower_bound"></span></li>
+        <li>Upper Bound: <span id="nnShuffleFolds_upper_bound"></span></li>
+        <li>Value Type: <span id="nnShuffleFolds_value_type">Boolean</span></li>
+    </ul>
+    === nnWeightDecay ===
+    <h3 class="parameter_description" id="nnWeightDecay">nnWeightDecay</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="nnWeightDecay_short_desc">NN estimator: weight decay</span></li>
+        <li>Long Description: <span id="nnWeightDecay_long_desc">Used by the NN Estimator box. The L2 weight decay applied in training.</span></li>
+        <li>Default Value: <span id="nnWeightDecay_default_value">0.0001</span></li>
+        <li>Lower Bound: <span id="nnWeightDecay_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="nnWeightDecay_upper_bound">10.0</span></li>
+        <li>Value Type: <span id="nnWeightDecay_value_type">Double</span></li>
+    </ul>
     === noiseExpression ===
     <h3 class="parameter_description" id="noiseExpression">noiseExpression</h3>
     <ul class="parameter_description_list">
@@ -5296,6 +6318,16 @@ Source:
         <li>Value Type: <span id="numFfFeatures_value_type">Integer</span></li>
     </ul>
 
+    === numImputations ===
+    <h3 class="parameter_description" id="numImputations">numImputations</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="numImputations_short_desc">Multiple imputation: number of completed data sets</span></li>
+        <li>Long Description: <span id="numImputations_long_desc">Used by the Impute Missing Data box. How many completed data sets to produce. A value of 1 is allowed, but a single completed data set presents imputed values as if they were measured; use 2 or more to see how much a result depends on them.</span></li>
+        <li>Default Value: <span id="numImputations_default_value">5</span></li>
+        <li>Lower Bound: <span id="numImputations_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="numImputations_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="numImputations_value_type">Integer</span></li>
+    </ul>
     === numLags ===
     <h3 class="parameter_description" id="numLags">numLags</h3>
     <ul class="parameter_description_list">
@@ -5362,6 +6394,16 @@ Source:
         <li>Value Type: <span id="numRandomizedSearchModels_value_type">Integer</span></li>
     </ul>
 
+    === numRestarts ===
+    <h3 class="parameter_description" id="numRestarts">numRestarts</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="numRestarts_short_desc">SEM estimator: number of random restarts</span></li>
+        <li>Long Description: <span id="numRestarts_long_desc">Used by the SEM Estimator box. The number of random restarts made by the optimizers that search from a starting point. The best result is kept.</span></li>
+        <li>Default Value: <span id="numRestarts_default_value">1</span></li>
+        <li>Lower Bound: <span id="numRestarts_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="numRestarts_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="numRestarts_value_type">Integer</span></li>
+    </ul>
     === numRuns ===
     <h3 class="parameter_description" id="numRuns">numRuns</h3>
     <ul class="parameter_description_list">
@@ -5377,6 +6419,16 @@ Source:
         <li>Value Type: <span id="numRuns_value_type">Integer</span></li>
     </ul>
 
+    === numSplits ===
+    <h3 class="parameter_description" id="numSplits">numSplits</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="numSplits_short_desc">Split cases: number of subsets</span></li>
+        <li>Long Description: <span id="numSplits_long_desc">Used by the Split Cases data box. The number of subsets the rows are split into.</span></li>
+        <li>Default Value: <span id="numSplits_default_value">2</span></li>
+        <li>Lower Bound: <span id="numSplits_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="numSplits_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="numSplits_value_type">Integer</span></li>
+    </ul>
     === numStarts ===
     <h3 class="parameter_description" id="numStarts">numStarts</h3>
     <ul class="parameter_description_list">
@@ -5442,6 +6494,16 @@ Source:
             <span id="numThreads_value_type">Integer</span></li>
     </ul>
 
+    === numTimeLags ===
+    <h3 class="parameter_description" id="numTimeLags">numTimeLags</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="numTimeLags_short_desc">Time lag data: number of time lags</span></li>
+        <li>Long Description: <span id="numTimeLags_long_desc">Used by the time lag data box and the AR residuals data box. The number of lags included.</span></li>
+        <li>Default Value: <span id="numTimeLags_default_value">1</span></li>
+        <li>Lower Bound: <span id="numTimeLags_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="numTimeLags_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="numTimeLags_value_type">Integer</span></li>
+    </ul>
     === optimalAcrossBranches ===
     <h3 class="parameter_description" id="optimalAcrossBranches">optimalAcrossBranches</h3>
     <ul class="parameter_description_list">
@@ -6191,6 +7253,17 @@ Source:
         <li>Value Type: <span id="penaltyDiscountZs_value_type">Double</span></li>
     </ul>
 
+    === penaltyPerEdge ===
+    <h3 class="parameter_description" id="penaltyPerEdge">penaltyPerEdge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="penaltyPerEdge_short_desc">Yes if the penalty should be charged per edge, at one level of evidence for every edge, instead of per parameter</span></li>
+        <li>Long Description: <span id="penaltyPerEdge_long_desc">Used by DG-BIC and BF-BIC. BIC charges the penalty for each parameter, and an edge between two discrete variables has a parameter for each pair of their categories, less one each. So an edge between discrete variables needs much stronger evidence than an edge between continuous ones, and is missed more often; the graph then tends to fail a Markov check. With this option the penalty is charged for each edge instead, as the chi-square quantile for the edge's degrees of freedom at the level of evidence that the penalty discount implies for an edge between two continuous variables. Every edge is then held to that one level. For DG-BIC, on data with no discrete variables this changes nothing. For BF-BIC an edge between two continuous variables also has several parameters, as many as the product of the numbers of basis columns used on the two sides, so the option matters for continuous data as well. The same penalty discount gives more edges with this option than without, so compare results at penalty discount 2 with it against 1 without. This is not part of the published score.</span></li>
+        <li>Default Value: <span id="penaltyPerEdge_default_value">false</span></li>
+        <li>Lower Bound: <span id="penaltyPerEdge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="penaltyPerEdge_upper_bound"></span></li>
+        <li>Value Type: <span id="penaltyPerEdge_value_type">Boolean</span></li>
+    </ul>
+
     === percentDiscrete ===
     <h3 class="parameter_description" id="percentDiscrete">percentDiscrete</h3>
     <ul class="parameter_description_list">
@@ -6426,6 +7499,16 @@ Source:
         </li>
     </ul>
 
+    === prob ===
+    <h3 class="parameter_description" id="prob">prob</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="prob_short_desc">Inject missing data: default probability that a value is deleted</span></li>
+        <li>Long Description: <span id="prob_long_desc">Used by the Inject Missing Data box. The rate at which values are deleted, for variables the rate profile does not name. It is the rate for every variable when the rate profile is empty.</span></li>
+        <li>Default Value: <span id="prob_default_value">0.02</span></li>
+        <li>Lower Bound: <span id="prob_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="prob_upper_bound">1.0</span></li>
+        <li>Value Type: <span id="prob_value_type">Double</span></li>
+    </ul>
     === probabilityOfEdge ===
     <h3 class="parameter_description" id="probabilityOfEdge">probabilityOfEdge</h3>
     <ul class="parameter_description_list">
@@ -7283,12 +8366,12 @@ Source:
         scale free graphs described in B. Bollobas,C. Borgs, J. Chayes, and
         O. Riordan (2003). Please see this article for a description of the
         parameters.</span></li>
-        <li>Default Value: <span id="scaleFreeDeltaIn_default_value">3</span></li>
+        <li>Default Value: <span id="scaleFreeDeltaIn_default_value">3.0</span></li>
         <li>Lower Bound:
-            <span id="scaleFreeDeltaIn_lower_bound">-2147483648</span></li>
-        <li>Upper Bound: <span id="scaleFreeDeltaIn_upper_bound">2147483647</span></li>
+            <span id="scaleFreeDeltaIn_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="scaleFreeDeltaIn_upper_bound">1.7976931348623157E308</span></li>
         <li>Value
-            Type: <span id="scaleFreeDeltaIn_value_type">Integer</span></li>
+            Type: <span id="scaleFreeDeltaIn_value_type">Double</span></li>
     </ul>
 
     === scaleFreeDeltaOut ===
@@ -7301,12 +8384,12 @@ Source:
         generating scale free graphs described in B. Bollobas,C. Borgs, J.
         Chayes, and O. Riordan (2003). Please see this article for a
         description of the parameters.</span></li>
-        <li>Default Value: <span id="scaleFreeDeltaOut_default_value">3</span></li>
+        <li>Default Value: <span id="scaleFreeDeltaOut_default_value">3.0</span></li>
         <li>Lower Bound:
-            <span id="scaleFreeDeltaOut_lower_bound">-2147483648</span></li>
-        <li>Upper Bound: <span id="scaleFreeDeltaOut_upper_bound">2147483647</span></li>
+            <span id="scaleFreeDeltaOut_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="scaleFreeDeltaOut_upper_bound">1.7976931348623157E308</span></li>
         <li>Value
-            Type: <span id="scaleFreeDeltaOut_value_type">Integer</span></li>
+            Type: <span id="scaleFreeDeltaOut_value_type">Double</span></li>
     </ul>
 
     === scalingFactor ===
@@ -7401,7 +8484,7 @@ Source:
                 skips setting a new seed.</span></li>
         <li>Default Value: <span id="seed_default_value">-1</span></li>
         <li>Lower Bound:
-            <span id="seed_lower_bound">50</span></li>
+            <span id="seed_lower_bound">-1</span></li>
         <li>Upper
             Bound: <span id="seed_upper_bound">9223372036854775807</span></li>
         <li>Value Type: <span id="seed_value_type">Long</span></li>
@@ -7501,6 +8584,16 @@ Source:
             <span id="semImSimulationType_value_type">Boolean</span></li>
     </ul>
 
+    === semOptimizerType ===
+    <h3 class="parameter_description" id="semOptimizerType">semOptimizerType</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="semOptimizerType_short_desc">SEM estimator: the optimizer</span></li>
+        <li>Long Description: <span id="semOptimizerType_long_desc">Used by the SEM Estimator box. One of Regression, EM, Powell, Random Search or RICF.</span></li>
+        <li>Default Value: <span id="semOptimizerType_default_value">Regression</span></li>
+        <li>Lower Bound: <span id="semOptimizerType_lower_bound"></span></li>
+        <li>Upper Bound: <span id="semOptimizerType_upper_bound"></span></li>
+        <li>Value Type: <span id="semOptimizerType_value_type">String</span></li>
+    </ul>
     === sepsetFinderMethod ===
     <h3 class="parameter_description" id="sepsetFinderMethod">sepsetFinderMethod</h3>
     <ul class="parameter_description_list">
@@ -7646,6 +8739,23 @@ Source:
         <li>Value Type: <span id="skipNumRecords_value_type">Integer</span></li>
     </ul>
 
+    === splitDeferTies ===
+    <h3 class="parameter_description" id="splitDeferTies">splitDeferTies</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="splitDeferTies_short_desc">
+                Yes if placements that tie with the best are also deferred and explored
+            </span></li>
+        <li>Long Description: <span id="splitDeferTies_long_desc">
+                Applies when the split delta is above 0. A placement that ties with the move being made, to within 0.000001, gives the same model but a different ordering to start a run from. When Yes, such ties are deferred and explored like other near-tied placements; this takes more runs, and in trials found a better-scoring model more often. When No, they are left out; this takes fewer runs. With Yes, consider a higher cap on the number of runs for larger problems.
+        </span></li>
+        <li>Default Value: <span id="splitDeferTies_default_value">true</span></li>
+        <li>Lower
+            Bound: <span id="splitDeferTies_lower_bound"></span></li>
+        <li>Upper Bound: <span id="splitDeferTies_upper_bound"></span></li>
+        <li>Value Type:
+            <span id="splitDeferTies_value_type">Boolean</span></li>
+    </ul>
+
     === splitDelta ===
     <h3 class="parameter_description" id="splitDelta">splitDelta</h3>
     <ul class="parameter_description_list">
@@ -7653,7 +8763,7 @@ Source:
                 Score gap below which near-tied orderings are deferred and explored (0 = off)
             </span></li>
         <li>Long Description: <span id="splitDelta_long_desc">
-                When an improving move beats an alternative placement by less than this amount, the alternative is deferred for separate exploration.
+                When an improving move beats an alternative placement by less than this amount, the alternative is deferred for separate exploration. Whether an alternative that ties with the move is deferred too is set by splitDeferTies.
         </span></li>
         <li>Default
             Value: <span id="splitDelta_default_value">0.0</span></li>
@@ -7753,8 +8863,12 @@ Source:
         parameter, every rank decision pools the within-domain statistics across domains, and for RLCD the
         first stage is scored on the within-domain covariance. For data gathered in several batches,
         sites, or cohorts whose causal structure is shared but whose coefficients and means may differ by
-        domain. Note for RLCD in the interface: RLCD accepts continuous data, so code the domain index as
-        an integer-valued continuous column. </span></li>
+        domain. The domain column may be discrete or a continuous column of whole numbers; for RLCD, which is
+        otherwise a continuous-data method, a discrete domain column is recoded internally. With missing values, RLCD in stratified mode estimates the
+        covariance within each domain by the missingDataPolicy ("em", "pairwise" or "listwise"; the
+        testwise and multiple-imputation policies cannot be combined with stratification) or, with
+        rlcdCensorCeiling on, by the censored model, and pools the per-domain rank statistics from those
+        matrices. </span></li>
         <li>Default Value: <span id="stratifyByDomain_default_value">false</span></li>
         <li>Lower Bound: <span id="stratifyByDomain_lower_bound"></span></li>
         <li>Upper Bound: <span id="stratifyByDomain_upper_bound"></span></li>
@@ -7778,6 +8892,16 @@ Source:
         <li>Value Type: <span id="structurePrior_value_type">Double</span></li>
     </ul>
 
+    === symmetricAlpha ===
+    <h3 class="parameter_description" id="symmetricAlpha">symmetricAlpha</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="symmetricAlpha_short_desc">Dirichlet prior: the pseudocount used for every cell</span></li>
+        <li>Long Description: <span id="symmetricAlpha_long_desc">Used by the Dirichlet Estimator box and the Dirichlet Bayes Instantiated Model box. Every pseudocount of the Dirichlet prior is set to this value.</span></li>
+        <li>Default Value: <span id="symmetricAlpha_default_value">1.0</span></li>
+        <li>Lower Bound: <span id="symmetricAlpha_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="symmetricAlpha_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="symmetricAlpha_value_type">Double</span></li>
+    </ul>
     === symmetricFirstStep ===
     <h3 class="parameter_description" id="symmetricFirstStep">symmetricFirstStep</h3>
     <ul class="parameter_description_list">
@@ -7886,6 +9010,26 @@ Source:
         <li>Value Type: <span id="tetrad_test_fofc_value_type">Integer</span></li>
     </ul>
 
+    === thinRowsK ===
+    <h3 class="parameter_description" id="thinRowsK">thinRowsK</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="thinRowsK_short_desc">Thin rows: keep every kth row</span></li>
+        <li>Long Description: <span id="thinRowsK_long_desc">Used by the Thin Rows data box. Every kth row of each data set is kept, starting from the offset row.</span></li>
+        <li>Default Value: <span id="thinRowsK_default_value">2</span></li>
+        <li>Lower Bound: <span id="thinRowsK_lower_bound">1</span></li>
+        <li>Upper Bound: <span id="thinRowsK_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="thinRowsK_value_type">Integer</span></li>
+    </ul>
+    === thinRowsOffset ===
+    <h3 class="parameter_description" id="thinRowsOffset">thinRowsOffset</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="thinRowsOffset_short_desc">Thin rows: offset of the first row kept (0 = first row)</span></li>
+        <li>Long Description: <span id="thinRowsOffset_long_desc">Used by the Thin Rows data box. The position of the first row that is kept, counting from 0.</span></li>
+        <li>Default Value: <span id="thinRowsOffset_default_value">0</span></li>
+        <li>Lower Bound: <span id="thinRowsOffset_lower_bound">0</span></li>
+        <li>Upper Bound: <span id="thinRowsOffset_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="thinRowsOffset_value_type">Integer</span></li>
+    </ul>
     === thr ===
     <h3 class="parameter_description" id="thr">thr</h3>
     <ul class="parameter_description_list">
@@ -7997,6 +9141,34 @@ Source:
         <li>Value Type: <span id="thresholdW_value_type">Double</span></li>
     </ul>
 
+    === tieredBackgroundKnowledge ===
+    <h3 class="parameter_description" id="tieredBackgroundKnowledge">tieredBackgroundKnowledge</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="tieredBackgroundKnowledge_short_desc">
+        Yes if tiers should be read as in Andrews, Spirtes and Cooper (2020): edges across tiers are directed</span></li>
+        <li>Long Description: <span id="tieredBackgroundKnowledge_long_desc">
+        Ordinarily a tier says only that a later variable does not cause an earlier one, and a search for a
+        PAG puts an arrowhead at the later variable of an adjacent pair. That leaves open that the earlier
+        variable is not a cause of the later one and the two are adjacent only through a latent common
+        cause. If this is set to true ("Yes"), the tiers are read as the tiered background knowledge of
+        Andrews, Spirtes and Cooper (2020), "On the Completeness of Causal Discovery in the Presence of Latent
+        Confounding with Tiered Background Knowledge" (AISTATS, PMLR 108): a variable in an earlier tier is
+        an ancestor of every variable in a later tier that it is adjacent to. Every edge across tiers is then
+        oriented as directed, from the earlier variable to the later, and the usual orientation rules follow.
+        (A directed edge does not rule out a latent common cause in addition.) The paper's examples are an
+        instrument, context or intervention variables, and time-ordered data in which any latent
+        confounding is within a time. Do not use it when something unmeasured may carry over from one tier
+        to the next and make an earlier and a later variable adjacent without the earlier causing the
+        later. The knowledge must put every variable in a tier, have at least two tiers, and contain nothing
+        else: no forbidden or required edges or groups, no tier marked forbidden within or as causing only
+        the next tier, and no additional tier structures; otherwise the search stops with a message. The
+        paper assumes no selection bias, and its completeness result is for an independence oracle.</span></li>
+        <li>Default Value: <span id="tieredBackgroundKnowledge_default_value">false</span></li>
+        <li>Lower Bound: <span id="tieredBackgroundKnowledge_lower_bound"></span></li>
+        <li>Upper Bound: <span id="tieredBackgroundKnowledge_upper_bound"></span></li>
+        <li>Value Type: <span id="tieredBackgroundKnowledge_value_type">Boolean</span></li>
+    </ul>
+
     === timeLag ===
     <h3 class="parameter_description" id="timeLag">timeLag</h3>
     <ul class="parameter_description_list">
@@ -8060,6 +9232,16 @@ Source:
         <li>Value Type: <span id="timeout_value_type">Integer</span></li>
     </ul>
 
+    === tolerance ===
+    <h3 class="parameter_description" id="tolerance">tolerance</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="tolerance_short_desc">EM Bayes estimator: convergence tolerance</span></li>
+        <li>Long Description: <span id="tolerance_long_desc">Used by the EM Bayes Estimator box. The data are used to estimate the parameters of the Bayes instantiated model iteratively, until the distance between successive vectors of parameters is less than this.</span></li>
+        <li>Default Value: <span id="tolerance_default_value">0.0001</span></li>
+        <li>Lower Bound: <span id="tolerance_lower_bound">0.0</span></li>
+        <li>Upper Bound: <span id="tolerance_upper_bound">1.7976931348623157E308</span></li>
+        <li>Value Type: <span id="tolerance_value_type">Double</span></li>
+    </ul>
     === topBracket ===
     <h3 class="parameter_description" id="topBracket">topBracket</h3>
     <ul class="parameter_description_list">
@@ -8415,6 +9597,26 @@ Source:
         <li>Value Type: <span id="twoCycleScreeningThreshold_value_type">Double</span></li>
     </ul>
 
+    === uniformityTestParam ===
+    <h3 class="parameter_description" id="uniformityTestParam">uniformityTestParam</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="uniformityTestParam_short_desc">Vertex check: the test of uniformity for the p-values</span></li>
+        <li>Long Description: <span id="uniformityTestParam_long_desc">Used by the Vertex Check box. One of kolmogorovSmirnoff, andersonDarling or wildBootstrap.</span></li>
+        <li>Default Value: <span id="uniformityTestParam_default_value">kolmogorovSmirnoff</span></li>
+        <li>Lower Bound: <span id="uniformityTestParam_lower_bound"></span></li>
+        <li>Upper Bound: <span id="uniformityTestParam_upper_bound"></span></li>
+        <li>Value Type: <span id="uniformityTestParam_value_type">String</span></li>
+    </ul>
+    === unlog ===
+    <h3 class="parameter_description" id="unlog">unlog</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="unlog_short_desc">Log transform: yes if the data should be unlogged instead</span></li>
+        <li>Long Description: <span id="unlog_long_desc">Used by the Log Transform data box. If yes, the inverse transform exp(x) - a is applied in place of the log transform.</span></li>
+        <li>Default Value: <span id="unlog_default_value">false</span></li>
+        <li>Lower Bound: <span id="unlog_lower_bound"></span></li>
+        <li>Upper Bound: <span id="unlog_upper_bound"></span></li>
+        <li>Value Type: <span id="unlog_value_type">Boolean</span></li>
+    </ul>
     === upperBound ===
     <h3 class="parameter_description" id="upperBound">upperBound</h3>
     <ul class="parameter_description_list">
@@ -8426,6 +9628,16 @@ Source:
         <li>Value Type: <span id="upperBound_value_type">Double</span></li>
     </ul>
 
+    === upperBoundNumVals ===
+    <h3 class="parameter_description" id="upperBoundNumVals">upperBoundNumVals</h3>
+    <ul class="parameter_description_list">
+        <li>Short Description: <span id="upperBoundNumVals_short_desc">Bayes parametric model: greatest number of categories per variable</span></li>
+        <li>Long Description: <span id="upperBoundNumVals_long_desc">Used by the Bayes Parametric Model box when categories are assigned automatically in a range. Each variable is given a number of categories no larger than this.</span></li>
+        <li>Default Value: <span id="upperBoundNumVals_default_value">4</span></li>
+        <li>Lower Bound: <span id="upperBoundNumVals_lower_bound">2</span></li>
+        <li>Upper Bound: <span id="upperBoundNumVals_upper_bound">2147483647</span></li>
+        <li>Value Type: <span id="upperBoundNumVals_value_type">Integer</span></li>
+    </ul>
     === useAdaptiveZBins ===
     <h3 class="parameter_description" id="useAdaptiveZBins">useAdaptiveZBins</h3>
     <ul class="parameter_description_list">
@@ -8476,16 +9688,8 @@ Source:
     === useBesDefaultTrue ===
     <h3 class="parameter_description" id="useBesDefaultTrue">useBesDefaultTrue</h3>
     <ul class="parameter_description_list">
-        <li>Short Description: <span id="useBesDefaultTrue_short_desc">True if the BES step of BOSS should be used
-        (recommended for hybrid algorithms)</span></li>
-        <li>Long Description: <span id="useBesDefaultTrue_long_desc">Hybrid latent-variable algorithms that start
-                    from a BOSS CPDAG (BFCI, BFCI-C, BFCI-D, FCIT and relatives, GMAS, LV-heuristic, BOSS-CCD, ION)
-                    rely on that CPDAG being an I-map of the data; the backward equivalence search (BES) step of
-                    BOSS is what guarantees this under faithfulness. Without it BOSS can stop at a non-I-map local
-                    optimum, and the resulting false separations are propagated as false colliders that the later
-                    phases of these algorithms cannot undo. For these algorithms the step is therefore on by
-                    default; it costs little time relative to the rest of the search. Plain BOSS as a CPDAG
-                    search is controlled by the separate useBes parameter.</span></li>
+        <li>Short Description: <span id="useBesDefaultTrue_short_desc">True if the BES step of BOSS should be used (default true)</span></li>
+        <li>Long Description: <span id="useBesDefaultTrue_long_desc">For searches that start from a run of BOSS. With true, the default, BOSS finishes with the backward equivalence search (BES) step, which removes edges the permutation search left in and, under faithfulness, makes the result an I-map of the data. Without it BOSS can stop at a local optimum that is not an I-map. The step costs little time relative to the rest of the search. Plain BOSS as a CPDAG search is controlled by the separate useBes parameter.</span></li>
         <li>Default Value: <span id="useBesDefaultTrue_default_value">true</span></li>
         <li>Lower Bound: <span id="useBesDefaultTrue_lower_bound"></span></li>
         <li>Upper Bound: <span id="useBesDefaultTrue_upper_bound"></span></li>
@@ -8698,7 +9902,7 @@ Source:
     <h3 class="parameter_description" id="useSaturatingStep">useSaturatingStep</h3>
     <ul class="parameter_description_list">
         <li>Short Description: <span id="useSaturatingStep_short_desc">True if the saturating (joint-removal) step should run after the single-edge passes</span></li>
-        <li>Long Description: <span id="useSaturatingStep_long_desc">In the gated *-FCI variants, after the single-edge removal passes, jointly remove the pairs that have a test-confirmed separating set but whose single removals the legality gate rejected, accepting the result if it is a legal PAG. In the oracle a reachable state can have no legal single removal while the joint removal gives the true PAG, so this step is needed for correctness. It does nothing on a run that does not stall.</span></li>
+        <li>Long Description: <span id="useSaturatingStep_long_desc">After the single-edge removal passes, jointly remove the pairs that have a test-confirmed separating set but whose single removals the legality gate rejected, accepting the result if it is a legal PAG. In the oracle a reachable state can have no legal single removal while the joint removal gives the true PAG, so this step is needed for correctness. It does nothing on a run that does not stall. In FCIT, FCIT-ZM, and the *-FCI family (BFCI, GFCI, SP-FCI, GRaSP-FCI) this parameter is consulted only when fcitCorrectness is 3 (Neither); options 1 and 2 never run the step. Setting fcitCorrectness to 3 and this to false runs the search with no correctness warrant at all, which is useful only for measuring what the step contributes.</span></li>
         <li>Default Value: <span id="useSaturatingStep_default_value">true</span></li>
         <li>Lower Bound: <span id="useSaturatingStep_lower_bound"></span></li>
         <li>Upper Bound: <span id="useSaturatingStep_upper_bound"></span></li>

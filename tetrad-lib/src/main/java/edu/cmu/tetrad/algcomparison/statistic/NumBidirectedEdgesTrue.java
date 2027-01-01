@@ -50,7 +50,7 @@ public class NumBidirectedEdgesTrue implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "BIDT";
+        return "Bidir-N-Ref";
     }
 
     /**
@@ -58,7 +58,8 @@ public class NumBidirectedEdgesTrue implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Num Bidirected Edges in True";
+        return "Number of bidirected edges X<->Y in the reference graph as given (the true PAG or MAG when "
+               + "comparing to one)";
     }
 
     /**

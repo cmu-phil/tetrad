@@ -51,7 +51,7 @@ public class TrueDagRecallTails implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "--*-Rec";
+        return "Tail-Rec-DAG";
     }
 
     /**
@@ -59,7 +59,8 @@ public class TrueDagRecallTails implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Proportion of X~~>Y in true, with X*-*T in est, for which X-->Y in est";
+        return "Of the adjacent pairs of the estimated PAG where X is an ancestor of Y in the true DAG, the "
+               + "fraction oriented X-->Y";
     }
 
     /**

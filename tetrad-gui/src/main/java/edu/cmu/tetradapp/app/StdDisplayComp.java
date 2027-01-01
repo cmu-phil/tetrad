@@ -1,5 +1,6 @@
 package edu.cmu.tetradapp.app;
 
+import edu.cmu.tetradapp.util.NoteMark;
 import edu.cmu.tetradapp.workbench.DisplayNodeUtils;
 import edu.cmu.tetradapp.workbench.WorkbenchStyle;
 
@@ -57,6 +58,12 @@ public class StdDisplayComp extends JComponent implements SessionDisplayComp {
      */
     private static final int MIN_WIDTH = 96;
 
+    /**
+     * Distance of the note mark from the right edge of the card. With the mark's width this comes to less than the
+     * horizontal padding, so the mark stays clear of the band's label.
+     */
+    private static final int NOTE_MARK_INSET = 4;
+
     private static final Font FALLBACK_FONT = new Font("Dialog", Font.PLAIN, 12);
 
     /**
@@ -80,6 +87,11 @@ public class StdDisplayComp extends JComponent implements SessionDisplayComp {
      * Whether the node is selected.
      */
     private boolean selected;
+
+    /**
+     * Whether the box has a note; if so, the note mark is painted at the right of the type band.
+     */
+    private boolean hasNote;
 
     /**
      * Constructs a session node card. The image path is accepted for configuration compatibility and ignored.
@@ -292,6 +304,39 @@ public class StdDisplayComp extends JComponent implements SessionDisplayComp {
         resize();
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The mark sits in the padding at the right of the type band, which the band's label never reaches, so a note
+     * does not change the size of the box.
+     */
+    @Override
+    public void setHasNote(boolean hasNote) {
+        if (this.hasNote != hasNote) {
+            this.hasNote = hasNote;
+            repaint();
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Rectangle getNoteMarkBounds() {
+        if (!this.hasNote) {
+            return null;
+        }
+
+        Rectangle mark = noteMark();
+        mark.grow(4, 4);
+        return mark;
+    }
+
+    private Rectangle noteMark() {
+        return new Rectangle(getWidth() - NOTE_MARK_INSET - NoteMark.WIDTH, (BAND_HEIGHT - NoteMark.HEIGHT) / 2,
+                NoteMark.WIDTH, NoteMark.HEIGHT);
+    }
+
     // ---------------------------------------------------------------- geometry
 
     private Shape getShape() {
@@ -393,6 +438,12 @@ public class StdDisplayComp extends JComponent implements SessionDisplayComp {
                 int ty = (BAND_HEIGHT - bfm.getHeight()) / 2 + bfm.getAscent();
                 g2.setColor(bandText(nodeType));
                 g2.drawString(label, tx, ty);
+            }
+
+            // Note mark, for a box that has a note.
+            if (hasNote) {
+                Rectangle mark = noteMark();
+                NoteMark.paint(g2, mark.x, mark.y, mark.width, mark.height);
             }
 
             // Name.

@@ -92,12 +92,12 @@ public class BayesPmWrapper implements SessionModel {
         int lowerBound;
         int upperBound;
 
-        if (params.getString("initializationMode", "trinary").equals("trinary")) {
+        if (params.getString("bayesPmInitializationMode").equals("trinary")) {
             lowerBound = upperBound = 3;
             setBayesPm(graph, lowerBound, upperBound);
-        } else if (params.getString("initializationMode", "trinary").equals("range")) {
-            lowerBound = params.getInt("minCategories", 2);
-            upperBound = params.getInt("maxCategories", 4);
+        } else if (params.getString("bayesPmInitializationMode").equals("range")) {
+            lowerBound = params.getInt("lowerBoundNumVals", 2);
+            upperBound = params.getInt("upperBoundNumVals", 4);
             setBayesPm(graph, lowerBound, upperBound);
         } else {
             throw new IllegalStateException("Unrecognized type.");
@@ -164,12 +164,12 @@ public class BayesPmWrapper implements SessionModel {
         int lowerBound;
         int upperBound;
 
-        if (params.getString("initializationMode", "trinary").equals("trinary")) {
+        if (params.getString("bayesPmInitializationMode").equals("trinary")) {
             lowerBound = upperBound = 3;
             setBayesPm(new BayesPm(graph, bayesPm, lowerBound, upperBound));
-        } else if (params.getString("initializationMode", "trinary").equals("range")) {
-            lowerBound = params.getInt("minCategories", 2);
-            upperBound = params.getInt("maxCategories", 4);
+        } else if (params.getString("bayesPmInitializationMode").equals("range")) {
+            lowerBound = params.getInt("lowerBoundNumVals", 2);
+            upperBound = params.getInt("upperBoundNumVals", 4);
             setBayesPm(graph, lowerBound, upperBound);
         } else {
             throw new IllegalStateException("Unrecognized type.");
@@ -201,16 +201,21 @@ public class BayesPmWrapper implements SessionModel {
         int lowerBound;
         int upperBound;
 
-        if (params.getString("bayesPmInitializationMode", "range").equals("trinary")) {
+        if (params.getString("bayesPmInitializationMode").equals("trinary")) {
             lowerBound = upperBound = 3;
             setBayesPm(graph, lowerBound, upperBound);
-        } else if (params.getString("bayesPmInitializationMode", "range").equals("range")) {
+        } else if (params.getString("bayesPmInitializationMode").equals("range")) {
             lowerBound = params.getInt("lowerBoundNumVals", 2);
             upperBound = params.getInt("upperBoundNumVals", 4);
             setBayesPm(graph, lowerBound, upperBound);
-        } else if (params.getString("bayesPmInitializationMode", "range").equals("copy")) {
-//            setBayesPm(graph, pm, lowerBound, upperBound);
-        }else {
+        } else if (params.getString("bayesPmInitializationMode").equals("copy")) {
+            // "copy" takes each variable's categories from an existing Bayes PM and gives any variable not in it a
+            // number from the range. Here there is no existing Bayes PM, so every variable gets a number from the
+            // range. This branch used to set no model at all, leaving a box that failed when opened.
+            lowerBound = params.getInt("lowerBoundNumVals", 2);
+            upperBound = params.getInt("upperBoundNumVals", 4);
+            setBayesPm(graph, lowerBound, upperBound);
+        } else {
             throw new IllegalStateException("Unrecognized type.");
         }
     }
@@ -245,14 +250,14 @@ public class BayesPmWrapper implements SessionModel {
         int lowerBound;
         int upperBound;
 
-        if (params.getString("bayesPmInitializationMode", "range").equals("trinary")) {
+        if (params.getString("bayesPmInitializationMode").equals("trinary")) {
             lowerBound = upperBound = 3;
             setBayesPm(graph, lowerBound, upperBound);
-        } else if (params.getString("bayesPmInitializationMode", "range").equals("range")) {
+        } else if (params.getString("bayesPmInitializationMode").equals("range")) {
             lowerBound = params.getInt("lowerBoundNumVals", 2);
             upperBound = params.getInt("upperBoundNumVals", 4);
             setBayesPm(graph, bayesPm, lowerBound, upperBound);
-        }else if (params.getString("bayesPmInitializationMode", "range").equals("copy")) {
+        }else if (params.getString("bayesPmInitializationMode").equals("copy")) {
             lowerBound = params.getInt("lowerBoundNumVals", 2);
             upperBound = params.getInt("upperBoundNumVals", 4);
             setBayesPm(graph, bayesPm, lowerBound, upperBound);
@@ -422,11 +427,11 @@ public class BayesPmWrapper implements SessionModel {
         int lowerBound;
         int upperBound;
 
-        if (params.getString("bayesPmInitializationMode", "trinary").equals("trinary")) {
+        if (params.getString("bayesPmInitializationMode").equals("trinary")) {
             lowerBound = upperBound = 3;
-        } else if (params.getString("bayesPmInitializationMode", "trinary").equals("range")) {
-            lowerBound = params.getInt("minCategories", 2);
-            upperBound = params.getInt("maxCategories", 4);
+        } else if (params.getString("bayesPmInitializationMode").equals("range")) {
+            lowerBound = params.getInt("lowerBoundNumVals", 2);
+            upperBound = params.getInt("upperBoundNumVals", 4);
         } else {
             throw new IllegalStateException("Unrecognized type.");
         }
@@ -457,15 +462,15 @@ public class BayesPmWrapper implements SessionModel {
             int lowerBound;
             int upperBound;
 
-            String string = params.getString("bayesPmInitializationMode", "trinary");
+            String string = params.getString("bayesPmInitializationMode");
 
             if (string.equals("trinary")) {
                 lowerBound = upperBound = 3;
                 setBayesPm(new BayesPm(graph,
                         oldBayesPmWrapper.getBayesPm(), lowerBound, upperBound));
             } else if (string.equals("range")) {
-                lowerBound = params.getInt("minCategories", 2);
-                upperBound = params.getInt("maxCategories", 4);
+                lowerBound = params.getInt("lowerBoundNumVals", 2);
+                upperBound = params.getInt("upperBoundNumVals", 4);
                 setBayesPm(graph, lowerBound, upperBound);
             } else {
                 throw new IllegalStateException("Unrecognized type.");

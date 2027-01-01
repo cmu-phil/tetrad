@@ -22,7 +22,10 @@ package edu.cmu.tetradapp.editor;
 
 import edu.cmu.tetradapp.session.ModificationRegistery;
 import edu.cmu.tetradapp.util.EditorWindowIndirectRef;
+import edu.cmu.tetradapp.model.SessionNotes;
 import edu.cmu.tetradapp.util.FinalizingEditor;
+import edu.cmu.tetradapp.util.NoteHolder;
+import edu.cmu.tetradapp.util.NoteMark;
 import edu.cmu.tetrad.util.TMath;
 import org.jetbrains.annotations.NotNull;
 
@@ -61,6 +64,28 @@ public class EditorWindow extends JInternalFrame
      * The button the user clicks to dismiss the dialog.
      */
     private JButton okButton;
+
+    /**
+     * The row of buttons at the bottom of the window.
+     */
+    private Box buttonRow;
+
+    /**
+     * What the window's Note button reads and writes the note of (for a session box's editor, the box), or null if
+     * the window has no Note button.
+     */
+    private transient NoteHolder noteHolder;
+
+    /**
+     * The Note button, or null if the window has none.
+     */
+    private JButton noteButton;
+
+    /**
+     * Space at the right of the button row as wide as the Note button at its left, so that the Note button does not
+     * push the other buttons off center.
+     */
+    private Component noteBalance;
 
     /**
      * Pops a new editor window up from a dialog.
@@ -140,6 +165,7 @@ public class EditorWindow extends JInternalFrame
 
         b0.add(editor);
         b0.add(b);
+        this.buttonRow = b;
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
 
@@ -162,6 +188,62 @@ public class EditorWindow extends JInternalFrame
         }
 
         pack();
+    }
+
+    /**
+     * Gives the window a Note button, at the left of its row of buttons, that opens the note of the given holder. The
+     * editor window of every session box is given one, for the note saying what the box is for, so that the note is
+     * at hand in the same place whatever kind of box it is. The note is kept when its own dialog is finished with; it
+     * is not part of what this window's own buttons keep or cancel.
+     *
+     * @param noteHolder what the note is about; if null, nothing is done.
+     */
+    public void setNoteHolder(NoteHolder noteHolder) {
+        if (noteHolder == null || this.noteButton != null || this.buttonRow == null) {
+            return;
+        }
+
+        this.noteHolder = noteHolder;
+        this.noteButton = new JButton();
+        this.noteButton.setIconTextGap(6);
+        this.noteButton.addActionListener(e -> {
+
+            // The holder refreshes this button if it knows this window; refreshing here as well covers one that
+            // does not.
+            this.noteHolder.editNote(EditorWindow.this);
+            refreshNote();
+        });
+
+        this.buttonRow.add(Box.createHorizontalStrut(10), 0);
+        this.buttonRow.add(this.noteButton, 1);
+        refreshNote();
+    }
+
+    /**
+     * Brings the Note button, if the window has one, up to date with the note: its mark and its tool tip. Called when
+     * the note has been changed.
+     */
+    public void refreshNote() {
+        if (this.noteButton == null) {
+            return;
+        }
+
+        String note = this.noteHolder.getNote();
+        boolean hasNote = note != null && !note.isBlank();
+
+        this.noteButton.setText(hasNote ? "Note..." : "Add Note...");
+        this.noteButton.setIcon(hasNote ? new NoteMark() : null);
+        this.noteButton.setToolTipText(hasNote ? SessionNotes.toToolTip(note)
+                : "Says what this box is for. The note is kept with the box and saved with the session.");
+
+        if (this.noteBalance != null) {
+            this.buttonRow.remove(this.noteBalance);
+        }
+
+        this.noteBalance = Box.createHorizontalStrut(10 + this.noteButton.getPreferredSize().width);
+        this.buttonRow.add(this.noteBalance);
+        this.buttonRow.revalidate();
+        this.buttonRow.repaint();
     }
 
     /**

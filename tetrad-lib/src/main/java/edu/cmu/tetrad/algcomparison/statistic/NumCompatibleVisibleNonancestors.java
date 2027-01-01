@@ -51,7 +51,7 @@ public class NumCompatibleVisibleNonancestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CVNA";
+        return "Visible-Compatible-NotAncestor-N";
     }
 
     /**
@@ -59,7 +59,8 @@ public class NumCompatibleVisibleNonancestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number compatible visible X-->Y for which X is not an ancestor of Y in true";
+        return "Number of visible edges X-->Y in the estimated PAG, compatible with the true PAG, where X is not an"
+               + " ancestor of Y in the true DAG (0 for a correct PAG)";
     }
 
     /**
@@ -69,6 +70,10 @@ public class NumCompatibleVisibleNonancestors implements Statistic {
     public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel, Parameters parameters) {
         Graph dag = Statistic.trueDagOrGraph(trueDag, trueGraph);
         Graph pag = GraphTransforms.dagToPag(dag, parameters.getBoolean(Params.EXCLUDE_SELECTION_BIAS));
+
+        // The visible mark is read below, so compute it here; it used to be there only if another statistic had
+        // already marked up this graph.
+        GraphUtils.addEdgeSpecializationMarkup(estGraph);
 
         int tp = 0;
         int fp = 0;

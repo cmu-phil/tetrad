@@ -20,6 +20,8 @@
 
 package edu.cmu.tetradapp.editor;
 
+import edu.cmu.tetrad.util.JOptionUtils;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
@@ -89,7 +91,7 @@ public class PagEdgeTypeInstructions extends AbstractAction implements Clipboard
         } catch (Exception ex) {
             ex.printStackTrace();
             JOptionPane.showMessageDialog(
-                    null,
+                    JOptionUtils.centeringComp(),
                     "Could not load help page:\n" + ex.getMessage(),
                     "Help Error",
                     JOptionPane.ERROR_MESSAGE

@@ -22,6 +22,7 @@ package edu.cmu.tetrad.search.score;
 
 import edu.cmu.tetrad.data.CorrelationMatrix;
 import edu.cmu.tetrad.data.DataSet;
+import edu.cmu.tetrad.data.DiscreteVariable;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.missing.MissingDataSpec;
 import edu.cmu.tetrad.data.missing.MissingDataUtils;
@@ -30,6 +31,7 @@ import edu.cmu.tetrad.data.missing.TestwiseCovariance;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.utils.Embedding;
 import edu.cmu.tetrad.util.StatUtils;
+import org.apache.commons.math3.distribution.ChiSquaredDistribution;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +91,14 @@ public class BasisFunctionBicScore implements Score {
      * otherwise, use equations for all of X1, X2,...,Xp.
      */
     private boolean doOneEquationOnly;
+    /**
+     * True if the penalty is charged per edge instead of per parameter. See {@link #setPenaltyPerEdge(boolean)}.
+     */
+    private boolean penaltyPerEdge = false;
+    /**
+     * Per-edge penalties by degrees of freedom, for the current penalty discount.
+     */
+    private final Map<Integer, Double> edgePenalties = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Constructs a BasisFunctionBicScore object with the specified parameters.
@@ -359,9 +369,15 @@ public class BasisFunctionBicScore implements Score {
         // likelihood and is not score-equivalent across Markov-equivalent DAGs.
         List<Integer> A = new ArrayList<>(this.embedding.get(i));
 
-        if (doOneEquationOnly) {
+        // One equation means the raw variable as the only response. For a continuous variable that is its first
+        // basis column. A discrete variable has no higher-order columns: its indicator columns together are the raw
+        // variable, so all of them are kept. (Before 2026-12 only the first indicator was kept, which scored a
+        // variable of three or more categories as the binary variable "first category or not".)
+        if (doOneEquationOnly && !(this.variables.get(i) instanceof DiscreteVariable)) {
             A = A.subList(0, 1);
         }
+
+        final int width = A.size();
 
         List<Integer> B = new ArrayList<>();
         for (int i_ : parents) {
@@ -385,7 +401,38 @@ public class BasisFunctionBicScore implements Score {
             B.add(i_);
         }
 
+        if (this.penaltyPerEdge) {
+            // The response's own columns, each conditioned on the earlier ones, are charged per parameter as
+            // before; that term does not depend on the parents. Each parent is charged once, as an edge.
+            double penalty = penaltyDiscount * (width * (width - 1) / 2.0) * log(getSampleSize());
+            for (int parent : parents) {
+                penalty += edgePenalty(width * this.embedding.get(parent).size());
+            }
+            return 2 * sumLik - penalty;
+        }
+
         return 2 * sumLik - penaltyDiscount * sumDof * log(getSampleSize());
+    }
+
+    /**
+     * The penalty for an edge of the given degrees of freedom under the per-edge penalty: the chi-square quantile at
+     * the level that c ln n is the quantile of for one degree of freedom. For one degree of freedom it is c ln n
+     * itself.
+     */
+    private double edgePenalty(int df) {
+        return this.edgePenalties.computeIfAbsent(df, d -> {
+            double threshold = this.penaltyDiscount * log(getSampleSize());
+            if (d == 1 || !(threshold > 0.0)) return Math.max(0.0, threshold) * d;
+
+            double level = 1.0 - new ChiSquaredDistribution(1).cumulativeProbability(threshold);
+
+            // Far enough out that the level is not representable, the quantile is not either; fall back to the
+            // per-parameter penalty, which is what it tends to from below.
+            if (!(level > 1e-300)) return threshold * d;
+
+            double quantile = new ChiSquaredDistribution(d).inverseCumulativeProbability(1.0 - level);
+            return Double.isFinite(quantile) ? Math.min(quantile, threshold * d) : threshold * d;
+        });
     }
 
     /*
@@ -522,6 +569,35 @@ public class BasisFunctionBicScore implements Score {
     public void setPenaltyDiscount(double penaltyDiscount) {
         this.penaltyDiscount = penaltyDiscount;
         this.bic.setPenaltyDiscount(penaltyDiscount);
+        this.edgePenalties.clear();
+    }
+
+    /**
+     * Reports whether the penalty is charged per edge.
+     *
+     * @return True if the penalty is charged per edge, false if per parameter (BIC, the default).
+     */
+    public boolean isPenaltyPerEdge() {
+        return this.penaltyPerEdge;
+    }
+
+    /**
+     * Sets whether the penalty is charged per edge, at one level of evidence for every edge, instead of per
+     * parameter. Default false, which is BIC as published.
+     * <p>
+     * BIC charges c ln n for each parameter. An edge between two continuous variables has as many parameters as the
+     * product of the widths of the two embedded blocks: nine at truncation limit three, or three if only one
+     * equation is used. The evidence an edge must show before it is added therefore grows with the truncation
+     * limit, and an edge that a linear score would add at c ln n may be left out. With this option an edge of d
+     * parameters is charged the chi-square quantile on d degrees of freedom at the tail probability that c ln n has
+     * on one degree of freedom, so that every edge is held to the same level of evidence whatever its width. For
+     * d = 1 the two penalties are the same.
+     *
+     * @param penaltyPerEdge True for the per-edge penalty.
+     */
+    public void setPenaltyPerEdge(boolean penaltyPerEdge) {
+        this.penaltyPerEdge = penaltyPerEdge;
+        this.edgePenalties.clear();
     }
 
     /**
@@ -534,10 +610,19 @@ public class BasisFunctionBicScore implements Score {
     }
 
     /**
-     * When calculation the score for X = &lt;X1 = X, X2, X3,..., Xp&gt; use the equation for X1 only, if true;
-     * otherwise, use equations for all of X1, X2,...,Xp.
+     * When calculating the score for a continuous X with embedded columns X1 = X, X2, ..., Xp, use the equation for
+     * X1 only, if true; otherwise, use equations for all of X1, X2, ..., Xp. The default is false, which is the score
+     * as published.
+     * <p>
+     * The equations for X2, ..., Xp model the mean of a higher-order column of X as a sum of functions of the
+     * parents, one at a time. That is misspecified when X has two or more parents: if X = a Z1 + b Z2 + e, the
+     * second-order column of X contains the product Z1 Z2. Any other variable that carries that product, such as
+     * another child of Z1 and Z2, then improves the likelihood, and the score adds an edge that is not there. The
+     * equation for X1 alone has no such term.
+     * <p>
+     * A discrete variable has no higher-order columns, so all of its indicator columns are kept.
      *
-     * @param doOneEquationOnly True if only the equation for X1 is to be used for X = X1,...,Xp.     *
+     * @param doOneEquationOnly True if only the equation for X1 is to be used for X = X1,...,Xp.
      */
     public void setDoOneEquationOnly(boolean doOneEquationOnly) {
         this.doOneEquationOnly = doOneEquationOnly;

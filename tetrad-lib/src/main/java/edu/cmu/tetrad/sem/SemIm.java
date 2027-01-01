@@ -558,11 +558,10 @@ public final class SemIm implements Im, ISemIm {
      * @throws ParseException If there is an issue parsing the input parameters.
      */
     public static @NotNull Result simulatePossibleShrinkage(Parameters params, Graph g) throws ParseException {
-        // Shrinkage: 1=None, 2=Ridge, 3=LedoitâWolf
-        params.set(Params.SHRINKAGE_MODE, 3);
-        // Optional ridge/pinv knobs (used if present)
-        params.set(Params.REGULARIZATION_LAMBDA, 1e-3);
-
+        // The shrinkage mode and the regularization lambda are the caller's settings and are left as given. Until
+        // 2026-12 this method set them, to Ledoit-Wolf and 1e-3, in the caller's Parameters. They have no effect on
+        // the simulation, but a Fisher Z test built afterwards from the same Parameters then shrank its
+        // correlations and reported p-values that were too large.
         IndTestFisherZ.ShrinkageMode shrinkageMode = parseShrinkage(params);
 
         // ---- validate & resolve style ----
@@ -1026,6 +1025,67 @@ public final class SemIm implements Im, ISemIm {
 
             double mean = weightedSumOfParentMeans + intercepts[i];
             setMean(_node, mean);
+        }
+    }
+
+    /**
+     * Sets the intercepts of the given nodes in one pass, leaving the intercepts of the other nodes as they are. The
+     * result is the same as calling {@link #setIntercept(Node, double)} for each node in turn, without the work of
+     * recalculating every mean for every node.
+     *
+     * @param intercepts the new intercepts, by node.
+     * @throws UnsupportedOperationException if the SEM model is cyclic
+     */
+    public void setIntercepts(Map<Node, Double> intercepts) {
+        if (isCyclic()) {
+            throw new UnsupportedOperationException("Setting and getting of "
+                    + "intercepts is supported for acyclic SEMs only.");
+        }
+
+        // A causal order of the variables, by their directed edges alone; correlated errors do not bear on it.
+        SemGraph semGraph = getSemPm().getGraph();
+        Map<Node, List<Node>> parents = new HashMap<>();
+
+        for (Node node : getVariableNodes()) {
+            List<Node> _parents = new ArrayList<>(semGraph.getParents(node));
+            _parents.removeIf(parent -> parent.getNodeType() == NodeType.ERROR);
+            parents.put(node, _parents);
+        }
+
+        List<Node> remaining = new ArrayList<>(getVariableNodes());
+        List<Node> tierOrdering = new ArrayList<>();
+        Set<Node> placed = new HashSet<>();
+
+        while (!remaining.isEmpty()) {
+            for (Iterator<Node> i = remaining.iterator(); i.hasNext(); ) {
+                Node node = i.next();
+
+                if (placed.containsAll(parents.get(node))) {
+                    tierOrdering.add(node);
+                    placed.add(node);
+                    i.remove();
+                }
+            }
+        }
+
+        // All of the current intercepts need to be read before any mean is changed.
+        double[] _intercepts = new double[tierOrdering.size()];
+
+        for (int i = 0; i < tierOrdering.size(); i++) {
+            Node node = tierOrdering.get(i);
+            Double intercept = intercepts.get(node);
+            _intercepts[i] = intercept != null ? intercept : getIntercept(node);
+        }
+
+        for (int i = 0; i < tierOrdering.size(); i++) {
+            Node node = tierOrdering.get(i);
+            double mean = _intercepts[i];
+
+            for (Node parent : parents.get(node)) {
+                mean += getEdgeCoef(parent, node) * getMean(parent);
+            }
+
+            setMean(node, mean);
         }
     }
 
@@ -2576,8 +2636,8 @@ public final class SemIm implements Im, ISemIm {
                     return TMath.abs(value);
                 }
             } else if (parameter.getType() == ParamType.COVAR) {
-                double covLow = getParams().getDouble("covLow", 0.1);
-                double covHigh = getParams().getDouble("covHigh", 0.2);
+                double covLow = getParams().getDouble("covLow");
+                double covHigh = getParams().getDouble("covHigh");
                 double value = new Split(covLow, covHigh).nextRandom();
                 if (getParams().getBoolean("covSymmetric", true)) {
                     return value;

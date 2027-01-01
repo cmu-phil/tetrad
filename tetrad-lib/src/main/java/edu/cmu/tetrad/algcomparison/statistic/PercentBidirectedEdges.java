@@ -49,7 +49,7 @@ public class PercentBidirectedEdges implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "BID";
+        return "Bidir-Frac";
     }
 
     /**
@@ -57,7 +57,7 @@ public class PercentBidirectedEdges implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Percent Bidirected Edges";
+        return "Fraction of the edges of the estimated PAG or MAG that are bidirected X<->Y";
     }
 
     /**

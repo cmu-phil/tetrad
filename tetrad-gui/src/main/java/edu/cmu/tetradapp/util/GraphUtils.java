@@ -61,7 +61,7 @@ public class GraphUtils {
         int newGraphNumEdges = parameters.getInt("newGraphNumEdges", 3);
         boolean connected = parameters.getBoolean("randomGraphConnected", false);
         boolean addCycles = parameters.getBoolean("randomGraphAddCycles", false);
-        boolean graphRandomFoward = parameters.getBoolean("graphRandomFoward", true);
+        boolean graphRandomForward = parameters.getBoolean("graphRandomForward", true);
         int newGraphNumMeasuredNodes = parameters.getInt("newGraphNumMeasuredNodes", 5);
         int newGraphNumLatents = parameters.getInt("newGraphNumLatents", 0);
         boolean graphUniformlySelected = parameters.getBoolean("graphUniformlySelected", true);
@@ -70,7 +70,7 @@ public class GraphUtils {
         boolean randomGraphConnected = parameters.getBoolean("randomGraphConnected", connected);
         int randomGraphMaxDegree = parameters.getInt("randomGraphMaxDegree", 6);
         boolean graphChooseFixed = parameters.getBoolean("graphChooseFixed", false);
-        int numStructuralNodes = parameters.getInt("mimNumStructuralNodes", 3);
+        int numStructuralNodes = parameters.getInt("mimNumStructuralNodes");
         int numSharedParents = parameters.getInt("mimicNumSharedParents", 0);
          int metaEdgeConnectionType = parameters.getInt(Params.META_EDGE_CONNECTION_TYPE);
         int measurementModelDegree = parameters.getInt("mimNumChildrenPerLatents", 3);
@@ -79,10 +79,10 @@ public class GraphUtils {
         int numMeasuredMeasuredImpureParents = parameters.getInt("mimMeasuredMeasuredImpureParents", 0);
         int numMeasuredMeasuredImpureAssociations = parameters.getInt("mimMeasuredMeasuredImpureAssociations", 0);
         int numStructuralEdges = parameters.getInt("mimicNumStructuralEdges", 5);
-        double alpha = parameters.getDouble("scaleFreeAlpha", 0.2);
-        double beta = parameters.getDouble("scaleFreeBeta", 0.6);
-        double deltaIn = parameters.getDouble("scaleFreeDeltaIn", 0.2);
-        double deltaOut = parameters.getDouble("scaleFreeDeltaOut", 0.2);
+        double alpha = parameters.getDouble("scaleFreeAlpha");
+        double beta = parameters.getDouble("scaleFreeBeta");
+        double deltaIn = parameters.getDouble("scaleFreeDeltaIn");
+        double deltaOut = parameters.getDouble("scaleFreeDeltaOut");
         int numFactors = parameters.getInt("randomMimNumFactors", 1);
 
         String randomGraphType = Preferences.userNodeForPackage(GraphUtils.class).get("randomGraphType", "Dag");

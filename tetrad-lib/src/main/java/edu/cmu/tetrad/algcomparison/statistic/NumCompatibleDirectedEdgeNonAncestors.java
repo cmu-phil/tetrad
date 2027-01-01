@@ -50,7 +50,7 @@ public class NumCompatibleDirectedEdgeNonAncestors implements Statistic {
      */
     @Override
     public String getAbbreviation() {
-        return "#CompDNA";
+        return "Directed-NotAncestor-NoLatentAncestor-N";
     }
 
     /**
@@ -58,7 +58,8 @@ public class NumCompatibleDirectedEdgeNonAncestors implements Statistic {
      */
     @Override
     public String getDescription() {
-        return "Number X-->Y for which not X<~~L->..->Y in true";
+        return "Number of directed edges X-->Y in the estimated PAG where X is not an ancestor of Y and no latent "
+               + "is an ancestor of both in the true DAG (0 for a correct PAG)";
     }
 
     /**
