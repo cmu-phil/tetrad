@@ -56,14 +56,15 @@ public final class Params {
      * Constant <code>ALGEBRAIC_FUNCTIONS="algebraicFunctions"</code>. The functions of x the Algebraic Nonlinear SEM simulation builds its structural equations from, a list separated by semicolons.
      */
     public static final String ALGEBRAIC_FUNCTIONS = "algebraicFunctions";
-    /**
-     * Constant <code>ALGEBRAIC_INTERACTION_PROB="algebraicInteractionProb"</code>. Probability, per pair of parents, of a product term in the Algebraic Nonlinear SEM simulation.
-     */
+
     /**
      * Constant <code>ALGEBRAIC_INPUT_CLIP="algebraicInputClip"</code>. Parents are clipped to [-c, c] in standard units
      * before the Algebraic Nonlinear SEM simulation applies a function to them; 0 turns clipping off.
      */
     public static final String ALGEBRAIC_INPUT_CLIP = "algebraicInputClip";
+    /**
+     * Constant <code>ALGEBRAIC_INTERACTION_PROB="algebraicInteractionProb"</code>. Probability, per pair of parents, of a product term in the Algebraic Nonlinear SEM simulation.
+     */
     public static final String ALGEBRAIC_INTERACTION_PROB = "algebraicInteractionProb";
     /**
      * Constant <code>ALGEBRAIC_NOISE_FRACTION_HIGH="algebraicNoiseFractionHigh"</code>. Upper bound of the per-variable noise share of variance in the Algebraic Nonlinear SEM simulation.

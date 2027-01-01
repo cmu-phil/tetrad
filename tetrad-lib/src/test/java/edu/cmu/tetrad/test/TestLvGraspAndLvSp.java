@@ -402,8 +402,9 @@ public class TestLvGraspAndLvSp {
                 new edu.cmu.tetrad.algcomparison.algorithm.oracle.pag.LvSp();
 
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.LV_COVERED_DEPTH,
-                Params.LV_SKIP_REPEATED_DAGS, Params.MAG_DESCENT_EXACT_SCORE, Params.LV_START_WITH_BOSS, Params.GRASP_DEPTH,
-                Params.GRASP_SINGULAR_DEPTH, Params.GRASP_NONSINGULAR_DEPTH, Params.GRASP_ORDERED_ALG,
+                Params.LV_SKIP_REPEATED_DAGS, Params.MAG_DESCENT_EXACT_SCORE, Params.LV_START_WITH_BOSS,
+                Params.USE_BES_DEFAULT_TRUE, Params.GRASP_DEPTH, Params.GRASP_SINGULAR_DEPTH,
+                Params.GRASP_NONSINGULAR_DEPTH, Params.GRASP_ORDERED_ALG,
                 Params.USE_DATA_ORDER, Params.NUM_STARTS,
                 Params.TIERED_BACKGROUND_KNOWLEDGE, Params.VERBOSE), grasp.getParameters());
         assertEquals(List.of(Params.LV_GREEDY_STAGE, Params.LV_MAX_GRAPHS_PER_STAGE, Params.LV_SKIP_REPEATED_DAGS,
