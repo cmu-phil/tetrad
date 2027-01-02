@@ -23,6 +23,8 @@ package edu.cmu.tetradapp.editor;
 import edu.cmu.tetradapp.ThemeUtils;
 
 import edu.cmu.tetrad.algcomparison.CompareTwoGraphs;
+import edu.cmu.tetrad.algcomparison.statistic.NumberEdgesTrue;
+import edu.cmu.tetrad.algcomparison.statistic.NumberOfEdgesTrue;
 import edu.cmu.tetrad.algcomparison.statistic.Statistic;
 import edu.cmu.tetrad.data.DataModel;
 import edu.cmu.tetrad.graph.Graph;
@@ -185,9 +187,10 @@ public class StatsListEditor extends JPanel {
             // The PAG conversion does not throw when its thread is interrupted; it returns early with a graph that
             // is not the PAG. So the check afterward is what keeps a wrong comparison graph off the display.
             Graph reference = getComparisonGraph(this.comparison.getReferenceGraph(), this.params);
+            String comparisonType = this.params.getString("graphComparisonType");
             checkStopped(stopped);
 
-            String text = tableTextWithHeader(reference);
+            String text = tableTextWithHeader(reference, comparisonType);
             checkStopped(stopped);
 
             onEdt(() -> {
@@ -297,8 +300,41 @@ public class StatsListEditor extends JPanel {
         return b;
     }
 
+    /**
+     * Returns the given statistics with the rows that count the edges of the true graph described by the graph
+     * actually counted. Those statistics (EdgesT, #EdgesTrue) count the edges of the comparison graph, so under
+     * "Compare to CPDAG" or "Compare to PAG" the count is already of the true CPDAG or the true PAG; but their fixed
+     * description, "Number of Edges in the True Graph", reads as the true DAG whatever is being compared to. Only
+     * the description shown changes: the statistic, its abbreviation (by which a choice of statistics is stored),
+     * and its value are as before.
+     *
+     * @param statistics     the statistics to show.
+     * @param comparisonType "Truth", "CPDAG", or "PAG".
+     * @return the statistics, in the same order.
+     */
+    static List<Statistic> namingComparisonGraph(List<Statistic> statistics, String comparisonType) {
+        String graph;
+
+        if (GraphComparisonUtils.CPDAG.equals(comparisonType)) {
+            graph = "True CPDAG";
+        } else if (GraphComparisonUtils.PAG.equals(comparisonType)) {
+            graph = "True PAG";
+        } else {
+            return statistics;
+        }
+
+        List<Statistic> named = new ArrayList<>(statistics.size());
+
+        for (Statistic statistic : statistics) {
+            boolean countsTrueEdges = statistic instanceof NumberOfEdgesTrue || statistic instanceof NumberEdgesTrue;
+            named.add(countsTrueEdges ? new Redescribed(statistic, "Number of Edges in the " + graph) : statistic);
+        }
+
+        return named;
+    }
+
     @NotNull
-    private String tableTextWithHeader(Graph referenceGraph) {
+    private String tableTextWithHeader(Graph referenceGraph, String comparisonType) {
         java.util.List<Graph> targetGraphs = this.comparison.getTargetGraphs();
         java.util.List<String> targetNames = this.comparison.getTargetNames();
 
@@ -307,8 +343,10 @@ public class StatsListEditor extends JPanel {
                    + "\n\nNo target graphs to compare to it.";
         }
 
-        // Null means no choice stored (e.g., old sessions): use the default table methods and default statistics.
-        java.util.List<Statistic> statistics = StatsListStatisticsChooser.selected(this.params);
+        // Null means no choice stored (e.g., old sessions): the default statistics.
+        java.util.List<Statistic> chosen = StatsListStatisticsChooser.selected(this.params);
+        java.util.List<Statistic> statistics = namingComparisonGraph(
+                chosen == null ? CompareTwoGraphs.defaultStatistics() : chosen, comparisonType);
 
         // The reference graph as wired in (normally the true DAG, with latents) goes down as the true DAG; the
         // graph it was converted to under "Compare to..." goes down as the comparison graph. Statistics about
@@ -316,19 +354,13 @@ public class StatsListEditor extends JPanel {
         Graph trueDag = this.comparison.getReferenceGraph();
 
         if (targetGraphs.size() == 1) {
-            String table = statistics == null
-                    ? CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs.getFirst(),
-                    this.dataModel, this.comparison.getElapsedTime())
-                    : CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs.getFirst(),
+            String table = CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs.getFirst(),
                     this.dataModel, this.comparison.getElapsedTime(), statistics);
             return "True graph from " + this.comparison.getReferenceName() + "\nTarget graph from "
                    + targetNames.getFirst() + "\n\n" + table;
         }
 
-        String table = statistics == null
-                ? CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs, targetNames,
-                this.dataModel, this.comparison.getElapsedTimes())
-                : CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs, targetNames,
+        String table = CompareTwoGraphs.getStatsListTable(trueDag, referenceGraph, targetGraphs, targetNames,
                 this.dataModel, this.comparison.getElapsedTimes(), statistics);
         return "True graph from " + this.comparison.getReferenceName() + "\nTarget graphs from "
                + String.join(", ", targetNames) + "\n\n" + table;
@@ -393,5 +425,47 @@ public class StatsListEditor extends JPanel {
 
         return menubar;
     }
-}
 
+    /**
+     * A statistic shown under another description; see {@link #namingComparisonGraph(List, String)}. Made for one
+     * table and never stored.
+     */
+    private static final class Redescribed implements Statistic {
+        @Serial
+        private static final long serialVersionUID = 23L;
+
+        private final Statistic statistic;
+        private final String description;
+
+        private Redescribed(Statistic statistic, String description) {
+            this.statistic = statistic;
+            this.description = description;
+        }
+
+        @Override
+        public String getAbbreviation() {
+            return this.statistic.getAbbreviation();
+        }
+
+        @Override
+        public String getDescription() {
+            return this.description;
+        }
+
+        @Override
+        public double getValue(Graph trueDag, Graph trueGraph, Graph estGraph, DataModel dataModel,
+                               Parameters parameters) {
+            return this.statistic.getValue(trueDag, trueGraph, estGraph, dataModel, parameters);
+        }
+
+        @Override
+        public double getNormValue(double value) {
+            return this.statistic.getNormValue(value);
+        }
+
+        @Override
+        public boolean usesTruth() {
+            return this.statistic.usesTruth();
+        }
+    }
+}

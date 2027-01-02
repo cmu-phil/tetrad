@@ -1102,7 +1102,11 @@ public class GuidedAlgorithmCard extends JPanel implements AlgorithmChooser, Scr
         if (FAMILY_GENERAL.equals(family) && this.dataType == DataType.Continuous) {
             return DataType.ContinuousGeneral;
         }
-        if (FAMILY_MIXED.equals(family)) {
+        // The mixed-data tests and scores also take continuous or discrete data, so the Mixed family lists them
+        // for any data set. A source graph is not data, though: it takes only what is registered for graphs (the
+        // m-separation test and score), which belong to no assumption family. Listing the mixed-data ones for it
+        // made Mixed look viable, so a graph-only box settled there instead of on All (2027-1-1).
+        if (FAMILY_MIXED.equals(family) && this.dataType != DataType.Graph) {
             return DataType.Mixed;
         }
         return this.dataType;

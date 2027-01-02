@@ -898,7 +898,9 @@ public class AlgorithmCard extends JPanel implements AlgorithmChooser {
         if ("general".equals(filterKey) && this.dataType == DataType.Continuous) {
             return DataType.ContinuousGeneral;
         }
-        if ("mixed".equals(filterKey)) {
+        // Not for a source graph, which takes only the m-separation test and score; see GuidedAlgorithmCard
+        // (2027-1-1).
+        if ("mixed".equals(filterKey) && this.dataType != DataType.Graph) {
             return DataType.Mixed;
         }
         return this.dataType;

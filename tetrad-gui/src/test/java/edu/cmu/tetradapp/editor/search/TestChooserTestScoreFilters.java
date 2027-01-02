@@ -20,12 +20,17 @@
 
 package edu.cmu.tetradapp.editor.search;
 
+import edu.cmu.tetrad.algcomparison.independence.MSeparationTest;
+import edu.cmu.tetrad.algcomparison.score.MSepScore;
 import edu.cmu.tetrad.annotation.LinearGaussian;
 import edu.cmu.tetrad.data.BoxDataSet;
 import edu.cmu.tetrad.data.DataSet;
 import edu.cmu.tetrad.data.DataType;
 import edu.cmu.tetrad.data.DiscreteVariable;
 import edu.cmu.tetrad.data.MixedDataBox;
+import edu.cmu.tetrad.graph.EdgeListGraph;
+import edu.cmu.tetrad.graph.Graph;
+import edu.cmu.tetrad.graph.GraphNode;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.data.ContinuousVariable;
 import edu.cmu.tetrad.search.blocks.BlockSpec;
@@ -33,6 +38,7 @@ import edu.cmu.tetrad.search.blocks.BlocksUtil;
 import edu.cmu.tetrad.util.Parameters;
 import edu.cmu.tetradapp.model.DataWrapper;
 import edu.cmu.tetradapp.model.GeneralAlgorithmRunner;
+import edu.cmu.tetradapp.model.GraphWrapper;
 import edu.cmu.tetradapp.ui.model.IndependenceTestModel;
 import edu.cmu.tetradapp.ui.model.IndependenceTestModels;
 import org.junit.Test;
@@ -166,5 +172,67 @@ public class TestChooserTestScoreFilters {
         assertEquals("PC", card.getSelectedAlgorithm().getName());
         assertFalse(card.listedTestNames().isEmpty());
         assertNotNull(card.getSelectedTest());
+    }
+
+    // ---------------- A source graph and no data: m-separation, under All ----------------
+
+    private static GeneralAlgorithmRunner graphRunner() {
+        Graph dag = new EdgeListGraph();
+        Node x = new GraphNode("X");
+        Node y = new GraphNode("Y");
+        Node z = new GraphNode("Z");
+        dag.addNode(x);
+        dag.addNode(y);
+        dag.addNode(z);
+        dag.addDirectedEdge(x, y);
+        dag.addDirectedEdge(y, z);
+
+        try {
+            return new GeneralAlgorithmRunner(new GraphWrapper(dag), new Parameters());
+        } catch (java.text.ParseException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Pins the rule, added 2027-1-1, that a search box fed a graph and no data lands on the All filter with the
+     * m-separation test and score chosen, whatever filter was saved. Before, the Mixed filter listed the mixed-data
+     * tests and scores for a graph, so the chooser settled on Mixed and the user had to click All by hand.
+     */
+    @Test
+    public void guidedCardFromAGraphLandsOnAllWithMSeparation() {
+        for (String savedFamily : new String[]{null, "linear-gaussian", "mixed", "general", "all"}) {
+            GeneralAlgorithmRunner r = graphRunner();
+            if (savedFamily != null) r.getUserAlgoSelections().put("dataset_filter", savedFamily);
+            r.getUserAlgoSelections().put("guided.latent", "ANY");
+            r.getUserAlgoSelections().put("algo", "GFCI");
+
+            GuidedAlgorithmCard card = new GuidedAlgorithmCard(r, null);
+            assertEquals("GFCI", card.getSelectedAlgorithm().getName());
+            assertEquals("saved family " + savedFamily, "all", card.currentFamily());
+            assertEquals("saved family " + savedFamily, MSeparationTest.class,
+                    card.getSelectedTest().getIndependenceTest().clazz());
+            assertEquals("saved family " + savedFamily, MSepScore.class,
+                    card.getSelectedScore().getScore().clazz());
+        }
+    }
+
+    @Test
+    public void classicCardFromAGraphLandsOnAllWithMSeparation() {
+        for (String savedFilter : new String[]{null, "linear-gaussian", "mixed", "general", "all"}) {
+            GeneralAlgorithmRunner r = graphRunner();
+            if (savedFilter != null) r.getUserAlgoSelections().put("dataset_filter", savedFilter);
+            r.getUserAlgoSelections().put("algo", "GFCI");
+
+            AlgorithmCard card = new AlgorithmCard(r, null);
+            card.refresh();
+            assertEquals("saved filter " + savedFilter, "all", card.selectedDatasetFilterKey());
+            assertTrue("saved filter " + savedFilter, card.listedTestNames().contains("M-Separation Test"));
+            assertTrue("saved filter " + savedFilter, card.listedScoreNames().contains("M-separation Score"));
+
+            for (String key : List.of("linear-gaussian", "mixed", "general")) {
+                assertFalse("saved filter " + savedFilter, card.datasetFilterOptionEnabled(key));
+            }
+        }
     }
 }
