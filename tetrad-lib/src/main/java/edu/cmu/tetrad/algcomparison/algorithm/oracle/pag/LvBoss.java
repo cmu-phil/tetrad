@@ -66,7 +66,7 @@ public class LvBoss extends AbstractLvPermutationAlgorithm {
     /**
      * Constructs the wrapper with a score.
      *
-     * @param score the score wrapper.
+     * @param score the score wrapper.x
      */
     public LvBoss(ScoreWrapper score) {
         super(score);

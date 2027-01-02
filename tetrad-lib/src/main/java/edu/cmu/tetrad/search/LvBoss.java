@@ -23,6 +23,8 @@ package edu.cmu.tetrad.search;
 import edu.cmu.tetrad.annotation.Experimental;
 import edu.cmu.tetrad.data.ICovarianceMatrix;
 import edu.cmu.tetrad.data.Knowledge;
+import edu.cmu.tetrad.graph.Edge;
+import edu.cmu.tetrad.graph.Edges;
 import edu.cmu.tetrad.graph.Graph;
 import edu.cmu.tetrad.graph.Node;
 import edu.cmu.tetrad.search.score.Score;
@@ -30,6 +32,7 @@ import edu.cmu.tetrad.util.MillisecondTimes;
 import edu.cmu.tetrad.util.TetradLogger;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * LV-BOSS: a latent-variable search with no independence test from data. It is the staged search of
@@ -68,6 +71,7 @@ import java.util.List;
 public final class LvBoss implements IGraphSearch {
 
     private final BossMagDescent engine;
+    private final String scoreDescription;
     private boolean greedyStage = false;
     private int maxGraphsPerStage = 100000;
     private int numDags = 0;
@@ -85,6 +89,7 @@ public final class LvBoss implements IGraphSearch {
      */
     public LvBoss(Score score) {
         this.engine = new BossMagDescent(score);
+        this.scoreDescription = "the imset MAG score built from " + score.getClass().getSimpleName();
     }
 
     /**
@@ -97,6 +102,8 @@ public final class LvBoss implements IGraphSearch {
     public LvBoss(ICovarianceMatrix cov, double penaltyDiscount) {
         this.engine = new BossMagDescent(cov);
         this.engine.setPenaltyDiscount(penaltyDiscount);
+        this.scoreDescription = "the exact Gaussian MAG BIC, penalty discount " + penaltyDiscount + ", sample size "
+                + cov.getSampleSize();
     }
 
     /**
@@ -106,6 +113,7 @@ public final class LvBoss implements IGraphSearch {
      */
     public LvBoss(Graph trueGraph) {
         this.engine = new BossMagDescent(trueGraph);
+        this.scoreDescription = "an oracle (m-separation in a true graph)";
     }
 
     /**
@@ -132,9 +140,24 @@ public final class LvBoss implements IGraphSearch {
         this.engine.setStageCache(this.numDags != 1);
         this.engine.setQuiet(true);
         this.engine.setVerbose(this.verbose);
+        this.engine.setLogName("LV-BOSS");
+
+        if (this.verbose) {
+            TetradLogger.getInstance().log("LV-BOSS: scoring MAGs by " + this.scoreDescription + ".");
+            TetradLogger.getInstance().log("LV-BOSS: " + (this.greedyStage ? "greedy stages (the best graph one "
+                    + "deletion away)" : "stages that follow every improving deletion") + "; "
+                    + (this.numDags == 0 ? "every DAG of BOSS's class" : "at most " + this.numDags
+                    + " DAG(s) of BOSS's class") + "; at most " + this.maxGraphsPerStage + " graphs followed in a "
+                    + "stage; BOSS with " + this.numStarts + " start(s)" + (this.useBes ? " and BES" : ", no BES")
+                    + (this.knowledge.isEmpty() ? "" : "; with knowledge") + "."
+                    + (this.greedyStage || this.numDags != 0 ? " These are not the settings the correctness "
+                    + "theorem is about." : ""));
+        }
 
         Graph pag = this.engine.search();
         this.millis = MillisecondTimes.timeMillis() - start;
+
+        if (this.verbose) logSummary(pag);
 
         int capped = getStagesCapped();
         TetradLogger.getInstance().log("LV-BOSS: " + getDagsProjected() + " DAG(s) projected to a MAG"
@@ -144,6 +167,44 @@ public final class LvBoss implements IGraphSearch {
                 + "; the correctness argument does not cover this run." : ""));
 
         return pag;
+    }
+
+    /**
+     * The closing lines of a verbose run: the order of the stages, what the search did to BOSS's DAG, and the
+     * edges of the PAG by kind.
+     */
+    private void logSummary(Graph pag) {
+        StringBuilder order = new StringBuilder();
+        for (Node node : this.engine.getStageOrder()) {
+            if (order.length() > 0) order.append(", ");
+            order.append(node.getName());
+        }
+        TetradLogger.getInstance().log("LV-BOSS: order of the stages: " + order + ".");
+
+        Graph mag = this.engine.getFinalMag();
+        int before = this.engine.getStartGraph().getNumEdges();
+        double gain = this.engine.getFinalScore() - this.engine.getStartScore();
+        TetradLogger.getInstance().log(String.format(Locale.ROOT, "LV-BOSS: BOSS's DAG had %d edges, the MAG has "
+                        + "%d. Score %.3f" + (gain > 0 ? " up to %.3f (+%.3f)" : ", unchanged")
+                        + ". MAGs built %d, scored %d; stages reused %d.", gain > 0
+                        ? new Object[]{before, mag.getNumEdges(), this.engine.getStartScore(),
+                        this.engine.getFinalScore(), gain, this.engine.getRuleLeaves(),
+                        this.engine.getCandidatesScored(), this.engine.getStageCacheHits()}
+                        : new Object[]{before, mag.getNumEdges(), this.engine.getStartScore(),
+                        this.engine.getRuleLeaves(), this.engine.getCandidatesScored(),
+                        this.engine.getStageCacheHits()}));
+
+        int directed = 0, bidirected = 0, partial = 0, nondirected = 0, other = 0;
+        for (Edge edge : pag.getEdges()) {
+            if (Edges.isDirectedEdge(edge)) directed++;
+            else if (Edges.isBidirectedEdge(edge)) bidirected++;
+            else if (Edges.isPartiallyOrientedEdge(edge)) partial++;
+            else if (Edges.isNondirectedEdge(edge)) nondirected++;
+            else other++;
+        }
+        TetradLogger.getInstance().log("LV-BOSS: the PAG has " + pag.getNumEdges() + " edges: " + directed
+                + " directed (-->), " + bidirected + " bidirected (<->), " + partial + " partially oriented (o->), "
+                + nondirected + " nondirected (o-o)" + (other > 0 ? ", " + other + " other" : "") + ".");
     }
 
     /**

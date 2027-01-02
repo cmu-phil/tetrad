@@ -279,6 +279,10 @@ public final class BossMagDescent {
      * Whether the summary line of a staged run is left out of the log. See {@link #setQuiet(boolean)}.
      */
     private boolean quiet = false;
+    // The name that verbose lines begin with, and whether the moves of a stage are logged as they are made. The
+    // moves are left out while several DAGs of a class are projected, where they would be the moves of every DAG.
+    private String logName = null;
+    private boolean logMoves = true;
 
     /**
      * Constructs the search for a covariance matrix.
@@ -458,7 +462,15 @@ public final class BossMagDescent {
         PermutationSearch permutationSearch = new PermutationSearch(boss);
         permutationSearch.setKnowledge(this.knowledge);
 
+        long bossStart = MillisecondTimes.timeMillis();
         Graph dag = permutationSearch.search(false);
+
+        if (this.verbose) {
+            TetradLogger.getInstance().log(tag(false) + ": BOSS returned a DAG with " + dag.getNumEdges()
+                    + " edges over " + dag.getNumNodes() + " variables in "
+                    + (MillisecondTimes.timeMillis() - bossStart) + " ms.");
+        }
+
         Graph mag = this.staged ? descendStaged(dag, permutationSearch.getOrder()) : descend(dag);
 
         MagToPag magToPag = new MagToPag(mag);
@@ -559,7 +571,9 @@ public final class BossMagDescent {
         if (inStages && this.stagedDags != 1) {
             cur = descendInStagesOverClass(cur, preferredOrder, forbidden, required, keepDirected);
         } else if (inStages) {
+            Mag dagBefore = this.verbose ? cur.copy() : null;
             cur = descendInStages(cur, preferredOrder, forbidden, required, keepDirected);
+            if (dagBefore != null) logChanges(dagBefore, cur, "BOSS's DAG");
         } else {
             cur = descendFrom(cur, curScore, forbidden, required, keepDirected);
         }
@@ -680,6 +694,17 @@ public final class BossMagDescent {
         long start = MillisecondTimes.timeMillis();
         List<Mag> dags = dagsOfClass(dag, forbidden, required, keepDirected);
 
+        if (this.verbose) {
+            TetradLogger.getInstance().log(tag(true) + ": " + dags.size() + " DAG(s) of BOSS's class to project"
+                    + (this.stagedClassExhausted ? " (the whole class)." : " (the class has more).")
+                    + (dags.size() > 1 ? " Moves are not listed DAG by DAG; what the kept MAG changed is listed "
+                    + "at the end." : ""));
+        }
+
+        boolean logMovesBefore = this.logMoves;
+        this.logMoves = dags.size() == 1;
+        long lastProgress = start;
+
         Mag best = null;
         double bestScore = Double.NEGATIVE_INFINITY;
         List<String> bestMoves = new ArrayList<>();
@@ -699,12 +724,29 @@ public final class BossMagDescent {
             scores[k] = sc;
             this.stagedDagsTried++;
 
+            boolean newBest = best == null || sc > bestScore;
+
+            // With many DAGs a line each is too much: then only a new best, and the count every five seconds.
             if (this.verbose) {
-                TetradLogger.getInstance().log("BOSS-MD-Staged: DAG " + (k + 1) + " of " + dags.size() + ": "
-                        + m.numEdges() + " edges, score " + String.format(Locale.ROOT, "%.3f", sc) + ".");
+                long now = MillisecondTimes.timeMillis();
+
+                if (dags.size() <= 20 || newBest) {
+                    TetradLogger.getInstance().log(tag(true) + ": DAG " + (k + 1) + " of " + dags.size() + ": "
+                            + (m.numEdges() == dags.get(k).numEdges() ? "no edge removed, " + m.numEdges()
+                            + " edges" : dags.get(k).numEdges() + " edges down to " + m.numEdges()) + ", score "
+                            + String.format(Locale.ROOT, "%.3f", sc) + (!newBest || k == 0 ? ""
+                            : sc - bestScore < 0.0005 ? "  (new best, by less than 0.001)" : "  (new best)")
+                            + ".");
+                    lastProgress = now;
+                } else if (now - lastProgress >= 5000L) {
+                    TetradLogger.getInstance().log(tag(true) + ": " + (k + 1) + " of " + dags.size()
+                            + " DAGs projected; best so far " + best.numEdges() + " edges, score "
+                            + String.format(Locale.ROOT, "%.3f", bestScore) + ".");
+                    lastProgress = now;
+                }
             }
 
-            if (best == null || sc > bestScore) {
+            if (newBest) {
                 best = m;
                 bestScore = sc;
                 bestMoves = new ArrayList<>(this.moves);
@@ -724,6 +766,11 @@ public final class BossMagDescent {
         this.classChangingMarkChanges = bestChanges;
         this.finalScore = bestScore;
         this.stagedMillis = MillisecondTimes.timeMillis() - start;
+        this.logMoves = logMovesBefore;
+
+        if (this.verbose && best != null) {
+            logChanges(dags.get(this.stagedBestDag - 1), best, "DAG " + this.stagedBestDag);
+        }
 
         if (!this.quiet) TetradLogger.getInstance().log("BOSS-MD-Staged: staged from " + this.stagedDagsTried + " DAG(s) of BOSS's class"
                 + (this.stagedClassExhausted ? " (the whole class)" : " (the class has more)") + " in "
@@ -734,6 +781,36 @@ public final class BossMagDescent {
                 + this.candidatesScored + ".");
 
         return best;
+    }
+
+    /**
+     * The name verbose lines begin with: the name set, or the name of this search.
+     */
+    private String tag(boolean stagedLine) {
+        if (this.logName != null) return this.logName;
+        return stagedLine ? "BOSS-MD-Staged" : "BOSS-MD";
+    }
+
+    /**
+     * Logs what the kept MAG changed in the DAG it was projected from: the edges removed and the edges now
+     * bidirected. Read off the two graphs, so it is complete where the list of moves is not: a stage taken from
+     * the cache records no moves.
+     */
+    private void logChanges(Mag dag, Mag mag, String from) {
+        List<String> removed = new ArrayList<>();
+        List<String> bidirected = new ArrayList<>();
+
+        for (int i = 0; i < dag.n; i++) {
+            for (int j = i + 1; j < dag.n; j++) {
+                if (dag.t[i][j] != NONE && mag.t[i][j] == NONE) removed.add(dag.edgeString(i, j, this.variables));
+                if (mag.t[i][j] == BI) bidirected.add(mag.edgeString(i, j, this.variables));
+            }
+        }
+
+        TetradLogger.getInstance().log(tag(true) + ": kept the MAG from " + from + ". Edges removed ("
+                + removed.size() + ")" + (removed.isEmpty() ? "." : ": " + String.join("; ", removed) + "."));
+        TetradLogger.getInstance().log(tag(true) + ": edges bidirected in the kept MAG (" + bidirected.size() + ")"
+                + (bidirected.isEmpty() ? "." : ": " + String.join("; ", bidirected) + "."));
     }
 
     /**
@@ -792,7 +869,7 @@ public final class BossMagDescent {
             String move = "stage " + name(v) + ": " + bestWhat
                     + String.format(Locale.ROOT, "  (score +%.3f)", bestScore - curScore);
             this.moves.add(move);
-            if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
+            if (this.verbose && this.logMoves) TetradLogger.getInstance().log(tag(false) + ": " + move);
 
             cur = best;
             curScore = bestScore;
@@ -852,7 +929,7 @@ public final class BossMagDescent {
             if (expanded >= this.maxStatesPerPass) {
                 this.passesCapped++;
                 if (this.verbose) {
-                    TetradLogger.getInstance().log("BOSS-MD: stage " + name(v) + " stopped at the cap of "
+                    TetradLogger.getInstance().log(tag(false) + ": stage " + name(v) + " stopped at the cap of "
                             + this.maxStatesPerPass + " MAGs followed.");
                 }
                 break;
@@ -902,11 +979,11 @@ public final class BossMagDescent {
 
         for (String move : path) {
             this.moves.add(move);
-            if (this.verbose) TetradLogger.getInstance().log("BOSS-MD: " + move);
+            if (this.verbose && this.logMoves) TetradLogger.getInstance().log(tag(false) + ": " + move);
         }
 
-        if (this.verbose && expanded > 1) {
-            TetradLogger.getInstance().log("BOSS-MD: stage " + name(v) + " followed " + expanded + " MAGs.");
+        if (this.verbose && this.logMoves && expanded > 1) {
+            TetradLogger.getInstance().log(tag(false) + ": stage " + name(v) + " followed " + expanded + " MAGs.");
         }
 
         this.finalScore = best.score;
@@ -1515,6 +1592,15 @@ public final class BossMagDescent {
      */
     public void setQuiet(boolean quiet) {
         this.quiet = quiet;
+    }
+
+    /**
+     * Sets the name that verbose lines begin with. A search built on this one sets its own name.
+     *
+     * @param logName the name, or null for this search's own.
+     */
+    public void setLogName(String logName) {
+        this.logName = logName;
     }
 
     /**
